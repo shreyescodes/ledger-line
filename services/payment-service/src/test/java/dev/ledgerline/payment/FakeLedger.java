@@ -45,6 +45,7 @@ final class FakeLedger implements Ledger {
     private final List<Posting> postings = new ArrayList<>();
     private int callsUntilFault = -1;
     private Fault fault;
+    private Runnable afterFault = () -> {};
     private int faults;
 
     synchronized UUID open(TenantId tenant, AccountKind kind, String currency, long balance) {
@@ -56,8 +57,19 @@ final class FakeLedger implements Ledger {
 
     /** The call after {@code calls} more calls goes wrong, once. */
     synchronized void failAfter(int calls, Fault how) {
+        failAfter(calls, how, () -> {});
+    }
+
+    /** The same, and then something else changes before anybody can try again. */
+    synchronized void failAfter(int calls, Fault how, Runnable then) {
         callsUntilFault = calls;
         fault = how;
+        afterFault = then;
+    }
+
+    /** From now on the account is of another kind. */
+    synchronized void turnInto(UUID account, AccountKind kind) {
+        accounts.computeIfPresent(account, (_, old) -> new Account(old.tenant(), kind, null, old.currency()));
     }
 
     synchronized void clearFault() {
@@ -211,6 +223,7 @@ final class FakeLedger implements Ledger {
         if (fault == Fault.ANSWER_LOST || fault == Fault.CRASH_AFTER) {
             var _ = call.get();
         }
+        afterFault.run();
         throw switch (fault) {
             case UNAVAILABLE -> new Unavailable("simulated outage", null);
             case ANSWER_LOST -> new Unavailable("simulated lost answer", null);

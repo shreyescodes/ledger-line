@@ -307,6 +307,23 @@ class PaymentSagaIntegrationTest {
         assertThat(ledger.balance(shop.chai)).isEqualTo(fromWallet ? START + 39_200 : START);
     }
 
+    /**
+     * The funds are held, but we don't hear about it, and by the time we try again the checks would
+     * say no. If they counted again, the payment would fail and its hold would stay forever.
+     */
+    @Test
+    void checksThatPassedAreNotRepeatedOnceFundsMayBeHeld() {
+        int holding = 2; // after a look at each of the two accounts
+        ledger.failAfter(holding, Fault.ANSWER_LOST, () -> ledger.turnInto(shop.bob, AccountKind.SYSTEM));
+
+        UUID payment = payThroughFault("P2P", shop.alice, shop.bob, 10_000);
+
+        shop.awaitStatus(payment, "COMPLETED");
+        assertThat(ledger.faults()).isEqualTo(1);
+        assertThat(ledger.held(shop.alice)).isZero();
+        assertThat(ledger.postings(payment.toString())).hasSize(1);
+    }
+
     /** The same for the way back. */
     @ParameterizedTest(name = "{0}")
     @MethodSource("faults")

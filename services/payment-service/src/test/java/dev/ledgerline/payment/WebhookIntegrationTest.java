@@ -9,6 +9,7 @@ import static org.awaitility.Awaitility.await;
 
 import dev.ledgerline.common.webhook.WebhookSignature;
 import dev.ledgerline.payment.FakeLedger.Fault;
+import dev.ledgerline.payment.HttpStub.Reply;
 import dev.ledgerline.payment.domain.SystemAccount;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -23,9 +24,12 @@ import java.util.concurrent.Executors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
@@ -196,6 +200,26 @@ class WebhookIntegrationTest {
         }
         assertThat(ledger.balance(shop.alice)).isEqualTo(START - 50_000);
         assertThat(ledger.held(shop.alice)).isZero();
+    }
+
+    /** The payment is finished while we are still trying to send it. Then our failure is no news. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aWebhookSettlesAPaymentWhoseAnswerNeverComes(CapturedOutput log) {
+        psp.onSubmit(order -> {
+            UUID payment = UUID.fromString(order.get("paymentId").asString());
+            psp.execute(order, "SUCCEEDED");
+            send(PspWebhooks.updated(UUID.randomUUID(), payment, "SUCCEEDED", 10_000));
+            shop.awaitStatus(payment, "COMPLETED");
+            return Reply.of(500, "{}");
+        });
+
+        UUID payment = id(shop.pay("P2P", shop.alice, shop.bob, 10_000));
+
+        shop.awaitStatus(payment, "COMPLETED");
+        assertThat(shop.path(payment)).doesNotContain("PSP_UNKNOWN");
+        assertThat(ledger.postings(payment.toString())).hasSize(1);
+        assertThat(log).doesNotContain("got stuck");
     }
 
     // --- what doesn't add up (invariant I14) ---
