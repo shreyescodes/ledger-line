@@ -5,9 +5,88 @@ spring:
     url: jdbc:postgresql://localhost:5432/payment
     username: payment_service
     password: ${PAYMENT_DB_PASSWORD:}
+  threads:
+    virtual:
+      # A request waits for the ledger and the PSP. Virtual threads make that waiting cheap.
+      enabled: true
+  jackson:
+    deserialization:
+      # Amounts are whole numbers of minor units (I1). Jackson would quietly turn 10.5 into 10.
+      accept-float-as-int: false
+  mvc:
+    problemdetails:
+      enabled: true
+  kafka:
+    bootstrap-servers: localhost:19092
+    admin:
+      # Payments don't need Kafka; events wait in the outbox (ADR-0017).
+      fail-fast: false
+      operation-timeout: 5s
+  task:
+    scheduling:
+      pool:
+        size: 6
 
 server:
   port: 8082
+
+payment:
+  merchant-fee-basis-points: 200
+  api:
+    patience: PT2S
+    idempotency-ttl: P7D
+  saga:
+    poll-interval: PT0.5S
+    background: 50
+    # Longer than the slowest step: three attempts of 3 s each at the PSP, with pauses.
+    lease: PT1M
+    queue-limit: PT24H
+    polling-budget: PT30M
+    polling:
+      first: PT1S
+      max: PT1M
+    retry:
+      first: PT0.5S
+      max: PT1M
+  ledger:
+    url: http://localhost:8081
+    connect-timeout: PT1S
+    read-timeout: PT5S
+  psp:
+    url: http://localhost:8083
+    connect-timeout: PT1S
+    validity: PT5M
+    clock-margin: PT1M
+    resilience:
+      time-limit: PT3S
+      attempts: 3
+      first-pause: PT0.2S
+      concurrent-calls: 50
+      max-wait: PT0.5S
+      breaker:
+        window: 20
+        minimum-calls: 10
+        failure-percent: 50
+        slow-call: PT2S
+        slow-percent: 80
+        open-for: PT10S
+        trial-calls: 3
+  webhooks:
+    # Two of them, separated by a comma, while the secret is being replaced.
+    secrets: ${PSP_WEBHOOK_SECRET:}
+    tolerance: PT5M
+    remember-for: P30D
+  events:
+    partitions: 6
+    replicas: 1
+
+messaging:
+  outbox:
+    relay-enabled: true
+    poll-interval: PT0.2S
+    batch-size: 500
+    send-timeout: PT30S
+    retention: P7D
 
 management:
   endpoints:
