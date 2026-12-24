@@ -1,6 +1,6 @@
 # ADR-0014: Ordered row locks prevent overdrafts
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-08
 - **Stage:** 2
 
