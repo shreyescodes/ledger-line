@@ -1,9 +1,47 @@
 spring:
   application:
     name: notification-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/notification
+    username: notification_service
+    password: ${NOTIFICATION_DB_PASSWORD:}
+    hikari:
+      # Notice a lost database quickly; the listener then waits for it (ADR-0019).
+      connection-timeout: 5000
+  kafka:
+    bootstrap-servers: localhost:19092
+    admin:
+      # This service can't do anything without Kafka, so don't pretend to start.
+      fail-fast: true
+    consumer:
+      # A new consumer group starts with the oldest event. The default, "latest", would silently
+      # skip everything published before the group's first start.
+      auto-offset-reset: earliest
+      properties:
+        # How soon a topic that was created after this service started is noticed.
+        metadata.max.age.ms: 10000
+        # A consumer that is killed keeps its partitions for this long, and their events wait. Kafka's
+        # default is 45 s. The price of less is that a slow but living consumer may lose its
+        # partitions; that only causes repeats, and the inbox recognises those (ADR-0019).
+        session.timeout.ms: 15000
+        heartbeat.interval.ms: 5000
 
 server:
   port: 8085
+
+notification:
+  retry:
+    # 5 attempts: the first, then after 1 s, 5 s, 25 s and 60 s.
+    attempts: 5
+    delay: 1000
+    multiplier: 5
+    max-delay: 60000
+    topic-partitions: 3
+    topic-replicas: 1
+
+messaging:
+  inbox:
+    retention: P30D
 
 management:
   endpoints:
@@ -17,7 +55,7 @@ management:
       show-components: always
       group:
         readiness:
-          include: readinessState
+          include: readinessState, db
   metrics:
     tags:
       application: ${spring.application.name}
