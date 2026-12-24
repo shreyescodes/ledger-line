@@ -2,7 +2,7 @@
 # Manual edits can break the build and are not advised.
 # This file is expected to be part of source control.
 # To regenerate this file, run: ./gradlew :libs:common:dependencies --write-locks
-at.yawk.lz4:lz4-java:1.11.2=testRuntimeClasspath
+at.yawk.lz4:lz4-java:1.11.4=testRuntimeClasspath
 biz.aQute.bnd:biz.aQute.bnd.annotation:7.1.0=testCompileClasspath
 ch.qos.logback:logback-classic:1.5.38=testCompileClasspath,testRuntimeClasspath
 ch.qos.logback:logback-core:1.5.38=testCompileClasspath,testRuntimeClasspath
@@ -116,7 +116,7 @@ org.testcontainers:testcontainers-jdbc:2.0.5=testCompileClasspath,testRuntimeCla
 org.testcontainers:testcontainers-kafka:2.0.5=testCompileClasspath,testRuntimeClasspath
 org.testcontainers:testcontainers-postgresql:2.0.5=testCompileClasspath,testRuntimeClasspath
 org.testcontainers:testcontainers:2.0.5=testCompileClasspath,testRuntimeClasspath
-org.xerial.snappy:snappy-java:1.1.10.7=testRuntimeClasspath
+org.xerial.snappy:snappy-java:1.1.10.9=testRuntimeClasspath
 org.xmlunit:xmlunit-core:2.11.0=testCompileClasspath,testRuntimeClasspath
 org.yaml:snakeyaml:2.6=testCompileClasspath,testRuntimeClasspath
 org.yaml:snakeyaml:2.7=annotationProcessor,testAnnotationProcessor

@@ -11,6 +11,10 @@ errorprone = "2.52.0"
 palantir-java-format = "2.103.0"
 uuid-creator = "6.1.1"
 json-schema-validator = "3.0.9"
+# Newer than kafka-clients asks for, because its versions have known vulnerabilities. Remove each
+# one when `make lock` no longer changes anything without it.
+lz4-java = "1.11.4"
+snappy-java = "1.1.10.9"
 
 [libraries]
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
@@ -19,6 +23,8 @@ errorprone-core = { module = "com.google.errorprone:error_prone_core", version.r
 uuid-creator = { module = "com.github.f4b6a3:uuid-creator", version.ref = "uuid-creator" }
 # Tests only: checks events against their JSON Schema (ADR-0018). 3.x is the Jackson 3 line.
 json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "json-schema-validator" }
+lz4-java = { module = "at.yawk.lz4:lz4-java", version.ref = "lz4-java" }
+snappy-java = { module = "org.xerial.snappy:snappy-java", version.ref = "snappy-java" }
 
 # Gradle plugins, used as dependencies of build-logic
 spring-boot-gradle-plugin = { module = "org.springframework.boot:spring-boot-gradle-plugin", version.ref = "spring-boot" }

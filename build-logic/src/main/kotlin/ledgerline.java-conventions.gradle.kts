@@ -23,6 +23,13 @@ dependencies {
     // Spring Boot's BOM decides the versions of everything it manages.
     implementation(platform(libs.findLibrary("spring-boot-dependencies").get()))
     errorprone(libs.findLibrary("errorprone-core").get())
+    // Only the version, and only where something else brings the library in.
+    constraints {
+        implementation(libs.findLibrary("lz4-java").get()) { because("CVE-2026-106451") }
+        implementation(libs.findLibrary("snappy-java").get()) {
+            because("CVE-2026-108106, CVE-2026-93451, CVE-2026-93452")
+        }
+    }
 
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.assertj:assertj-core")
