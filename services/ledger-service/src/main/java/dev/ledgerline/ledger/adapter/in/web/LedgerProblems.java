@@ -6,6 +6,7 @@ import dev.ledgerline.ledger.domain.InsufficientFundsException;
 import dev.ledgerline.ledger.domain.InvalidHoldException;
 import dev.ledgerline.ledger.domain.InvalidTransactionException;
 import dev.ledgerline.ledger.domain.LedgerException;
+import dev.ledgerline.ledger.domain.SystemAccountExistsException;
 import dev.ledgerline.ledger.domain.UnknownAccountException;
 import dev.ledgerline.ledger.domain.UnknownHoldException;
 import java.net.URI;
@@ -26,6 +27,8 @@ final class LedgerProblems {
             case InsufficientFundsException e ->
                 of(HttpStatus.UNPROCESSABLE_CONTENT, "insufficient-funds", "Insufficient funds", e);
             case InvalidHoldException e -> of(HttpStatus.UNPROCESSABLE_CONTENT, "invalid-hold", "Invalid hold", e);
+            case SystemAccountExistsException e ->
+                of(HttpStatus.CONFLICT, "system-account-exists", "System account already exists", e);
             case InvalidTransactionException e ->
                 of(HttpStatus.UNPROCESSABLE_CONTENT, "invalid-transaction", "Invalid transaction", e);
             case AccountCurrencyMismatchException e ->

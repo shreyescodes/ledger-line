@@ -1,8 +1,11 @@
 package dev.ledgerline.ledger.application;
 
+import dev.ledgerline.common.money.CurrencyCode;
 import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
+import dev.ledgerline.ledger.domain.AccountType;
+import dev.ledgerline.ledger.domain.SystemAccountExistsException;
 import dev.ledgerline.ledger.domain.TenantId;
 import java.time.Instant;
 import java.util.Collection;
@@ -12,10 +15,17 @@ import java.util.Optional;
 /** Accounts and their balance projection. Every lookup is scoped to one tenant. */
 public interface AccountStore {
 
-    /** Stores a new account together with its zero opening balance. */
+    /**
+     * Stores a new account together with its zero opening balance.
+     *
+     * @throws SystemAccountExistsException if the tenant already has this system account
+     */
     void create(Account account);
 
     Optional<Account> find(TenantId tenant, AccountId account);
+
+    /** The tenant's only account of a system type in this currency. */
+    Optional<Account> findSystem(TenantId tenant, AccountType type, CurrencyCode currency);
 
     List<Account> findAll(TenantId tenant, Collection<AccountId> accounts);
 

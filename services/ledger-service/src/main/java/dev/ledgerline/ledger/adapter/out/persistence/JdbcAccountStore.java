@@ -6,6 +6,7 @@ import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.AccountType;
+import dev.ledgerline.ledger.domain.SystemAccountExistsException;
 import dev.ledgerline.ledger.domain.TenantId;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -35,9 +36,11 @@ class JdbcAccountStore implements AccountStore {
     @Transactional
     public void create(Account account) {
         Timestamp createdAt = Timestamp.from(account.createdAt());
-        jdbc.sql("""
+        int created = jdbc.sql("""
                         INSERT INTO account (id, tenant_id, type, currency, holder_ref, created_at)
                         VALUES (:id, :tenant, :type, :currency, :holderRef, :createdAt)
+                        ON CONFLICT (tenant_id, type, currency)
+                            WHERE type NOT IN ('CUSTOMER_WALLET', 'MERCHANT') DO NOTHING
                         """)
                 .param("id", account.id().value())
                 .param("tenant", account.tenantId().value())
@@ -46,6 +49,9 @@ class JdbcAccountStore implements AccountStore {
                 .param("holderRef", account.holderRef())
                 .param("createdAt", createdAt)
                 .update();
+        if (created == 0) {
+            throw new SystemAccountExistsException(account.type(), account.currency());
+        }
         jdbc.sql("""
                         INSERT INTO account_balance
                             (account_id, tenant_id, currency, normal_sign, non_negative, raw_balance, version, updated_at)
@@ -65,6 +71,19 @@ class JdbcAccountStore implements AccountStore {
         return jdbc.sql(SELECT_ACCOUNT + "AND id = :id")
                 .param("tenant", tenant.value())
                 .param("id", account.value())
+                .query(JdbcAccountStore::account)
+                .optional();
+    }
+
+    @Override
+    public Optional<Account> findSystem(TenantId tenant, AccountType type, CurrencyCode currency) {
+        if (!type.system()) {
+            throw new IllegalArgumentException(type + " isn't a system account type");
+        }
+        return jdbc.sql(SELECT_ACCOUNT + "AND type = :type AND currency = :currency")
+                .param("tenant", tenant.value())
+                .param("type", type.name())
+                .param("currency", currency.code())
                 .query(JdbcAccountStore::account)
                 .optional();
     }

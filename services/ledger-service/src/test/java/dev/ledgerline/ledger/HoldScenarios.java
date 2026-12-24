@@ -18,7 +18,7 @@ final class HoldScenarios {
     private static final List<PostingStrategyName> STRATEGIES = List.of(PostingStrategyName.values());
     /** Credit-normal and debit-normal, with and without the non-negative flag. */
     private static final List<AccountType> TYPES =
-            List.of(AccountType.CUSTOMER_WALLET, AccountType.MERCHANT, AccountType.PSP_CLEARING);
+            List.of(AccountType.CUSTOMER_WALLET, AccountType.MERCHANT, AccountType.SUSPENSE);
 
     private HoldScenarios() {}
 
@@ -51,7 +51,9 @@ final class HoldScenarios {
     static Scenario generate(SplittableRandom random) {
         List<AccountType> accounts = new ArrayList<>(List.of(AccountType.PSP_CLEARING, AccountType.CUSTOMER_WALLET));
         for (int extra = random.nextInt(1, 4); extra > 0; extra--) {
-            accounts.add(TYPES.get(random.nextInt(TYPES.size())));
+            AccountType type = TYPES.get(random.nextInt(TYPES.size()));
+            // A tenant has only one of each system account.
+            accounts.add(type.system() && accounts.contains(type) ? AccountType.MERCHANT : type);
         }
         List<Op> ops = new ArrayList<>();
         // Start with money in the wallet, or nearly everything would be refused.
