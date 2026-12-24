@@ -6,8 +6,6 @@ import static org.awaitility.Awaitility.await;
 import dev.ledgerline.common.event.EventEnvelope;
 import dev.ledgerline.messaging.EventCodec;
 import dev.ledgerline.messaging.EventTopics;
-import dev.ledgerline.testsupport.containers.ContainerImages;
-import dev.ledgerline.testsupport.containers.KafkaContainerConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
 import dev.ledgerline.testsupport.events.TopicReader;
 import java.net.http.HttpClient;
@@ -31,10 +29,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.kafka.KafkaContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.MountableFile;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -48,21 +42,13 @@ import tools.jackson.databind.JsonNode;
 @RequiresDocker
 class RelayCrashTest {
 
-    private static final String PASSWORD = "e2e-only";
     private static final int WALLETS = 10;
     private static final int CLIENTS = 16;
     private static final int LEDGER_KILLS = 5;
     private static final int CONSUMER_KILLS = 2;
 
     private final EventCodec codec = new EventCodec();
-    private final PostgreSQLContainer postgres = new PostgreSQLContainer(ContainerImages.POSTGRES)
-            .withDatabaseName("postgres")
-            .withUsername("postgres")
-            .withEnv("SERVICE_DB_PASSWORD", PASSWORD)
-            .withCopyFileToContainer(
-                    MountableFile.forHostPath(System.getProperty("e2e.databases"), 0755),
-                    "/docker-entrypoint-initdb.d/01-service-databases.sh");
-    private final KafkaContainer kafka = KafkaContainerConfiguration.create();
+    private final Infrastructure infrastructure = new Infrastructure(getClass());
 
     private ServiceProcess ledger;
     private ServiceProcess notifications;
@@ -71,27 +57,11 @@ class RelayCrashTest {
 
     @BeforeEach
     void startEverything() throws Exception {
-        postgres.start();
-        kafka.start();
-        ledgerDb = database("ledger");
-        notificationDb = database("notification");
-        ledger = new ServiceProcess(
-                "ledger-service",
-                Map.of(
-                        "spring.datasource.url",
-                        url("ledger"),
-                        "spring.datasource.password",
-                        PASSWORD,
-                        "spring.flyway.password",
-                        PASSWORD,
-                        "spring.kafka.bootstrap-servers",
-                        kafka.getBootstrapServers()));
-        notifications = new ServiceProcess(
-                "notification-service",
-                Map.of(
-                        "spring.datasource.url", url("notification"),
-                        "spring.datasource.password", PASSWORD,
-                        "spring.kafka.bootstrap-servers", kafka.getBootstrapServers()));
+        infrastructure.start();
+        ledgerDb = infrastructure.database("ledger");
+        notificationDb = infrastructure.database("notification");
+        ledger = infrastructure.ledger();
+        notifications = infrastructure.service("notification-service", "notification");
         // The consumer first, on purpose: it has to cope with a topic that doesn't exist yet.
         notifications.start();
         ledger.start();
@@ -105,15 +75,15 @@ class RelayCrashTest {
         if (notifications != null) {
             notifications.close();
         }
-        kafka.stop();
-        postgres.stop();
+        infrastructure.close();
     }
 
     @Test
     void killingTheRelayMidFlightLosesAndDuplicatesNothing() throws Exception {
         try (HttpClient http = HttpClient.newHttpClient();
                 ExecutorService pool = Executors.newFixedThreadPool(CLIENTS)) {
-            LedgerClient client = new LedgerClient(ledger, http, UUID.randomUUID());
+            ApiClient api = new ApiClient(ledger, http, UUID.randomUUID());
+            LedgerClient client = new LedgerClient(api);
             String clearing = client.openAccount("PSP_CLEARING");
             List<String> wallets = new ArrayList<>();
             for (int i = 0; i < WALLETS; i++) {
@@ -128,7 +98,7 @@ class RelayCrashTest {
             }
 
             List<Long> waitingAtKill = new ArrayList<>();
-            try (TopicReader watcher = new TopicReader(kafka.getBootstrapServers(), EventTopics.LEDGER)) {
+            try (TopicReader watcher = new TopicReader(infrastructure.kafka(), EventTopics.LEDGER)) {
                 for (int kill = 1; kill <= LEDGER_KILLS; kill++) {
                     Thread.sleep(500); // let some load through between kills
                     watcher.toTheEnd();
@@ -156,7 +126,7 @@ class RelayCrashTest {
             // Kafka first waits for the killed consumers' sessions to time out.
             await().atMost(Duration.ofMinutes(2)).until(this::consumerLag, lag -> lag == 0);
 
-            check(transfers, client.retries.get(), waitingAtKill);
+            check(transfers, api.retries.get(), waitingAtKill);
         }
     }
 
@@ -168,7 +138,7 @@ class RelayCrashTest {
                 FROM entry e JOIN account a ON a.id = e.account_id WHERE a.type = 'CUSTOMER_WALLET'
                 """, String.class);
         List<EventEnvelope<JsonNode>> messages =
-                TopicReader.readAll(kafka.getBootstrapServers(), EventTopics.LEDGER).stream()
+                TopicReader.readAll(infrastructure.kafka(), EventTopics.LEDGER).stream()
                         .map(message -> codec.read(message.value()))
                         .toList();
         Set<UUID> published = new HashSet<>();
@@ -200,7 +170,7 @@ class RelayCrashTest {
                 .containsExactlyInAnyOrderElementsOf(expected);
         assertInOrder(messages);
         for (String topic : List.of("ledger.events-notification-retry-0", "ledger.events-notification-dlt")) {
-            assertThat(TopicReader.readAll(kafka.getBootstrapServers(), topic))
+            assertThat(TopicReader.readAll(infrastructure.kafka(), topic))
                     .as(topic)
                     .isEmpty();
         }
@@ -234,7 +204,7 @@ class RelayCrashTest {
 
     /** Messages the consumer hasn't finished yet: the end of each partition minus its committed offset. */
     private long consumerLag() throws Exception {
-        try (Admin admin = Admin.create(Map.of("bootstrap.servers", kafka.getBootstrapServers()))) {
+        try (Admin admin = Admin.create(Map.of("bootstrap.servers", infrastructure.kafka()))) {
             Map<TopicPartition, OffsetAndMetadata> done = admin.listConsumerGroupOffsets("notification-service")
                     .partitionsToOffsetAndMetadata()
                     .get();
@@ -257,14 +227,6 @@ class RelayCrashTest {
 
     private static long count(JdbcTemplate database, String sql) {
         return database.queryForObject(sql, Long.class);
-    }
-
-    private JdbcTemplate database(String name) {
-        return new JdbcTemplate(new DriverManagerDataSource(url(name), postgres.getUsername(), postgres.getPassword()));
-    }
-
-    private String url(String database) {
-        return "jdbc:postgresql://%s:%d/%s".formatted(postgres.getHost(), postgres.getMappedPort(5432), database);
     }
 
     /** Transfers between random-looking pairs of wallets until told to stop. */

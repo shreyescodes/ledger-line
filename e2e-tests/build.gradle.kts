@@ -12,7 +12,7 @@ dependencies {
     testRuntimeOnly("org.postgresql:postgresql")
 }
 
-val services = listOf("ledger-service", "notification-service")
+val services = listOf("ledger-service", "notification-service", "payment-service", "mock-psp")
 
 tasks.named<Test>("test") {
     services.forEach { service ->
