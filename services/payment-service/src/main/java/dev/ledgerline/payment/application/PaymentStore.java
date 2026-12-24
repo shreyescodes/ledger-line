@@ -1,0 +1,64 @@
+package dev.ledgerline.payment.application;
+
+import dev.ledgerline.payment.domain.Payment;
+import dev.ledgerline.payment.domain.PaymentId;
+import dev.ledgerline.payment.domain.PaymentState;
+import dev.ledgerline.payment.domain.TenantId;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+public interface PaymentStore {
+
+    void insert(Payment payment);
+
+    Optional<Payment> find(PaymentId id);
+
+    Optional<Payment> find(TenantId tenant, PaymentId id);
+
+    /** Reads a payment and keeps anyone else from changing it until the transaction ends. */
+    Optional<Payment> lock(PaymentId id);
+
+    void save(Payment payment);
+
+    /** Every state the payment has been in, oldest first. */
+    List<Transition> history(PaymentId id);
+
+    /** What has been given back of a payment already, or is on its way back. */
+    Returned returned(Payment payment);
+
+    /**
+     * Takes one payment if nobody else has it, by moving its next attempt to {@code leaseUntil}.
+     * Empty if it isn't due.
+     */
+    Optional<Payment> claim(PaymentId id, Instant now, Instant leaseUntil);
+
+    /** Takes payments that are due, except those queued for the PSP. Longest overdue first. */
+    List<Payment> claimDue(Instant now, Instant leaseUntil, int limit);
+
+    /** Takes payments queued for the PSP, oldest first. */
+    List<Payment> claimQueued(Instant now, Instant leaseUntil, int limit);
+
+    /** Takes queued payments that were created before {@code cutoff}. */
+    List<Payment> claimExpired(Instant now, Instant cutoff, Instant leaseUntil, int limit);
+
+    /**
+     * One step of a payment.
+     *
+     * @param from null for the first one
+     */
+    record Transition(PaymentState from, PaymentState to, String cause, Instant at) {}
+
+    /**
+     * Amounts in minor units of the payment's currency.
+     *
+     * @param refunds refunds that were made or may still be made
+     * @param chargebacks what the payer's bank took back
+     */
+    record Returned(long refunds, long chargebacks) {
+
+        public long total() {
+            return Math.addExact(refunds, chargebacks);
+        }
+    }
+}
