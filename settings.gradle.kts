@@ -25,4 +25,5 @@ include(
     "services:mock-psp",
     "services:reconciliation-service",
     "services:notification-service",
+    "e2e-tests",
 )
