@@ -19,6 +19,7 @@ public final class WebhookVerifier {
      * @param tolerance how old a signature may be
      */
     public WebhookVerifier(List<String> secrets, Duration tolerance, Clock clock) {
+        secrets.forEach(WebhookSignature::requireUsable);
         this.secrets = List.copyOf(secrets);
         this.tolerance = tolerance;
         this.clock = clock;

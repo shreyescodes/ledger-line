@@ -73,10 +73,15 @@ public final class WebhookSignature {
         return age <= tolerance.toSeconds() ? Verdict.VALID : Verdict.OUTSIDE_TOLERANCE;
     }
 
-    private static byte[] hmac(String secret, long time, byte[] body) {
+    /** Refuses a secret that is short enough to be guessed. Call it at startup, not at the first webhook. */
+    public static void requireUsable(String secret) {
         if (secret.length() < MIN_SECRET_LENGTH) {
             throw new IllegalArgumentException("a webhook secret needs at least " + MIN_SECRET_LENGTH + " characters");
         }
+    }
+
+    private static byte[] hmac(String secret, long time, byte[] body) {
+        requireUsable(secret);
         try {
             Mac mac = Mac.getInstance(ALGORITHM);
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), ALGORITHM));
