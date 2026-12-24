@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ledgerline:event:ledger.entry.posted:1.0",
+  "title": "Entry posted",
+  "description": "One entry of a posted transaction. A transaction gives one event per entry, each under its own account's key.",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "version",
+    "tenantId",
+    "key",
+    "occurredAt",
+    "data"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Identifies the event. A redelivery has the same id."
+    },
+    "type": {
+      "const": "ledger.entry.posted"
+    },
+    "version": {
+      "const": 1
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "key": {
+      "type": "string",
+      "description": "The account id. Events of one account are published in order."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "entryId",
+        "transactionId",
+        "transactionType",
+        "accountId",
+        "accountType",
+        "accountSeq",
+        "side",
+        "amount",
+        "currency"
+      ],
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "transactionId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Shared by all entries of the transaction."
+        },
+        "transactionType": {
+          "type": "string",
+          "description": "Such as PAYMENT or TRANSFER. New types may appear, so accept unknown ones."
+        },
+        "reference": {
+          "type": "string",
+          "description": "Opaque reference the caller gave the transaction."
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "accountType": {
+          "type": "string",
+          "description": "Account type, such as CUSTOMER_WALLET. New types may appear, so accept unknown ones."
+        },
+        "accountSeq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Position in the account's history: 1, 2, 3 and so on without gaps. A consumer that needs strict order can check it."
+        },
+        "side": {
+          "enum": [
+            "DEBIT",
+            "CREDIT"
+          ]
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Minor units, such as paise. Always positive."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 code."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "0199c1f2-7a10-7000-8000-000000000102",
+      "type": "ledger.entry.posted",
+      "version": 1,
+      "tenantId": "0199c1f2-0000-7000-8000-000000000001",
+      "key": "0199c1f2-7a10-7000-8000-00000000a11c",
+      "occurredAt": "2026-11-02T09:30:00Z",
+      "data": {
+        "entryId": "0199c1f2-7a10-7000-8000-0000000000e1",
+        "transactionId": "0199c1f2-7a10-7000-8000-0000000000f1",
+        "transactionType": "TOP_UP",
+        "reference": "pay_e1",
+        "accountId": "0199c1f2-7a10-7000-8000-00000000a11c",
+        "accountType": "CUSTOMER_WALLET",
+        "accountSeq": 1,
+        "side": "CREDIT",
+        "amount": 100000,
+        "currency": "INR"
+      }
+    }
+  ]
+}

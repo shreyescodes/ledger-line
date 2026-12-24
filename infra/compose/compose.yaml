@@ -1,6 +1,6 @@
 # Everything Ledgerline needs locally. Start it with `make up` from the repo root.
 # Host ports bind to 127.0.0.1 only, so nothing is exposed to your network.
-# Image versions checked on 2026-11-06; keep postgres in step with
+# Image versions checked on 2026-11-06; keep postgres and kafka in step with
 # libs/test-support ContainerImages.
 
 name: ledgerline

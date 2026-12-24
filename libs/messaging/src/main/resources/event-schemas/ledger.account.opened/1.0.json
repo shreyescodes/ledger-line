@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ledgerline:event:ledger.account.opened:1.0",
+  "title": "Account opened",
+  "description": "A new account with a zero balance. Always the first event of its key.",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "version",
+    "tenantId",
+    "key",
+    "occurredAt",
+    "data"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Identifies the event. A redelivery has the same id."
+    },
+    "type": {
+      "const": "ledger.account.opened"
+    },
+    "version": {
+      "const": 1
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "key": {
+      "type": "string",
+      "description": "The account id. Events of one account are published in order."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "accountId",
+        "accountType",
+        "currency"
+      ],
+      "properties": {
+        "accountId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "accountType": {
+          "type": "string",
+          "description": "Account type, such as CUSTOMER_WALLET. New types may appear, so accept unknown ones."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 code."
+        },
+        "holderRef": {
+          "type": "string",
+          "description": "Opaque reference to the customer or merchant. Never personal data."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "0199c1f2-7a10-7000-8000-000000000101",
+      "type": "ledger.account.opened",
+      "version": 1,
+      "tenantId": "0199c1f2-0000-7000-8000-000000000001",
+      "key": "0199c1f2-7a10-7000-8000-00000000a11c",
+      "occurredAt": "2026-11-02T09:30:00Z",
+      "data": {
+        "accountId": "0199c1f2-7a10-7000-8000-00000000a11c",
+        "accountType": "CUSTOMER_WALLET",
+        "currency": "INR",
+        "holderRef": "cus_alice"
+      }
+    }
+  ]
+}

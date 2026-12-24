@@ -18,6 +18,7 @@ rootProject.name = "ledgerline"
 
 include(
     "libs:common",
+    "libs:messaging",
     "libs:test-support",
     "services:ledger-service",
     "services:payment-service",

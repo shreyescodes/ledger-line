@@ -6,6 +6,7 @@ import org.testcontainers.utility.DockerImageName;
 public final class ContainerImages {
 
     public static final DockerImageName POSTGRES = DockerImageName.parse("postgres:18.6-alpine");
+    public static final DockerImageName KAFKA = DockerImageName.parse("apache/kafka:4.4.0");
 
     private ContainerImages() {}
 }
