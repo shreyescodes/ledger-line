@@ -1,6 +1,6 @@
 # ADR-0015: Idempotency keys commit in the same transaction as the work
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Stage:** 3
 
@@ -90,4 +90,5 @@ a transaction at another isolation level throws.
 - Proven by `IdempotencyIntegrationTest` (all three strategies, a killed
   database connection, refusals, expiry) and `IdempotentApiIntegrationTest`
   (50 concurrent retries of every kind of write). See
-  [stage-3-local-run.md](../results/stage-3-local-run.md).
+  [stage-3-local-run.md](../results/stage-3-local-run.md) and
+  [stage-3-ci.md](../results/stage-3-ci.md).
