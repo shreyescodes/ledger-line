@@ -1,13 +1,21 @@
 package dev.ledgerline.ledger.adapter.in.web;
 
+import dev.ledgerline.common.money.Money;
 import dev.ledgerline.ledger.application.AccountView;
+import dev.ledgerline.ledger.application.HoldService;
 import dev.ledgerline.ledger.application.InvariantReport;
 import dev.ledgerline.ledger.application.StatementLine;
 import dev.ledgerline.ledger.application.StatementPage;
+import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.AccountType;
+import dev.ledgerline.ledger.domain.EntryDraft;
+import dev.ledgerline.ledger.domain.Hold;
+import dev.ledgerline.ledger.domain.HoldStatus;
 import dev.ledgerline.ledger.domain.PostedEntry;
 import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.Side;
+import dev.ledgerline.ledger.domain.TenantId;
+import dev.ledgerline.ledger.domain.TransactionDraft;
 import dev.ledgerline.ledger.domain.TransactionType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -44,19 +52,20 @@ final class ApiTypes {
             String currency,
             String holderRef,
             long ledgerBalance,
+            long heldBalance,
             long availableBalance,
             long version,
             Instant createdAt) {
 
         static AccountResponse of(AccountView view) {
-            long ledger = view.balance().ledger().amount();
             return new AccountResponse(
                     view.account().id().value(),
                     view.account().type(),
                     view.account().currency().code(),
                     view.account().holderRef(),
-                    ledger,
-                    ledger,
+                    view.balance().ledger().amount(),
+                    view.balance().held(),
+                    view.balance().available().amount(),
                     view.balance().version(),
                     view.account().createdAt());
         }
@@ -71,7 +80,21 @@ final class ApiTypes {
     record PostTransactionRequest(
             @NotNull TransactionType type,
             @Size(max = 128) String reference,
-            @NotNull @Size(min = 2, max = 50) List<@Valid @NotNull EntryRequest> entries) {}
+            @NotNull @Size(min = 2, max = 50) List<@Valid @NotNull EntryRequest> entries) {
+
+        TransactionDraft toDraft(TenantId tenant) {
+            return new TransactionDraft(
+                    tenant,
+                    type,
+                    reference,
+                    entries.stream()
+                            .map(entry -> new EntryDraft(
+                                    new AccountId(entry.accountId()),
+                                    entry.side(),
+                                    Money.of(entry.amount(), entry.currency())))
+                            .toList());
+        }
+    }
 
     record TransferRequest(
             @NotNull UUID fromAccountId,
@@ -79,6 +102,49 @@ final class ApiTypes {
             @Positive @Max(MAX_AMOUNT) long amount,
             @NotNull @Pattern(regexp = CURRENCY) String currency,
             @Size(max = 128) String reference) {}
+
+    /** {@code expiresAt} is optional. Leave it out for a payment the PSP may have seen (I15). */
+    record AuthorizeHoldRequest(
+            @NotNull UUID accountId,
+            @Positive @Max(MAX_AMOUNT) long amount,
+            @NotNull @Pattern(regexp = CURRENCY) String currency,
+            @Pattern(regexp = OPAQUE_REF) String reference,
+            Instant expiresAt) {}
+
+    /** {@code transactionId} is the capturing transaction; null unless the hold is CAPTURED. */
+    record HoldResponse(
+            UUID id,
+            UUID accountId,
+            long amount,
+            String currency,
+            HoldStatus status,
+            String reference,
+            Instant createdAt,
+            Instant expiresAt,
+            Instant resolvedAt,
+            UUID transactionId) {
+
+        static HoldResponse of(Hold hold) {
+            return new HoldResponse(
+                    hold.id().value(),
+                    hold.accountId().value(),
+                    hold.amount().amount(),
+                    hold.amount().currency().code(),
+                    hold.status(),
+                    hold.reference(),
+                    hold.createdAt(),
+                    hold.expiresAt(),
+                    hold.resolvedAt(),
+                    hold.capturedBy() == null ? null : hold.capturedBy().value());
+        }
+    }
+
+    record CaptureResponse(HoldResponse hold, TransactionResponse transaction) {
+
+        static CaptureResponse of(HoldService.Capture capture) {
+            return new CaptureResponse(HoldResponse.of(capture.hold()), TransactionResponse.of(capture.transaction()));
+        }
+    }
 
     record EntryResponse(UUID id, UUID accountId, Side side, long amount, String currency, long accountSeq) {}
 

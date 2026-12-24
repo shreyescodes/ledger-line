@@ -26,6 +26,12 @@ ledger:
   verifier:
     enabled: true
     interval: PT1M
+  idempotency:
+    ttl: P7D
+    max-wait: PT5S
+    cleanup-interval: PT10M
+  holds:
+    expiry-interval: PT1M
 
 management:
   endpoints:

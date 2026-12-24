@@ -1,17 +1,14 @@
 package dev.ledgerline.ledger.adapter.out.persistence;
 
 import dev.ledgerline.common.id.IdGenerator;
-import dev.ledgerline.common.money.CurrencyCode;
 import dev.ledgerline.common.money.Money;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
-import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.EntryDraft;
 import dev.ledgerline.ledger.domain.EntryId;
 import dev.ledgerline.ledger.domain.PostedEntry;
 import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.PostingPlan;
-import dev.ledgerline.ledger.domain.TenantId;
 import dev.ledgerline.ledger.domain.TransactionDraft;
 import dev.ledgerline.ledger.domain.TransactionId;
 import java.sql.Timestamp;
@@ -31,13 +28,8 @@ import org.springframework.stereotype.Component;
 @Component
 class PostingSql {
 
-    private static final String SELECT_BALANCES = """
-            SELECT b.account_id, b.tenant_id, a.type, b.currency, b.raw_balance, b.version
-            FROM account_balance b
-            JOIN account a ON a.id = b.account_id
-            WHERE b.tenant_id = :tenant AND b.account_id IN (:ids)
-            ORDER BY b.account_id
-            """;
+    private static final String SELECT_BALANCES =
+            BalanceRows.SELECT + "AND b.account_id IN (:ids) ORDER BY b.account_id ";
 
     private final JdbcClient jdbc;
     private final JdbcTemplate template;
@@ -71,13 +63,7 @@ class PostingSql {
         List<AccountBalance> rows = jdbc.sql(sql)
                 .param("tenant", draft.tenantId().value())
                 .param("ids", accountIds)
-                .query((rs, n) -> new AccountBalance(
-                        new AccountId(rs.getObject("account_id", UUID.class)),
-                        new TenantId(rs.getObject("tenant_id", UUID.class)),
-                        AccountType.valueOf(rs.getString("type")),
-                        CurrencyCode.of(rs.getString("currency")),
-                        rs.getLong("raw_balance"),
-                        rs.getLong("version")))
+                .query(BalanceRows::map)
                 .list();
         Map<AccountId, AccountBalance> byId = new HashMap<>();
         rows.forEach(balance -> byId.put(balance.accountId(), balance));
@@ -132,27 +118,36 @@ class PostingSql {
         List<Object[]> rows = new ArrayList<>();
         for (AccountBalance balance : plan.newBalances().values()) {
             rows.add(new Object[] {
-                balance.raw(), balance.version(), updatedAt, balance.accountId().value()
+                balance.raw(),
+                balance.held(),
+                balance.version(),
+                updatedAt,
+                balance.accountId().value()
             });
         }
         template.batchUpdate(
-                "UPDATE account_balance SET raw_balance = ?, version = ?, updated_at = ? WHERE account_id = ?", rows);
+                "UPDATE account_balance SET raw_balance = ?, held = ?, version = ?, updated_at = ?"
+                        + " WHERE account_id = ?",
+                rows);
     }
 
     /**
-     * Writes a new balance only if nobody changed the row since {@code expectedVersion} was read.
+     * Writes a new balance only if the row is still as it was {@code read}. The version covers
+     * entries. Holds don't change the version, so what they reserve is compared too.
      *
-     * @return false if another posting got there first
+     * @return false if another posting or hold got there first
      */
-    boolean updateBalanceIfUnchanged(AccountBalance balance, long expectedVersion, Identity identity) {
+    boolean updateBalanceIfUnchanged(AccountBalance balance, AccountBalance read, Identity identity) {
         int updated = template.update(
-                "UPDATE account_balance SET raw_balance = ?, version = ?, updated_at = ?"
-                        + " WHERE account_id = ? AND version = ?",
+                "UPDATE account_balance SET raw_balance = ?, held = ?, version = ?, updated_at = ?"
+                        + " WHERE account_id = ? AND version = ? AND held = ?",
                 balance.raw(),
+                balance.held(),
                 balance.version(),
                 Timestamp.from(identity.recordedAt()),
                 balance.accountId().value(),
-                expectedVersion);
+                read.version(),
+                read.held());
         return updated == 1;
     }
 

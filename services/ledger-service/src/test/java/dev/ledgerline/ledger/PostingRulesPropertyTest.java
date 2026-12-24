@@ -52,7 +52,7 @@ class PostingRulesPropertyTest {
                         ids.add(id);
                         balances.put(
                                 id,
-                                new AccountBalance(id, tenant, spec.type(), CurrencyCode.of(spec.currency()), 0, 0));
+                                new AccountBalance(id, tenant, spec.type(), CurrencyCode.of(spec.currency()), 0, 0, 0));
                     }
                     Model model = new Model(scenario.accounts());
                     List<EntryDraft> accepted = new ArrayList<>();

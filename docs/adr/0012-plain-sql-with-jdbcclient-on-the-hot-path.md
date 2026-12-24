@@ -1,6 +1,6 @@
 # ADR-0012: Plain SQL with Spring's JdbcClient for the ledger
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-08
 - **Stage:** 2
 

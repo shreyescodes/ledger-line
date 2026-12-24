@@ -10,6 +10,7 @@ import dev.ledgerline.ledger.domain.TenantId;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -82,21 +83,28 @@ class JdbcAccountStore implements AccountStore {
 
     @Override
     public Optional<AccountBalance> balance(TenantId tenant, AccountId account) {
-        return jdbc.sql("""
-                        SELECT b.account_id, b.tenant_id, a.type, b.currency, b.raw_balance, b.version
-                        FROM account_balance b
-                        JOIN account a ON a.id = b.account_id
-                        WHERE b.tenant_id = :tenant AND b.account_id = :id
-                        """)
+        return selectBalance(BalanceRows.SELECT + "AND b.account_id = :id", tenant, account);
+    }
+
+    @Override
+    public Optional<AccountBalance> lockBalance(TenantId tenant, AccountId account) {
+        return selectBalance(BalanceRows.SELECT + "AND b.account_id = :id FOR UPDATE OF b", tenant, account);
+    }
+
+    @Override
+    public void saveHeld(AccountBalance balance, Instant at) {
+        jdbc.sql("UPDATE account_balance SET held = :held, updated_at = :at WHERE account_id = :id")
+                .param("held", balance.held())
+                .param("at", Timestamp.from(at))
+                .param("id", balance.accountId().value())
+                .update();
+    }
+
+    private Optional<AccountBalance> selectBalance(String sql, TenantId tenant, AccountId account) {
+        return jdbc.sql(sql)
                 .param("tenant", tenant.value())
                 .param("id", account.value())
-                .query((rs, n) -> new AccountBalance(
-                        new AccountId(rs.getObject("account_id", UUID.class)),
-                        new TenantId(rs.getObject("tenant_id", UUID.class)),
-                        AccountType.valueOf(rs.getString("type")),
-                        CurrencyCode.of(rs.getString("currency")),
-                        rs.getLong("raw_balance"),
-                        rs.getLong("version")))
+                .query(BalanceRows::map)
                 .optional();
     }
 
