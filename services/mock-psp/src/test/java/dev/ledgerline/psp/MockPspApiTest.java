@@ -171,15 +171,22 @@ class MockPspApiTest {
     @Test
     void rejectsWhatItCannotRead() throws Exception {
         assertThat(submit(UUID.randomUUID(), 0).statusCode()).isEqualTo(400);
+        assertThat(submit(UUID.randomUUID(), "10.5").statusCode())
+                .as("half a paisa, which must not become 10")
+                .isEqualTo(400);
         assertThat(send("POST", "/psp/payments", "{}").statusCode()).isEqualTo(400);
         assertThat(send("PUT", "/control/behaviour", "{\"faultPercent\":0}").statusCode())
                 .isEqualTo(400);
     }
 
     private HttpResponse<String> submit(UUID id, long amount) throws Exception {
+        return submit(id, Long.toString(amount));
+    }
+
+    private HttpResponse<String> submit(UUID id, String amount) throws Exception {
         return send(
                 "POST", "/psp/payments", """
-                {"paymentId":"%s","kind":"PAY_IN","amount":%d,"currency":"INR","validUntil":"%s"}""".formatted(id, amount, Instant.now().plusSeconds(60)));
+                {"paymentId":"%s","kind":"PAY_IN","amount":%s,"currency":"INR","validUntil":"%s"}""".formatted(id, amount, Instant.now().plusSeconds(60)));
     }
 
     private void put(String path, String body) throws Exception {

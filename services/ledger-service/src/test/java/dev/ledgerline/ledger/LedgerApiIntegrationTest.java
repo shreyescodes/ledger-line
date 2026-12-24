@@ -231,6 +231,14 @@ class LedgerApiIntegrationTest {
                 .isEqualTo(400);
         assertThat(post(
                                 tenant,
+                                "/v1/transfers",
+                                Map.of("fromAccountId", alice, "toAccountId", bob, "amount", 10.5, "currency", "INR"))
+                        .getStatusCode()
+                        .value())
+                .as("half a paisa, which must not become 10")
+                .isEqualTo(400);
+        assertThat(post(
+                                tenant,
                                 "/v1/accounts",
                                 Map.of("type", "CUSTOMER_WALLET", "currency", "INR", "holderRef", "Alice Smith"))
                         .getStatusCode()
