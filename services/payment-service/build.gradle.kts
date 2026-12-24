@@ -3,8 +3,13 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":libs:messaging"))
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.flywaydb:flyway-database-postgresql")
+    // The core modules, not the Spring Boot starter: the saga has to ask the breaker for permission
+    // before it saves that it is about to call the PSP (ADR-0021).
+    implementation(libs.bundles.resilience4j)
     runtimeOnly("org.postgresql:postgresql")
 }
