@@ -103,7 +103,7 @@ retry 90 all_services_scraped || fail "prometheus is not scraping all 5 services
 ok "prometheus scrapes all 5 services"
 
 curl -fsS -u "$GRAFANA_ADMIN_USER:$GRAFANA_ADMIN_PASSWORD" \
-    "http://localhost:3000/api/datasources/uid/prometheus/health" | grep -q '"status":"OK"' ||
+    "http://localhost:${GRAFANA_HOST_PORT:-3000}/api/datasources/uid/prometheus/health" | grep -q '"status":"OK"' ||
     fail "grafana can't reach its prometheus data source"
 ok "grafana reaches prometheus"
 
