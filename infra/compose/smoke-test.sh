@@ -3,6 +3,7 @@
 # databases created, Kafka and Redis answering, every service ready,
 # a retried ledger write having one effect,
 # a transfer reaching notification-service through Kafka exactly once,
+# a payment whose answer the PSP loses being completed and posted exactly once,
 # Prometheus scraping all services, Grafana wired to Prometheus,
 # and Keycloak serving the ledgerline realm.
 set -euo pipefail
@@ -53,13 +54,16 @@ done
 sql() { compose exec -T postgres psql -U postgres -d "$1" -tAc "$2" | tr -d '\r'; }
 new_uuid() { sql postgres "select gen_random_uuid()"; }
 tenant=$(new_uuid)
-# post <path> <idempotency key> <body>: prints the response's headers and, on the last line, its body.
+ledger=http://localhost:8081
+payments=http://localhost:8082
+psp=http://localhost:8083
+# post <url> <idempotency key> <body>: prints the response's headers and, on the last line, its body.
 post() {
-    curl -fsS -i "http://localhost:8081$1" \
+    curl -fsS -i "$1" \
         -H "X-Tenant-Id: $tenant" -H "Idempotency-Key: $2" -H "Content-Type: application/json" \
         -d "$3" | tr -d '\r'
 }
-open_account() { post /v1/accounts "$1" "{\"type\": \"$2\", \"currency\": \"INR\"}"; }
+open_account() { post "$ledger/v1/accounts" "$1" "{\"type\": \"$2\", \"currency\": \"INR\"}"; }
 id_of() { tail -n 1 <<< "$1" | sed -E 's/^\{"id":"([0-9a-f-]{36})".*/\1/'; }
 
 # The same write sent twice with one Idempotency-Key: same answer, one account.
@@ -76,13 +80,13 @@ ok "ledger-service replays a retried write: 2 requests, $accounts account"
 alice=$(id_of "$first")
 bob=$(id_of "$(open_account "$(new_uuid)" CUSTOMER_WALLET)")
 clearing=$(id_of "$(open_account "$(new_uuid)" PSP_CLEARING)")
-post /v1/transactions "$(new_uuid)" "{\"type\": \"TOP_UP\", \"entries\": [
+post "$ledger/v1/transactions" "$(new_uuid)" "{\"type\": \"TOP_UP\", \"entries\": [
     {\"accountId\": \"$clearing\", \"side\": \"DEBIT\", \"amount\": 5000, \"currency\": \"INR\"},
     {\"accountId\": \"$alice\", \"side\": \"CREDIT\", \"amount\": 5000, \"currency\": \"INR\"}]}" > /dev/null ||
     fail "ledger-service refused the top-up"
 key=$(new_uuid)
 for _ in 1 2; do
-    post /v1/transfers "$key" "{\"fromAccountId\": \"$alice\", \"toAccountId\": \"$bob\", \"amount\": 1200, \"currency\": \"INR\"}" > /dev/null ||
+    post "$ledger/v1/transfers" "$key" "{\"fromAccountId\": \"$alice\", \"toAccountId\": \"$bob\", \"amount\": 1200, \"currency\": \"INR\"}" > /dev/null ||
         fail "ledger-service refused the transfer"
 done
 notifications() {
@@ -94,6 +98,41 @@ expected="alice MONEY_IN 5000, alice MONEY_OUT 1200, bob MONEY_IN 1200"
 notified() { [[ "$(notifications)" == "$expected" ]]; }
 retry 60 notified || fail "expected the notifications '$expected', found '$(notifications)'"
 ok "events reach notification-service through kafka, once each: $expected"
+
+# A customer tops up and pays a merchant. The PSP executes the payment, but answers with errors only
+# and loses its webhook too, so payment-service has to ask what became of it.
+tenant=$(new_uuid)
+psp_behaves() { curl -fsS -X PUT "$psp/control/behaviour" -H "Content-Type: application/json" -d "$1" > /dev/null; }
+status_of() { curl -fsS "$payments/v1/payments/$1" -H "X-Tenant-Id: $tenant" | sed -E 's/.*"status":"([A-Z_]+)".*/\1/'; }
+completed() { [[ "$(status_of "$1")" == "COMPLETED" ]]; }
+alice=$(id_of "$(open_account "$(new_uuid)" CUSTOMER_WALLET)")
+shop=$(id_of "$(open_account "$(new_uuid)" MERCHANT)")
+# Bodies go through a variable: bash 3.2 expands braces inside nested quotes.
+body="{\"type\": \"TOP_UP\", \"payeeAccountId\": \"$alice\", \"amount\": 50000, \"currency\": \"INR\"}"
+response=$(post "$payments/v1/payments" "$(new_uuid)" "$body") || fail "payment-service refused the top-up"
+topup=$(id_of "$response")
+retry 30 completed "$topup" || fail "the top-up is $(status_of "$topup")"
+
+trap 'psp_behaves "{}"' EXIT
+psp_behaves '{"fault": "ERROR_AFTER", "faultTimes": 3, "webhooks": "LOST"}' || fail "mock-psp has no control API"
+key=$(new_uuid)
+body="{\"type\": \"PAYMENT\", \"payerAccountId\": \"$alice\", \"payeeAccountId\": \"$shop\", \"amount\": 40000, \"currency\": \"INR\"}"
+response=$(post "$payments/v1/payments" "$key" "$body") || fail "payment-service refused the payment"
+payment=$(id_of "$response")
+response=$(post "$payments/v1/payments" "$key" "$body") || fail "payment-service refused the retry"
+again=$(id_of "$response")
+[[ "$payment" == "$again" ]] || fail "a retried request made a second payment: $payment and $again"
+retry 60 completed "$payment" || fail "the payment is $(status_of "$payment")"
+path=$(sql payment "select string_agg(to_state, ' > ' order by seq) from payment_transition where payment_id = '$payment'")
+[[ "$path" == *"PSP_UNKNOWN > PSP_CONFIRMED"* ]] || fail "the payment was never in doubt: $path"
+ok "payment-service finds out about a lost answer: $path"
+
+# DOMAIN.md E1: the customer pays 400.00 and the merchant gets that minus 2%.
+balances=$(sql ledger "select string_agg(a.type || ' ' || b.raw_balance, ', ' order by a.type)
+    from account a join account_balance b on b.account_id = a.id where a.tenant_id = '$tenant'")
+expected="CUSTOMER_WALLET -10000, FEE_REVENUE -800, MERCHANT -39200, PSP_CLEARING 50000"
+[[ "$balances" == "$expected" ]] || fail "expected the balances '$expected', found '$balances'"
+ok "the ledger has each payment once (debits minus credits): $balances"
 
 all_services_scraped() {
     curl -fsS -G "http://localhost:9090/api/v1/query" \

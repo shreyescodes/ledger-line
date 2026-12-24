@@ -145,8 +145,13 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment
       SPRING_DATASOURCE_USERNAME: payment_service
       SPRING_DATASOURCE_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PAYMENT_LEDGER_URL: http://ledger-service:8080
+      PAYMENT_PSP_URL: http://mock-psp:8080
+      PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET:?copy it from .env.example to .env}
     ports:
       - "127.0.0.1:8082:8080"
+    # Not the ledger, the PSP or kafka: payments wait for them if they are away (ADR-0020).
     depends_on:
       postgres:
         condition: service_healthy
@@ -157,6 +162,9 @@ services:
       args:
         SERVICE: mock-psp
     image: ledgerline/mock-psp:local
+    environment:
+      PSP_WEBHOOK_URL: http://payment-service:8080/psp/webhooks
+      PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET:?copy it from .env.example to .env}
     ports:
       - "127.0.0.1:8083:8080"
 
