@@ -1,6 +1,6 @@
 # ADR-0019: Consumers use an inbox, retry topics and a dead-letter topic
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Stage:** 4
 
@@ -53,8 +53,8 @@ and must neither lose them nor stand still because of them.
   consumer that does must retry in place or check `accountSeq`.
 - A shorter session timeout can throw out a slow but living consumer. That only
   causes repeats, which the inbox recognises.
-- The inbox covers effects in its own database only. An HTTP call, such as the
-  webhooks of Stage 5, needs a queue table here and an idempotency key at the
+- The inbox covers effects in its own database only. An HTTP call, such as a
+  webhook to a merchant, needs a queue table here and an idempotency key at the
   receiver.
 - A database outage stops the consumer. Watch the consumer lag, not only errors.
 - When a connection dies in the middle of a transaction, the rollback fails too
@@ -62,4 +62,5 @@ and must neither lose them nor stand still because of them.
   the database found this.
 - Proven by `InboxIntegrationTest`, notification-service's
   `LedgerEventsIntegrationTest` and `RelayCrashTest`. See
-  [stage-4-local-run.md](../results/stage-4-local-run.md).
+  [stage-4-local-run.md](../results/stage-4-local-run.md) and
+  [stage-4-ci.md](../results/stage-4-ci.md).

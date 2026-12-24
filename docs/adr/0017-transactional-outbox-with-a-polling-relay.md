@@ -1,6 +1,6 @@
 # ADR-0017: Events leave through an outbox table and a polling relay
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Stage:** 4
 
@@ -67,4 +67,5 @@ transactional outbox and at-least-once delivery, and forbids claiming
   order. A consumer that needs strict order must check `accountSeq`.
 - Proven by `OutboxRelayIntegrationTest`, `LedgerEventsIntegrationTest` and
   `RelayCrashTest`, which kills the real process with `SIGKILL`. See
-  [stage-4-local-run.md](../results/stage-4-local-run.md).
+  [stage-4-local-run.md](../results/stage-4-local-run.md) and
+  [stage-4-ci.md](../results/stage-4-ci.md).

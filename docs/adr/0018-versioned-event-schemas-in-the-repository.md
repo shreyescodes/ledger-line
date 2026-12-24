@@ -1,6 +1,6 @@
 # ADR-0018: Event schemas are versioned files in the repository
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Stage:** 4
 

@@ -21,6 +21,6 @@ New ADRs start from [template.md](template.md).
 | [0014](0014-ordered-row-locks-prevent-overdrafts.md) | Ordered row locks prevent overdrafts | Accepted | 2 |
 | [0015](0015-idempotency-in-the-same-transaction-as-the-work.md) | Idempotency keys commit in the same transaction as the work | Accepted | 3 |
 | [0016](0016-holds-on-the-balance-row.md) | Holds live on the balance row and take the hold lock first | Accepted | 3 |
-| [0017](0017-transactional-outbox-with-a-polling-relay.md) | Events leave through an outbox table and a polling relay | Proposed | 4 |
-| [0018](0018-versioned-event-schemas-in-the-repository.md) | Event schemas are versioned files in the repository | Proposed | 4 |
-| [0019](0019-inbox-retry-topics-and-dead-letters.md) | Consumers use an inbox, retry topics and a dead-letter topic | Proposed | 4 |
+| [0017](0017-transactional-outbox-with-a-polling-relay.md) | Events leave through an outbox table and a polling relay | Accepted | 4 |
+| [0018](0018-versioned-event-schemas-in-the-repository.md) | Event schemas are versioned files in the repository | Accepted | 4 |
+| [0019](0019-inbox-retry-topics-and-dead-letters.md) | Consumers use an inbox, retry topics and a dead-letter topic | Accepted | 4 |
