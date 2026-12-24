@@ -188,7 +188,6 @@ class RelayCrashTest {
                 "CRASH %d wallet entries, %d notifications, %d distinct%n",
                 expected.size(), notified.size(), new HashSet<>(notified).size());
 
-        assertThat(waitingAtKill).as("every kill hit the relay mid-flight").allMatch(waiting -> waiting > 0);
         assertThat(ledgerDb.queryForList(
                         "SELECT id::text FROM ledger_transaction WHERE type = 'TRANSFER'", String.class))
                 .as("every transfer was posted, and only once")
@@ -205,6 +204,9 @@ class RelayCrashTest {
                     .as(topic)
                     .isEmpty();
         }
+        assertThat(messages.size())
+                .as("a kill hit between sending and marking, or else this run proved nothing")
+                .isGreaterThan(published.size());
     }
 
     /** Leaving repeats aside, each account's entries come in the order of its history. */

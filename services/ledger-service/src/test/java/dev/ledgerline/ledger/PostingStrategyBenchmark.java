@@ -54,6 +54,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
         webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = {
             "ledger.verifier.enabled=false",
+            // Postings write their events, but there is no Kafka here to send them to.
+            "messaging.outbox.relay-enabled=false",
+            "spring.kafka.admin.auto-create=false",
             "spring.datasource.hikari.maximum-pool-size=" + PostingStrategyBenchmark.WORKERS
         })
 @Import(PostgresWithAppRoleConfiguration.class)
