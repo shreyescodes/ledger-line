@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ledgerline:event:payment.completed:1.0",
+  "title": "Payment completed",
+  "description": "A payment went through: the PSP executed it and the ledger has posted it. A payment gives exactly one payment.completed or payment.failed.",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "version",
+    "tenantId",
+    "key",
+    "occurredAt",
+    "data"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Identifies the event. A redelivery has the same id."
+    },
+    "type": {
+      "const": "payment.completed"
+    },
+    "version": {
+      "const": 1
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "key": {
+      "type": "string",
+      "description": "The payment id."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "paymentId",
+        "paymentType",
+        "amount",
+        "currency",
+        "fee",
+        "transactionId"
+      ],
+      "properties": {
+        "paymentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "paymentType": {
+          "enum": [
+            "TOP_UP",
+            "P2P",
+            "PAYMENT",
+            "REFUND",
+            "PAYOUT"
+          ]
+        },
+        "payerAccountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Ledger account the money came from. Absent if it came from outside."
+        },
+        "payeeAccountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Ledger account it went to. Absent if it went outside."
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "In minor units."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 code."
+        },
+        "refundOf": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The payment that this one gives back. Only for a REFUND."
+        },
+        "reference": {
+          "type": "string",
+          "description": "The client's own opaque reference."
+        },
+        "fee": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "What the merchant paid, in minor units. Included in the amount."
+        },
+        "transactionId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The ledger transaction."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "0199c1f2-7a10-7000-8000-000000000201",
+      "type": "payment.completed",
+      "version": 1,
+      "tenantId": "0199c1f2-0000-7000-8000-000000000001",
+      "key": "0199c1f2-7a10-7000-8000-0000000000e3",
+      "occurredAt": "2026-11-02T09:30:00Z",
+      "data": {
+        "paymentId": "0199c1f2-7a10-7000-8000-0000000000e3",
+        "paymentType": "PAYMENT",
+        "payerAccountId": "0199c1f2-7a10-7000-8000-00000000a11c",
+        "payeeAccountId": "0199c1f2-7a10-7000-8000-0000000c4a10",
+        "amount": 40000,
+        "fee": 800,
+        "currency": "INR",
+        "reference": "order_1042",
+        "transactionId": "0199c1f2-7a10-7000-8000-0000000000f2"
+      }
+    }
+  ]
+}

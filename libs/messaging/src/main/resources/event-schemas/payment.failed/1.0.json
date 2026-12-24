@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ledgerline:event:payment.failed:1.0",
+  "title": "Payment failed",
+  "description": "A payment didn't happen. Any funds held for it have been released.",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "version",
+    "tenantId",
+    "key",
+    "occurredAt",
+    "data"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Identifies the event. A redelivery has the same id."
+    },
+    "type": {
+      "const": "payment.failed"
+    },
+    "version": {
+      "const": 1
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "key": {
+      "type": "string",
+      "description": "The payment id."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "paymentId",
+        "paymentType",
+        "amount",
+        "currency",
+        "failureCode"
+      ],
+      "properties": {
+        "paymentId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "paymentType": {
+          "enum": [
+            "TOP_UP",
+            "P2P",
+            "PAYMENT",
+            "REFUND",
+            "PAYOUT"
+          ]
+        },
+        "payerAccountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Ledger account the money came from. Absent if it came from outside."
+        },
+        "payeeAccountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Ledger account it went to. Absent if it went outside."
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "In minor units."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 code."
+        },
+        "refundOf": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The payment that this one gives back. Only for a REFUND."
+        },
+        "reference": {
+          "type": "string",
+          "description": "The client's own opaque reference."
+        },
+        "failureCode": {
+          "type": "string",
+          "description": "Why, for programs. Expect new values."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "0199c1f2-7a10-7000-8000-000000000201",
+      "type": "payment.failed",
+      "version": 1,
+      "tenantId": "0199c1f2-0000-7000-8000-000000000001",
+      "key": "0199c1f2-7a10-7000-8000-0000000000e6",
+      "occurredAt": "2026-11-02T09:30:00Z",
+      "data": {
+        "paymentId": "0199c1f2-7a10-7000-8000-0000000000e6",
+        "paymentType": "P2P",
+        "payerAccountId": "0199c1f2-7a10-7000-8000-00000000a11c",
+        "payeeAccountId": "0199c1f2-7a10-7000-8000-000000000b0b",
+        "amount": 25000,
+        "currency": "INR",
+        "failureCode": "INSUFFICIENT_FUNDS"
+      }
+    }
+  ]
+}
