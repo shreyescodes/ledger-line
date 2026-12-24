@@ -12,6 +12,7 @@ import dev.ledgerline.ledger.application.HoldService;
 import dev.ledgerline.ledger.application.HoldStore;
 import dev.ledgerline.ledger.application.InvariantReport;
 import dev.ledgerline.ledger.application.InvariantVerifier;
+import dev.ledgerline.ledger.application.LedgerEvents;
 import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.application.PostingStrategy;
 import dev.ledgerline.ledger.domain.Account;
@@ -38,6 +39,9 @@ import org.springframework.beans.factory.annotation.Autowired;
  */
 @LedgerIntegrationTest
 class HoldPropertiesIntegrationTest {
+
+    @Autowired
+    private LedgerEvents events;
 
     @Autowired
     private LedgerService ledger;
@@ -70,7 +74,7 @@ class HoldPropertiesIntegrationTest {
                             .filter(candidate -> candidate.name() == scenario.strategy())
                             .findFirst()
                             .orElseThrow();
-                    HoldService service = new HoldService(holdStore, accountStore, strategy, ids, clock);
+                    HoldService service = new HoldService(holdStore, accountStore, strategy, events, ids, clock);
                     Books books = new Books(ledger);
                     List<Account> accounts = scenario.accounts().stream()
                             .map(type -> books.open(type, "INR"))

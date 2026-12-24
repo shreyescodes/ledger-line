@@ -17,7 +17,7 @@ import java.time.Instant;
 
 /**
  * Authorize, capture, void and expire holds (DOMAIN.md §6, ADR-0016). Each changes the hold and
- * the account's held balance in one database transaction.
+ * the account's held balance, and announces it, in one database transaction.
  *
  * <p>Lock order, everywhere: the hold's row first, then balance rows in account-id order.
  */
@@ -26,13 +26,21 @@ public final class HoldService {
     private final HoldStore holds;
     private final AccountStore accounts;
     private final PostingStrategy posting;
+    private final LedgerEvents events;
     private final IdGenerator ids;
     private final Clock clock;
 
-    public HoldService(HoldStore holds, AccountStore accounts, PostingStrategy posting, IdGenerator ids, Clock clock) {
+    public HoldService(
+            HoldStore holds,
+            AccountStore accounts,
+            PostingStrategy posting,
+            LedgerEvents events,
+            IdGenerator ids,
+            Clock clock) {
         this.holds = holds;
         this.accounts = accounts;
         this.posting = posting;
+        this.events = events;
         this.ids = ids;
         this.clock = clock;
     }
@@ -50,6 +58,7 @@ public final class HoldService {
                     accounts.lockBalance(tenant, account).orElseThrow(() -> new UnknownAccountException(account));
             accounts.saveHeld(balance.reserve(amount), hold.createdAt());
             holds.insert(hold);
+            events.holdChanged(hold);
             return hold;
         });
     }
@@ -68,6 +77,7 @@ public final class HoldService {
             PostedTransaction posted = posting.postCapture(hold, draft);
             Hold captured = hold.capture(posted.id(), posted.recordedAt());
             holds.saveResolution(captured);
+            events.holdChanged(captured);
             return new Capture(captured, posted);
         });
     }
@@ -130,6 +140,7 @@ public final class HoldService {
                 .orElseThrow(() -> new UnknownAccountException(account));
         accounts.saveHeld(balance.release(resolved.amount()), resolved.resolvedAt());
         holds.saveResolution(resolved);
+        events.holdChanged(resolved);
         return resolved;
     }
 

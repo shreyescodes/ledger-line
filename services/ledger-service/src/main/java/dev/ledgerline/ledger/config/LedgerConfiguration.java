@@ -10,21 +10,28 @@ import dev.ledgerline.ledger.application.IdempotencyStore;
 import dev.ledgerline.ledger.application.IdempotentRequests;
 import dev.ledgerline.ledger.application.InvariantQueries;
 import dev.ledgerline.ledger.application.InvariantVerifier;
+import dev.ledgerline.ledger.application.LedgerEvents;
 import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.application.PostingOptions;
 import dev.ledgerline.ledger.application.PostingStrategy;
 import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.application.StatementQuery;
+import dev.ledgerline.messaging.EventTopics;
+import dev.ledgerline.messaging.config.OutboxConfiguration;
 import java.time.Clock;
 import java.util.List;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /** Wires the plain-Java application layer to its adapters. */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
+@Import(OutboxConfiguration.class)
 @EnableConfigurationProperties(LedgerProperties.class)
 class LedgerConfiguration {
 
@@ -43,10 +50,11 @@ class LedgerConfiguration {
             AccountStore accounts,
             List<PostingStrategy> strategies,
             StatementQuery statements,
+            LedgerEvents events,
             IdGenerator ids,
             Clock clock,
             LedgerProperties properties) {
-        return new LedgerService(accounts, configured(strategies, properties), statements, ids, clock);
+        return new LedgerService(accounts, configured(strategies, properties), statements, events, ids, clock);
     }
 
     @Bean
@@ -54,10 +62,11 @@ class LedgerConfiguration {
             HoldStore holds,
             AccountStore accounts,
             List<PostingStrategy> strategies,
+            LedgerEvents events,
             IdGenerator ids,
             Clock clock,
             LedgerProperties properties) {
-        return new HoldService(holds, accounts, configured(strategies, properties), ids, clock);
+        return new HoldService(holds, accounts, configured(strategies, properties), events, ids, clock);
     }
 
     /** Runs in the same strategy's transactions as the services above, so their work can join. */
@@ -72,6 +81,15 @@ class LedgerConfiguration {
     @Bean
     InvariantVerifier invariantVerifier(InvariantQueries queries, Clock clock) {
         return new InvariantVerifier(queries, clock);
+    }
+
+    /** Created at startup if it doesn't exist. Adding partitions later would move keys, so start with enough. */
+    @Bean
+    NewTopic ledgerEventsTopic(LedgerProperties properties) {
+        return TopicBuilder.name(EventTopics.LEDGER)
+                .partitions(properties.events().partitions())
+                .replicas(properties.events().replicas())
+                .build();
     }
 
     /** All three strategies are beans; this picks the one in use. Tests may call any of them. */

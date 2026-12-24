@@ -1,5 +1,6 @@
 package dev.ledgerline.ledger.adapter.out.persistence;
 
+import dev.ledgerline.ledger.application.LedgerEvents;
 import dev.ledgerline.ledger.application.PostingOptions;
 import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.domain.AccountBalance;
@@ -24,6 +25,7 @@ class OptimisticPostingStrategy extends JdbcPostingStrategy {
             PostingSql sql,
             PlatformTransactionManager transactionManager,
             PostingOptions options,
+            LedgerEvents events,
             MeterRegistry meters) {
         super(
                 PostingStrategyName.OPTIMISTIC,
@@ -32,6 +34,7 @@ class OptimisticPostingStrategy extends JdbcPostingStrategy {
                 sql,
                 transactionManager,
                 options,
+                events,
                 meters);
     }
 
