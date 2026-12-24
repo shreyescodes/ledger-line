@@ -1,9 +1,25 @@
 spring:
   application:
     name: mock-psp
+  threads:
+    virtual:
+      # A request that is never answered would otherwise block one of a limited number of threads.
+      enabled: true
 
 server:
   port: 8083
+
+psp:
+  # Anyone who can reach it can break payments on purpose. This is a simulator, so it is on.
+  control-enabled: true
+  silence: PT30S
+  dispute-fee: 15000
+  webhook:
+    # Without a URL no webhooks are sent.
+    url: ${PSP_WEBHOOK_URL:}
+    secret: ${PSP_WEBHOOK_SECRET:}
+    max-attempts: 8
+    first-pause: PT0.5S
 
 management:
   endpoints:
