@@ -37,3 +37,6 @@ crash.log
 
 # Logs
 *.log
+
+# Personal Claude Code files (CLAUDE.local.md, progress.local.md)
+*.local.md
