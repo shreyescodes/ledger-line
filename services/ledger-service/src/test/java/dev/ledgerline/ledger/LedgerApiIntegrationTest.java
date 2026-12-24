@@ -141,6 +141,52 @@ class LedgerApiIntegrationTest {
     }
 
     @Test
+    void aHoldReservesMoneyUntilItIsCaptured() {
+        String clearing = open("PSP_CLEARING");
+        String alice = open("CUSTOMER_WALLET");
+        String chai = open("MERCHANT");
+        String fees = open("FEE_REVENUE");
+        fund(clearing, alice, 75_000);
+
+        ResponseEntity<JsonNode> authorized = post(
+                tenant,
+                "/v1/holds",
+                Map.of("accountId", alice, "amount", 40_000, "currency", "INR", "reference", "pay_e3a"));
+        assertThat(authorized.getStatusCode().value()).isEqualTo(201);
+        String hold = authorized.getBody().get("id").asString();
+        assertThat(authorized.getHeaders().getLocation()).hasPath("/v1/holds/" + hold);
+        assertThat(balances(alice)).containsExactly(75_000L, 40_000L, 35_000L); // DOMAIN.md E3.1
+
+        ResponseEntity<JsonNode> captured = post(
+                tenant,
+                "/v1/holds/" + hold + "/capture",
+                Map.of(
+                        "type",
+                        "PAYMENT",
+                        "entries",
+                        List.of(
+                                Map.of("accountId", alice, "side", "DEBIT", "amount", 40_000, "currency", "INR"),
+                                Map.of("accountId", chai, "side", "CREDIT", "amount", 39_200, "currency", "INR"),
+                                Map.of("accountId", fees, "side", "CREDIT", "amount", 800, "currency", "INR"))));
+
+        assertThat(captured.getStatusCode().value()).isEqualTo(201);
+        assertThat(captured.getBody().get("hold").get("status").asString()).isEqualTo("CAPTURED");
+        assertThat(captured.getBody().get("hold").get("transactionId").asString())
+                .isEqualTo(captured.getBody().get("transaction").get("id").asString());
+        assertThat(balances(alice)).containsExactly(35_000L, 0L, 35_000L); // DOMAIN.md E3.2
+        assertThat(balances(chai)).containsExactly(39_200L, 0L, 39_200L);
+
+        ResponseEntity<JsonNode> voided = post(tenant, "/v1/holds/" + hold + "/void", Map.of());
+        assertThat(voided.getStatusCode().value()).isEqualTo(409);
+        assertThat(voided.getBody().get("type").asString()).isEqualTo("urn:ledgerline:problem:hold-not-active");
+        assertThat(get(tenant, "/v1/holds/" + hold).getBody().get("status").asString())
+                .isEqualTo("CAPTURED");
+        assertThat(get(UUID.randomUUID(), "/v1/holds/" + hold).getStatusCode().value())
+                .as("another tenant's holds look like they don't exist")
+                .isEqualTo(404);
+    }
+
+    @Test
     void anotherTenantCanNotSeeOrUseTheseAccounts() {
         String clearing = open("PSP_CLEARING");
         String alice = open("CUSTOMER_WALLET");
@@ -200,7 +246,12 @@ class LedgerApiIntegrationTest {
 
         assertThat(report.get("ok").asBoolean()).isTrue();
         JsonNode violations = report.get("violations");
-        for (String check : List.of("books_sum_to_zero", "balances_match_entries", "no_overdrawn_accounts")) {
+        for (String check : List.of(
+                "books_sum_to_zero",
+                "balances_match_entries",
+                "no_overdrawn_accounts",
+                "held_matches_active_holds",
+                "captures_within_holds")) {
             assertThat(violations.has(check)).as("report includes %s", check).isTrue();
             assertThat(violations.get(check).asLong()).as(check).isZero();
         }
@@ -227,6 +278,15 @@ class LedgerApiIntegrationTest {
         assertThat(response.getStatusCode().value()).isEqualTo(201);
     }
 
+    /** Ledger, held, available. */
+    private List<Long> balances(String account) {
+        JsonNode body = get(tenant, "/v1/accounts/" + account).getBody();
+        return List.of(
+                body.get("ledgerBalance").asLong(),
+                body.get("heldBalance").asLong(),
+                body.get("availableBalance").asLong());
+    }
+
     private long balance(String account) {
         return get(tenant, "/v1/accounts/" + account)
                 .getBody()
@@ -238,6 +298,7 @@ class LedgerApiIntegrationTest {
         return http.post()
                 .uri(path)
                 .header("X-Tenant-Id", tenantId.toString())
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
                 .retrieve()

@@ -3,11 +3,17 @@ package dev.ledgerline.ledger.config;
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.id.TimeOrderedIdGenerator;
 import dev.ledgerline.ledger.application.AccountStore;
+import dev.ledgerline.ledger.application.HoldService;
+import dev.ledgerline.ledger.application.HoldStore;
+import dev.ledgerline.ledger.application.IdempotencyOptions;
+import dev.ledgerline.ledger.application.IdempotencyStore;
+import dev.ledgerline.ledger.application.IdempotentRequests;
 import dev.ledgerline.ledger.application.InvariantQueries;
 import dev.ledgerline.ledger.application.InvariantVerifier;
 import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.application.PostingOptions;
 import dev.ledgerline.ledger.application.PostingStrategy;
+import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.application.StatementQuery;
 import java.time.Clock;
 import java.util.List;
@@ -32,7 +38,6 @@ class LedgerConfiguration {
         return new PostingOptions(properties.posting().maxAttempts());
     }
 
-    /** All three strategies are beans; this picks the one postings use. Tests may call any of them. */
     @Bean
     LedgerService ledgerService(
             AccountStore accounts,
@@ -41,16 +46,40 @@ class LedgerConfiguration {
             IdGenerator ids,
             Clock clock,
             LedgerProperties properties) {
-        PostingStrategy chosen = strategies.stream()
-                .filter(strategy -> strategy.name() == properties.posting().strategy())
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "no posting strategy named " + properties.posting().strategy()));
-        return new LedgerService(accounts, chosen, statements, ids, clock);
+        return new LedgerService(accounts, configured(strategies, properties), statements, ids, clock);
+    }
+
+    @Bean
+    HoldService holdService(
+            HoldStore holds,
+            AccountStore accounts,
+            List<PostingStrategy> strategies,
+            IdGenerator ids,
+            Clock clock,
+            LedgerProperties properties) {
+        return new HoldService(holds, accounts, configured(strategies, properties), ids, clock);
+    }
+
+    /** Runs in the same strategy's transactions as the services above, so their work can join. */
+    @Bean
+    IdempotentRequests idempotentRequests(
+            List<PostingStrategy> strategies, IdempotencyStore store, Clock clock, LedgerProperties properties) {
+        IdempotencyOptions options = new IdempotencyOptions(
+                properties.idempotency().ttl(), properties.idempotency().maxWait());
+        return new IdempotentRequests(configured(strategies, properties), store, clock, options);
     }
 
     @Bean
     InvariantVerifier invariantVerifier(InvariantQueries queries, Clock clock) {
         return new InvariantVerifier(queries, clock);
+    }
+
+    /** All three strategies are beans; this picks the one in use. Tests may call any of them. */
+    private static PostingStrategy configured(List<PostingStrategy> strategies, LedgerProperties properties) {
+        PostingStrategyName name = properties.posting().strategy();
+        return strategies.stream()
+                .filter(strategy -> strategy.name() == name)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("no posting strategy named " + name));
     }
 }

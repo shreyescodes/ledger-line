@@ -6,9 +6,10 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Proves the invariants hold over the stored data (I2, I4, I5, I12): the balance projection equals
- * the sum of the entries, every tenant's books sum to zero per currency, no non-negative account
- * is overdrawn, and every transaction balances.
+ * Proves the invariants hold over the stored data (I2, I4, I5, I12, I13): the balance projection
+ * equals the sum of the entries and of the active holds, every tenant's books sum to zero per
+ * currency, no non-negative account is overdrawn, every transaction balances, and no capture took
+ * more than its hold.
  */
 public final class InvariantVerifier {
 

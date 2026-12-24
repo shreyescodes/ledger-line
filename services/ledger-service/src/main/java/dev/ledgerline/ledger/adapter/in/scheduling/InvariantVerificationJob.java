@@ -4,7 +4,6 @@ import dev.ledgerline.ledger.application.InvariantReport;
 import dev.ledgerline.ledger.application.InvariantVerifier;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -24,12 +23,6 @@ import org.springframework.stereotype.Component;
 class InvariantVerificationJob {
 
     private static final Logger LOG = LoggerFactory.getLogger(InvariantVerificationJob.class);
-    private static final List<String> CHECKS = List.of(
-            InvariantReport.BALANCES_MATCH_ENTRIES,
-            InvariantReport.BOOKS_SUM_TO_ZERO,
-            InvariantReport.NO_OVERDRAWN_ACCOUNTS,
-            InvariantReport.TRANSACTIONS_BALANCE,
-            InvariantReport.SEQUENCES_MATCH_VERSIONS);
 
     private final InvariantVerifier verifier;
     private final Map<String, AtomicLong> violations = new ConcurrentHashMap<>();
@@ -37,7 +30,7 @@ class InvariantVerificationJob {
 
     InvariantVerificationJob(InvariantVerifier verifier, MeterRegistry meters) {
         this.verifier = verifier;
-        for (String check : CHECKS) {
+        for (String check : InvariantReport.CHECKS) {
             AtomicLong count = new AtomicLong();
             violations.put(check, count);
             Gauge.builder("ledger.invariant.violations", count, AtomicLong::get)
