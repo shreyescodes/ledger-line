@@ -1,16 +1,19 @@
 package dev.ledgerline.ledger.adapter.out.persistence;
 
+import dev.ledgerline.ledger.application.LedgerEvents;
 import dev.ledgerline.ledger.application.PostingOptions;
 import dev.ledgerline.ledger.application.PostingStrategy;
 import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
+import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.Hold;
 import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.PostingPlan;
 import dev.ledgerline.ledger.domain.PostingRules;
 import dev.ledgerline.ledger.domain.TransactionDraft;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -34,6 +37,7 @@ abstract class JdbcPostingStrategy implements PostingStrategy {
     private final TransactionTemplate transactions;
     private final TransactionTemplate savepoint;
     private final ConcurrencyRetry retry;
+    private final LedgerEvents events;
 
     JdbcPostingStrategy(
             PostingStrategyName name,
@@ -42,6 +46,7 @@ abstract class JdbcPostingStrategy implements PostingStrategy {
             PostingSql sql,
             PlatformTransactionManager transactionManager,
             PostingOptions options,
+            LedgerEvents events,
             MeterRegistry meters) {
         this.name = name;
         this.isolationLevel = isolationLevel;
@@ -51,6 +56,7 @@ abstract class JdbcPostingStrategy implements PostingStrategy {
         this.transactions.setIsolationLevel(isolationLevel);
         this.savepoint = new TransactionTemplate(transactionManager);
         this.savepoint.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
+        this.events = events;
         this.retry = new ConcurrencyRetry(name, options.maxAttempts(), meters);
     }
 
@@ -80,8 +86,18 @@ abstract class JdbcPostingStrategy implements PostingStrategy {
             PostingPlan plan = rules.apply(read);
             // Balances first: whoever moves a balance row owns the next sequence numbers on it.
             writeBalances(plan, read, identity);
-            return sql.insert(draft, plan, identity);
+            PostedTransaction posted = sql.insert(draft, plan, identity);
+            // Here, so that no posting can forget it, and after the balances are locked or written, so
+            // that an account's events are in the order of its entries.
+            events.transactionPosted(posted, types(read));
+            return posted;
         });
+    }
+
+    private static Map<AccountId, AccountType> types(Map<AccountId, AccountBalance> balances) {
+        Map<AccountId, AccountType> types = new HashMap<>();
+        balances.forEach((account, balance) -> types.put(account, balance.type()));
+        return types;
     }
 
     @Override

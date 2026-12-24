@@ -171,6 +171,21 @@ class LedgerSchemaIntegrationTest {
     }
 
     @Test
+    void anEventCanNotBeChangedOrLostBeforeItIsPublished() {
+        ledger.post(books.transfer(alice, bob, 500));
+        UUID tenant = books.tenant.value();
+
+        assertThatThrownBy(() -> app.update("UPDATE outbox SET payload = '{}' WHERE tenant_id = ?", tenant))
+                .hasStackTraceContaining("permission denied");
+        assertThatThrownBy(() -> app.update("DELETE FROM outbox WHERE tenant_id = ?", tenant))
+                .hasStackTraceContaining("has not been published yet");
+        assertThatThrownBy(() -> owner.execute("TRUNCATE outbox")).hasStackTraceContaining("append-only");
+
+        app.update("UPDATE outbox SET published_at = now() WHERE tenant_id = ?", tenant);
+        assertThat(app.update("DELETE FROM outbox WHERE tenant_id = ?", tenant)).isPositive();
+    }
+
+    @Test
     void theAppRoleCanStillPostThroughTheLedger() {
         PostedTransaction posted = ledger.post(books.transfer(alice, bob, 500));
 

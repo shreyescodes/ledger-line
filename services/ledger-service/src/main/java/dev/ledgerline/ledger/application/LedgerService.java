@@ -30,14 +30,21 @@ public final class LedgerService {
     private final AccountStore accounts;
     private final PostingStrategy posting;
     private final StatementQuery statements;
+    private final LedgerEvents events;
     private final IdGenerator ids;
     private final Clock clock;
 
     public LedgerService(
-            AccountStore accounts, PostingStrategy posting, StatementQuery statements, IdGenerator ids, Clock clock) {
+            AccountStore accounts,
+            PostingStrategy posting,
+            StatementQuery statements,
+            LedgerEvents events,
+            IdGenerator ids,
+            Clock clock) {
         this.accounts = accounts;
         this.posting = posting;
         this.statements = statements;
+        this.events = events;
         this.ids = ids;
         this.clock = clock;
     }
@@ -48,8 +55,11 @@ public final class LedgerService {
 
     public Account openAccount(TenantId tenant, AccountType type, CurrencyCode currency, String holderRef) {
         Account account = new Account(new AccountId(ids.next()), tenant, type, currency, holderRef, Instant.now(clock));
-        accounts.create(account);
-        return account;
+        return posting.inTransaction(() -> {
+            accounts.create(account);
+            events.accountOpened(account);
+            return account;
+        });
     }
 
     public PostedTransaction post(TransactionDraft draft) {

@@ -4,10 +4,10 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 3, idempotency and holds (`v0.3`). The ledger posts
-double-entry transactions with database-enforced invariants, reserves money
-with holds, and makes every write safe to retry. The other services are still
-skeletons.
+**Status:** Stage 4, events. The ledger posts double-entry transactions with
+database-enforced invariants, reserves money with holds, makes every write safe
+to retry, and announces every change through Kafka. notification-service turns
+those events into notifications. The other services are still skeletons.
 
 ## Start here
 
@@ -31,7 +31,7 @@ make down     # stop (make clean also deletes the database volume)
 |---|---|
 | ledger-service, payment-service, mock-psp, reconciliation-service, notification-service | http://localhost:8081 to 8085 (`/actuator/health/readiness`, `/actuator/prometheus`) |
 | Prometheus | http://localhost:9090 |
-| Grafana | http://localhost:3000 (credentials in `infra/compose/.env`) |
+| Grafana | http://localhost:3000 (credentials in `infra/compose/.env`; port taken? set `GRAFANA_HOST_PORT` there) |
 | Keycloak | http://localhost:8180 (realm `ledgerline`) |
 | Postgres | `localhost:5432`, one database per service (port taken? set `POSTGRES_HOST_PORT` in `infra/compose/.env`) |
 | Kafka | `localhost:19092` |
@@ -75,6 +75,33 @@ key for its retries ([ADR-0015](docs/adr/0015-idempotency-in-the-same-transactio
 
 Keys are remembered for at least 7 days.
 
+## Events
+
+Every change in the ledger is announced on the Kafka topic `ledger.events`, as
+JSON with the account id as the key:
+
+| Event | When |
+|---|---|
+| `ledger.account.opened` | an account was opened |
+| `ledger.entry.posted` | once per entry of a posted transaction |
+| `ledger.hold.changed` | a hold was created, captured, voided or expired |
+
+- **Nothing gets lost.** An event is written to an `outbox` table in the same
+  database transaction as the change, and a relay sends it to Kafka
+  ([ADR-0017](docs/adr/0017-transactional-outbox-with-a-polling-relay.md)). If
+  Kafka is down, the ledger keeps working and the events follow later.
+- **Events can arrive more than once**, for example after a crash. Delivery is
+  at-least-once. Consumers record each event's id in an `inbox` table together
+  with its effect, so a repeat does nothing
+  ([ADR-0019](docs/adr/0019-inbox-retry-topics-and-dead-letters.md)).
+- **What an event looks like** is defined by the JSON Schemas in
+  [event-schemas](libs/messaging/src/main/resources/event-schemas). A released
+  schema never changes; CI checks that
+  ([ADR-0018](docs/adr/0018-versioned-event-schemas-in-the-repository.md)).
+- **Messages a consumer can't handle** end up in
+  `ledger.events-notification-dlt`. Alert on `events_dead_total`, and on
+  `outbox_lag_seconds` for events that wait too long.
+
 ## Build and test
 
 ```sh
@@ -84,6 +111,8 @@ make domain-check  # replay the DOMAIN.md worked examples
 
 - Integration tests run against real Postgres through Testcontainers, so they
   need Docker. Without Docker they're skipped locally; in CI they always run.
+- `e2e-tests` starts the real service jars and kills them with `SIGKILL` while
+  they work. Their logs are in `e2e-tests/build/service-logs`.
 - Formatting: `./gradlew spotlessApply` (CI uploads a ready-made patch when it fails).
 - A failing property test prints a seed; replay it with
   `./gradlew test -Dproperty.seed=<seed> -Dproperty.tries=1`.
@@ -105,8 +134,8 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 1 | Skeleton: monorepo, Gradle, Compose, Flyway, Testcontainers, ArchUnit, CI | done (`v0.1`) |
 | 2 | Ledger core: Money, schema, atomic postings, three overdraft strategies benchmarked | done (`v0.2`) |
 | 3 | Idempotency, holds, state machine | done (`v0.3`) |
-| 4 | Events: transactional outbox, Kafka, inbox, DLQ | next |
-| 5 | Payments, mock PSP, saga, Resilience4j, webhooks | |
+| 4 | Events: transactional outbox, Kafka, inbox, DLQ | done |
+| 5 | Payments, mock PSP, saga, Resilience4j, webhooks | next |
 | 5b | UPI-style VPAs and collect requests (stretch) | |
 | 6 | Reconciliation (Spring Batch) | |
 | 7 | Security and multi-tenancy (OAuth2, RLS) | |
@@ -127,8 +156,10 @@ it ran on.
 | Posting throughput, 10 hot accounts, ordered row locks (16 workers, 4-vCPU CI runner, Postgres on the same machine) | 1351 transfers/s, p99 80.67 ms | [benchmark](docs/results/stage-2-posting-strategy-benchmark.md) |
 | Same, optimistic versions / serializable isolation | 888 / 699 transfers/s | [benchmark](docs/results/stage-2-posting-strategy-benchmark.md) |
 | 1,000 parallel transfers across 10 accounts, each strategy | 0 invariant violations | [CI run](docs/results/stage-2-ci.md) |
-| 50 concurrent retries of one request, for every kind of write | 1 executed, 49 replayed, 1 distinct response | [local run](docs/results/stage-3-local-run.md) |
-| 600 concurrent holds, captures, voids and transfers, each strategy | 0 invariant violations | [local run](docs/results/stage-3-local-run.md) |
+| 50 concurrent retries of one request, for every kind of write | 1 executed, 49 replayed, 1 distinct response | [CI run](docs/results/stage-3-ci.md) |
+| 600 concurrent holds, captures, voids and transfers, each strategy | 0 invariant violations | [CI run](docs/results/stage-3-ci.md) |
+| Ledger killed 5 times and its consumer twice with `SIGKILL`, under load | 2,558 wallet entries, 2,558 notifications, 0 lost, 0 doubled (1,004 repeats in Kafka, all ignored) | [local run](docs/results/stage-4-local-run.md) |
+| Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 
 The benchmark ranks the strategies against each other ([ADR-0014](docs/adr/0014-ordered-row-locks-prevent-overdrafts.md));
 it is not a production capacity figure. Acceptance evidence so far:
@@ -137,17 +168,22 @@ it is not a production capacity figure. Acceptance evidence so far:
 - Stage 1: [CI run](docs/results/stage-1-ci.md)
 - Stage 2: [CI run](docs/results/stage-2-ci.md) and
   [posting strategy benchmark](docs/results/stage-2-posting-strategy-benchmark.md)
-- Stage 3: [local run](docs/results/stage-3-local-run.md)
+- Stage 3: [CI run](docs/results/stage-3-ci.md) and
+  [local run](docs/results/stage-3-local-run.md)
+- Stage 4: [local run](docs/results/stage-4-local-run.md) and
+  [cost of the outbox](docs/results/stage-4-outbox-cost.md)
 
 ## Repository layout
 
 ```text
 build-logic/   shared Gradle convention plugins
-libs/          common (plain Java, shared), test-support (Testcontainers, ArchUnit rules)
+libs/          common (plain Java, shared), messaging (outbox, inbox, event schemas),
+               test-support (Testcontainers, ArchUnit rules)
 services/      ledger-service, payment-service, mock-psp,
                reconciliation-service, notification-service
+e2e-tests/     crash tests against the real service jars
 infra/         compose (local stack), docker (service image)
 docs/          adr, results (later: runbooks, postmortems, diagrams)
-tools/         domain-check (Stage 0)
+tools/         domain-check, check-event-schemas.sh
 web/, load-tests/, chaos/, infra/terraform   arrive in later stages
 ```

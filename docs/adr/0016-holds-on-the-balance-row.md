@@ -1,6 +1,6 @@
 # ADR-0016: Holds live on the balance row and take the hold lock first
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Stage:** 3
 
@@ -66,4 +66,5 @@ The verifier gains two checks: `held_matches_active_holds` and
 - Proven by `HoldTest`, `HoldsIntegrationTest` (races under every strategy),
   `HoldPropertiesIntegrationTest` (random sequences against an independent
   oracle) and `LedgerSchemaIntegrationTest`. See
-  [stage-3-local-run.md](../results/stage-3-local-run.md).
+  [stage-3-local-run.md](../results/stage-3-local-run.md) and
+  [stage-3-ci.md](../results/stage-3-ci.md).

@@ -1,0 +1,27 @@
+package dev.ledgerline.notification.config;
+
+import dev.ledgerline.common.id.IdGenerator;
+import dev.ledgerline.common.id.TimeOrderedIdGenerator;
+import dev.ledgerline.messaging.config.InboxConfiguration;
+import dev.ledgerline.notification.application.NotificationService;
+import dev.ledgerline.notification.application.NotificationStore;
+import java.time.Clock;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+
+/** Wires the plain-Java application layer to its adapters. */
+@Configuration(proxyBeanMethods = false)
+@Import(InboxConfiguration.class)
+class NotificationConfiguration {
+
+    @Bean
+    IdGenerator idGenerator(Clock clock) {
+        return new TimeOrderedIdGenerator(clock);
+    }
+
+    @Bean
+    NotificationService notificationService(NotificationStore store, IdGenerator ids) {
+        return new NotificationService(store, ids);
+    }
+}

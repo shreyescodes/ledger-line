@@ -11,7 +11,8 @@ public record LedgerProperties(
         @DefaultValue Posting posting,
         @DefaultValue Verifier verifier,
         @DefaultValue Idempotency idempotency,
-        @DefaultValue Holds holds) {
+        @DefaultValue Holds holds,
+        @DefaultValue Events events) {
 
     /**
      * How postings are made.
@@ -51,4 +52,14 @@ public record LedgerProperties(
      * @param expiryInterval pause between runs of the job that releases expired holds
      */
     public record Holds(@DefaultValue("PT1M") Duration expiryInterval) {}
+
+    /**
+     * The topic ledger events go to (ADR-0017).
+     *
+     * @param partitions how many consumers of one group can share the work at most
+     * @param replicas brokers that keep a copy; 1 is for a single local broker only
+     */
+    public record Events(
+            @DefaultValue("6") int partitions,
+            @DefaultValue("1") int replicas) {}
 }

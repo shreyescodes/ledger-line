@@ -3,7 +3,7 @@ package dev.ledgerline.notification;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/** Sends signed webhooks to merchants. Event consumers arrive in Stages 4 and 5. */
+/** Queues a notification for every movement of money. Stage 5 sends them as signed webhooks. */
 @SpringBootApplication
 public class NotificationServiceApplication {
 

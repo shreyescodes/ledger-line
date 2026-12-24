@@ -10,6 +10,7 @@ import dev.ledgerline.ledger.application.HoldService;
 import dev.ledgerline.ledger.application.HoldStore;
 import dev.ledgerline.ledger.application.InvariantReport;
 import dev.ledgerline.ledger.application.InvariantVerifier;
+import dev.ledgerline.ledger.application.LedgerEvents;
 import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.application.PostingContentionException;
 import dev.ledgerline.ledger.application.PostingStrategy;
@@ -47,6 +48,9 @@ class HoldsIntegrationTest {
         ALREADY_RESOLVED,
         GAVE_UP
     }
+
+    @Autowired
+    private LedgerEvents events;
 
     @Autowired
     private LedgerService ledger;
@@ -301,7 +305,7 @@ class HoldsIntegrationTest {
     }
 
     private HoldService holds(PostingStrategy strategy, Clock at) {
-        return new HoldService(holdStore, accountStore, strategy, ids, at);
+        return new HoldService(holdStore, accountStore, strategy, events, ids, at);
     }
 
     private PostingStrategy strategy(PostingStrategyName name) {

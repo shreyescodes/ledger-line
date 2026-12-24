@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ledgerline:event:ledger.hold.changed:1.0",
+  "title": "Hold changed",
+  "description": "A hold was authorized (ACTIVE) or resolved. Each hold gives exactly two events in its life, unless it stays ACTIVE.",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "version",
+    "tenantId",
+    "key",
+    "occurredAt",
+    "data"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Identifies the event. A redelivery has the same id."
+    },
+    "type": {
+      "const": "ledger.hold.changed"
+    },
+    "version": {
+      "const": 1
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "key": {
+      "type": "string",
+      "description": "The account id. Events of one account are published in order."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "holdId",
+        "accountId",
+        "status",
+        "amount",
+        "currency"
+      ],
+      "properties": {
+        "holdId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "accountId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "enum": [
+            "ACTIVE",
+            "CAPTURED",
+            "VOIDED",
+            "EXPIRED"
+          ]
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "What the hold reserved, in minor units. A capture may have taken less; see the entry events."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 code."
+        },
+        "reference": {
+          "type": "string",
+          "description": "Opaque reference to the payment behind the hold."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When it may be released automatically. Absent if never."
+        },
+        "transactionId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The transaction that captured it. Only with status CAPTURED."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "0199c1f2-7a10-7000-8000-000000000103",
+      "type": "ledger.hold.changed",
+      "version": 1,
+      "tenantId": "0199c1f2-0000-7000-8000-000000000001",
+      "key": "0199c1f2-7a10-7000-8000-00000000a11c",
+      "occurredAt": "2026-11-02T09:30:00Z",
+      "data": {
+        "holdId": "0199c1f2-7a10-7000-8000-0000000000d1",
+        "accountId": "0199c1f2-7a10-7000-8000-00000000a11c",
+        "status": "CAPTURED",
+        "amount": 40000,
+        "currency": "INR",
+        "reference": "pay_e3a",
+        "transactionId": "0199c1f2-7a10-7000-8000-0000000000f2"
+      }
+    }
+  ]
+}

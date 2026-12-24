@@ -1,0 +1,48 @@
+package dev.ledgerline.notification;
+
+import dev.ledgerline.messaging.EventTopics;
+import dev.ledgerline.testsupport.containers.KafkaContainerConfiguration;
+import dev.ledgerline.testsupport.containers.PostgresContainerConfiguration;
+import dev.ledgerline.testsupport.docker.RequiresDocker;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.kafka.config.TopicBuilder;
+
+/**
+ * The whole service against real Postgres and Kafka, with short retry delays. The test plays
+ * ledger-service: it owns the ledger topic and publishes to it.
+ */
+@Target(ElementType.TYPE)
+@Retention(RetentionPolicy.RUNTIME)
+@RequiresDocker
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+            "notification.retry.attempts=4",
+            "notification.retry.delay=200",
+            "notification.retry.multiplier=2",
+            "spring.datasource.hikari.connection-timeout=1000"
+        })
+@Import({
+    PostgresContainerConfiguration.class,
+    KafkaContainerConfiguration.class,
+    NotificationIntegrationTest.LedgerTopic.class
+})
+@interface NotificationIntegrationTest {
+
+    @TestConfiguration(proxyBeanMethods = false)
+    class LedgerTopic {
+
+        @Bean
+        NewTopic ledgerEvents() {
+            return TopicBuilder.name(EventTopics.LEDGER).partitions(3).build();
+        }
+    }
+}
