@@ -217,7 +217,7 @@ stateDiagram-v2
     [*] --> ACTIVE: authorize, needs available ≥ amount
     ACTIVE --> CAPTURED: capture, posts entries
     ACTIVE --> VOIDED: void, no entries
-    ACTIVE --> EXPIRED: expiry, only if never sent to the PSP
+    ACTIVE --> EXPIRED: expiry, only if it has one
     CAPTURED --> [*]
     VOIDED --> [*]
     EXPIRED --> [*]
@@ -231,10 +231,10 @@ Rules:
    held amount, and marks the hold CAPTURED, in the **same database
    transaction**. A partial capture releases the rest.
 3. Each hold is resolved (captured, voided or expired) exactly once.
-4. **Expiry** applies only to holds whose payment was never sent to the PSP,
-   for example one queued in `PENDING_PSP` too long. A hold behind a payment
-   the PSP may have executed (`PSP_SUBMITTED`, `PSP_UNKNOWN`) never expires.
-   Expiring it would be a blind compensation (§7.3).
+4. **Expiry** is optional, and holds behind payments don't have one. The ledger
+   can't know whether the PSP has seen the payment, and if it has, expiring the
+   hold would be a blind compensation (§7.3). payment-service voids the hold of a
+   payment that waited too long in `PENDING_PSP` itself.
 5. **Holder-initiated debits** (payments, refunds, payouts) need available
    funds, proven by a hold. **Forced debits** (chargebacks, reconciliation
    adjustments) skip that check, but a non-negative account still can't go
@@ -275,9 +275,9 @@ forced debit of the merchant (E5).
 
 | State | Meaning | Books so far |
 |---|---|---|
-| INITIATED | accepted, validated, risk check passed | nothing |
+| INITIATED | accepted and saved; accounts and risk are being checked | nothing |
 | FUNDS_HELD | payer's funds reserved | hold ACTIVE |
-| PENDING_PSP | queued because the PSP circuit breaker is open; submitted when it half-opens | hold (hold path) |
+| PENDING_PSP | queued because the PSP can't be reached; submitted once the circuit breaker lets calls through | hold (hold path) |
 | PSP_SUBMITTED | request sent to the PSP | hold |
 | PSP_UNKNOWN | the PSP may have executed the payment, but there is no definitive answer | hold, untouched |
 | PSP_CONFIRMED | the PSP says it executed the payment | hold |
@@ -301,6 +301,7 @@ stateDiagram-v2
     PENDING_PSP --> FAILED: queue expired, collect path
     PSP_SUBMITTED --> PSP_CONFIRMED: success
     PSP_SUBMITTED --> PSP_UNKNOWN: no definitive answer
+    PSP_SUBMITTED --> PENDING_PSP: no attempt reached the PSP
     PSP_SUBMITTED --> COMPENSATING: declined, hold path
     PSP_SUBMITTED --> FAILED: declined, collect path
     PSP_UNKNOWN --> PSP_CONFIRMED: status check, webhook or reconciliation says success
@@ -432,7 +433,7 @@ the stage whose automated tests demonstrate the invariant.
 | Chargebacks | the merchant is debited the full amount, even if its balance goes negative |
 | Dispute fee | ₹150.00 (15000 paise) per chargeback, passed through to the merchant |
 | Negative merchant balance | blocks refunds and payouts until new sales cover it |
-| Hold expiry | 7 days, only for holds never sent to the PSP |
+| Hold expiry | none for payments (§6, rule 4); other holds expire when their creator says so |
 | Idempotency key lifetime | at least 7 days; longer than any automatic retry in this table |
 | PENDING_PSP queue | a queued payment expires after 24 hours and its hold is voided (safe, because the PSP never saw it) |
 | Unknown-outcome polling | exponential backoff with jitter for 30 minutes, then escalation to reconciliation |
@@ -957,11 +958,12 @@ which is ₹450.00 to Alice, ₹550.00 to Bob and ₹116.00 to Chai Co, plus the
    the Stage 2 schema and Stage 6.
 3. **Chargebacks on card-funded top-ups after the wallet is spent.** The wallet
    can't go negative, so the shortfall needs WRITE_OFF or a customer
-   receivable (Stage 5).
+   receivable. Until that is decided, payment-service posts nothing and opens an
+   incident ([ADR-0022](docs/adr/0022-psp-webhooks-and-chargebacks.md)).
 4. **PSP processing fees** charged to Acme are not modelled yet. They would
    add an expense account and fee lines in the settlement file.
 5. **More than one PSP** needs one PSP_CLEARING account per PSP, plus routing
    rules.
 6. **Merchant payout schedule** and rolling reserves against chargebacks.
 7. **The defaults in §10** (expiry, polling budget, queue lifetime) need
-   checking once Stage 5 can measure them.
+   checking under load (Stage 10).

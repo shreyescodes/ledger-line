@@ -4,10 +4,12 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 4, events (`v0.4`). The ledger posts double-entry transactions with
+**Status:** Stage 5, payments. The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
-to retry, and announces every change through Kafka. notification-service turns
-those events into notifications. The other services are still skeletons.
+to retry, and announces every change through Kafka. payment-service runs
+payments, refunds and chargebacks against a simulated PSP that can be told to
+misbehave, and its books match the PSP's afterwards. notification-service turns
+ledger events into notifications. reconciliation-service is still a skeleton.
 
 ## Start here
 
@@ -75,6 +77,51 @@ key for its retries ([ADR-0015](docs/adr/0015-idempotency-in-the-same-transactio
 
 Keys are remembered for at least 7 days.
 
+## Payment API (payment-service, port 8082)
+
+The same `X-Tenant-Id` and `Idempotency-Key` headers as above.
+
+| Call | What it does |
+|---|---|
+| `POST /v1/payments` | pay: `{"type": "PAYMENT", "payerAccountId": "...", "payeeAccountId": "...", "amount": 40000, "currency": "INR"}` |
+| `GET /v1/payments/{id}` | a payment with its history, and how much of it was refunded or charged back |
+| `POST /v1/payments/{id}/refunds` | give back all or part of a merchant payment: `{"amount": 15000, "currency": "INR"}` |
+| `POST /psp/webhooks` | for the PSP only; needs a valid signature ([ADR-0022](docs/adr/0022-psp-webhooks-and-chargebacks.md)) |
+
+Types are `TOP_UP`, `P2P`, `PAYMENT` and `PAYOUT`. Leave out the payer if the
+money comes from outside, and the payee if it goes there.
+
+- **`201`: finished.** Look at `status`: `COMPLETED`, or `FAILED` or
+  `COMPENSATED` with a `failureCode`.
+- **`202`: accepted, not finished.** Follow `Location`. `PENDING_PSP` means that
+  the PSP can't be reached and the payment waits for it, up to 24 hours.
+  `PSP_UNKNOWN` means that the PSP may have executed the payment and we are
+  finding out. The money stays reserved until we know
+  ([ADR-0006](docs/adr/0006-psp-timeouts-are-unknown-outcomes.md)).
+- A retry with the same key gets the first response again. For news, use `GET`
+  ([ADR-0023](docs/adr/0023-payment-api-idempotency.md)).
+
+**Break the PSP.** mock-psp (port 8083) misbehaves on request:
+
+```sh
+# Executes payments and never answers, and its webhooks get lost:
+curl -X PUT localhost:8083/control/behaviour -H 'Content-Type: application/json' \
+  -d '{"fault": "TIMEOUT_AFTER", "webhooks": "LOST"}'
+curl localhost:8083/control/payments     # what the PSP really executed
+curl -X PUT localhost:8083/control/behaviour -H 'Content-Type: application/json' -d '{}'
+```
+
+| Field | Values |
+|---|---|
+| `outcome` | `SUCCEED`, `DECLINE`, `PROCESS_THEN_SUCCEED`, `PROCESS_THEN_DECLINE` (with `processingMillis`) |
+| `fault` | `TIMEOUT_BEFORE`, `TIMEOUT_AFTER`, `ERROR_BEFORE`, `ERROR_AFTER`, `DROP_AFTER`; before or after it executed the payment. `faultPercent` and `faultTimes` limit it |
+| `statusFault` | the same, for status checks |
+| `latencyMillis` | delay before each payment |
+| `webhooks` | `DELIVERED`, `LOST`, `DUPLICATED`, `OUT_OF_ORDER`, `CONTRADICTORY` (with `webhookDelayMillis`) |
+
+`POST /control/chargebacks` with `{"paymentId": "..."}` charges a payment back.
+The simulator keeps its payments in memory, so a restart forgets them.
+
 ## Events
 
 Every change in the ledger is announced on the Kafka topic `ledger.events`, as
@@ -85,6 +132,9 @@ JSON with the account id as the key:
 | `ledger.account.opened` | an account was opened |
 | `ledger.entry.posted` | once per entry of a posted transaction |
 | `ledger.hold.changed` | a hold was created, captured, voided or expired |
+
+payment-service announces results on `payment.events`, with the payment id as the
+key: `payment.completed` or `payment.failed`, once per payment.
 
 - **Nothing gets lost.** An event is written to an `outbox` table in the same
   database transaction as the change, and a relay sends it to Kafka
@@ -111,8 +161,9 @@ make domain-check  # replay the DOMAIN.md worked examples
 
 - Integration tests run against real Postgres through Testcontainers, so they
   need Docker. Without Docker they're skipped locally; in CI they always run.
-- `e2e-tests` starts the real service jars and kills them with `SIGKILL` while
-  they work. Their logs are in `e2e-tests/build/service-logs`.
+- `e2e-tests` starts the real service jars, breaks the PSP in every way it knows
+  and kills services with `SIGKILL` while they work. Then it compares the books.
+  The services' logs are in `e2e-tests/build/service-logs`.
 - Formatting: `./gradlew spotlessApply` (CI uploads a ready-made patch when it fails).
 - A failing property test prints a seed; replay it with
   `./gradlew test -Dproperty.seed=<seed> -Dproperty.tries=1`.
@@ -135,7 +186,7 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 2 | Ledger core: Money, schema, atomic postings, three overdraft strategies benchmarked | done (`v0.2`) |
 | 3 | Idempotency, holds, state machine | done (`v0.3`) |
 | 4 | Events: transactional outbox, Kafka, inbox, DLQ | done (`v0.4`) |
-| 5 | Payments, mock PSP, saga, Resilience4j, webhooks | next |
+| 5 | Payments, mock PSP, saga, Resilience4j, webhooks | in review |
 | 5b | UPI-style VPAs and collect requests (stretch) | |
 | 6 | Reconciliation (Spring Batch) | |
 | 7 | Security and multi-tenancy (OAuth2, RLS) | |
@@ -173,6 +224,7 @@ it is not a production capacity figure. Acceptance evidence so far:
 - Stage 4: [CI run](docs/results/stage-4-ci.md),
   [local run](docs/results/stage-4-local-run.md) and
   [cost of the outbox](docs/results/stage-4-outbox-cost.md)
+- Stage 5: [local run](docs/results/stage-5-local-run.md)
 
 ## Repository layout
 
@@ -182,7 +234,7 @@ libs/          common (plain Java, shared), messaging (outbox, inbox, event sche
                test-support (Testcontainers, ArchUnit rules)
 services/      ledger-service, payment-service, mock-psp,
                reconciliation-service, notification-service
-e2e-tests/     crash tests against the real service jars
+e2e-tests/     failure and crash tests against the real service jars
 infra/         compose (local stack), docker (service image)
 docs/          adr, results (later: runbooks, postmortems, diagrams)
 tools/         domain-check, check-event-schemas.sh
