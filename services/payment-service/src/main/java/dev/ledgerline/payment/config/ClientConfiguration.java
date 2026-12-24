@@ -16,16 +16,18 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
 
 /** The HTTP clients for the ledger and the PSP. */
 @Configuration(proxyBeanMethods = false)
 class ClientConfiguration {
 
     @Bean
-    HttpLedger ledger(PaymentProperties properties) {
+    HttpLedger ledger(PaymentProperties properties, JsonMapper json) {
         PaymentProperties.LedgerClient ledger = properties.ledger();
-        return new HttpLedger(client(ledger.url(), ledger.connectTimeout(), ledger.readTimeout()));
+        return new HttpLedger(client(ledger.url(), ledger.connectTimeout(), ledger.readTimeout(), json));
     }
 
     @Bean
@@ -38,10 +40,11 @@ class ClientConfiguration {
             PaymentProperties properties,
             CircuitBreakerRegistry breakers,
             @Qualifier(PaymentConfiguration.WORKERS) ExecutorService workers,
-            MeterRegistry meters) {
+            MeterRegistry meters,
+            JsonMapper json) {
         PaymentProperties.Psp psp = properties.psp();
         PspClient client = new PspClient(
-                client(psp.url(), psp.connectTimeout(), psp.resilience().timeLimit()));
+                client(psp.url(), psp.connectTimeout(), psp.resilience().timeLimit(), json));
         return new ResilientPspGateway(client, workers, psp.resilience(), breakers, meters);
     }
 
@@ -54,7 +57,8 @@ class ClientConfiguration {
         return _ -> psp.whenItAcceptsPayments(() -> workers.execute(dispatcher::runQueue));
     }
 
-    private static RestClient client(URI url, Duration connectTimeout, Duration readTimeout) {
+    /** Reads JSON like our own API does: an amount with a fraction is an error and isn't cut off. */
+    private static RestClient client(URI url, Duration connectTimeout, Duration readTimeout, JsonMapper json) {
         // HTTP/1.1: over plain http the JDK client would otherwise ask for an upgrade to HTTP/2.
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -65,6 +69,8 @@ class ClientConfiguration {
         return RestClient.builder()
                 .baseUrl(url.toString())
                 .requestFactory(factory)
+                .configureMessageConverters(
+                        converters -> converters.withJsonConverter(new JacksonJsonHttpMessageConverter(json)))
                 .build();
     }
 }

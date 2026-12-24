@@ -232,6 +232,19 @@ class PaymentSagaIntegrationTest {
         assertThat(ledger.held(shop.alice)).isEqualTo(10_000);
     }
 
+    /** Cutting off the fraction would make it look like the right amount. */
+    @Test
+    void aSuccessForAFractionIsNotAnAnswer() {
+        psp.onSubmit(
+                order -> Reply.of(200, psp.execute(order, "SUCCEEDED").body().replace("10000", "10000.5")));
+        psp.onStatus(id -> Reply.of(200, psp.known(id).body().replace("10000", "10000.5")));
+
+        UUID payment = id(shop.pay("P2P", shop.alice, shop.bob, 10_000));
+
+        assertStays(payment, "PSP_UNKNOWN");
+        assertThat(ledger.held(shop.alice)).isEqualTo(10_000);
+    }
+
     // --- the circuit breaker is open ---
 
     @Test
