@@ -9,17 +9,15 @@ import dev.ledgerline.ledger.adapter.in.web.ApiTypes.PostTransactionRequest;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.StatementResponse;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.TransactionResponse;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.TransferRequest;
+import dev.ledgerline.ledger.adapter.in.web.IdempotentEndpoint.Result;
 import dev.ledgerline.ledger.application.InvariantVerifier;
 import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountId;
-import dev.ledgerline.ledger.domain.EntryDraft;
 import dev.ledgerline.ledger.domain.TenantId;
-import dev.ledgerline.ledger.domain.TransactionDraft;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import java.net.URI;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,12 +26,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The ledger's internal HTTP API. Every call names its tenant in the {@code X-Tenant-Id} header;
- * Stage 7 replaces that with the tenant from a verified JWT.
+ * Stage 7 replaces that with the tenant from a verified JWT. Every write needs an
+ * {@code Idempotency-Key} header.
  */
 @RestController
 @RequestMapping("/v1")
@@ -43,21 +41,26 @@ class LedgerController {
 
     private final LedgerService ledger;
     private final InvariantVerifier verifier;
+    private final IdempotentEndpoint idempotent;
 
-    LedgerController(LedgerService ledger, InvariantVerifier verifier) {
+    LedgerController(LedgerService ledger, InvariantVerifier verifier, IdempotentEndpoint idempotent) {
         this.ledger = ledger;
         this.verifier = verifier;
+        this.idempotent = idempotent;
     }
 
     @PostMapping("/accounts")
-    ResponseEntity<AccountResponse> openAccount(
-            @RequestHeader(TENANT_HEADER) UUID tenant, @Valid @RequestBody OpenAccountRequest request) {
+    ResponseEntity<byte[]> openAccount(
+            @RequestHeader(TENANT_HEADER) UUID tenant,
+            @Valid @RequestBody OpenAccountRequest request,
+            HttpServletRequest http) {
         TenantId tenantId = new TenantId(tenant);
-        Account account =
-                ledger.openAccount(tenantId, request.type(), CurrencyCode.of(request.currency()), request.holderRef());
-        AccountResponse body = AccountResponse.of(ledger.account(tenantId, account.id()));
-        return ResponseEntity.created(URI.create("/v1/accounts/" + account.id()))
-                .body(body);
+        return idempotent.handle(http, tenantId, request, () -> {
+            Account account = ledger.openAccount(
+                    tenantId, request.type(), CurrencyCode.of(request.currency()), request.holderRef());
+            return Result.created(
+                    "/v1/accounts/" + account.id(), AccountResponse.of(ledger.account(tenantId, account.id())));
+        });
     }
 
     @GetMapping("/accounts/{accountId}")
@@ -75,32 +78,34 @@ class LedgerController {
     }
 
     @PostMapping("/transactions")
-    @ResponseStatus(HttpStatus.CREATED)
-    TransactionResponse post(
-            @RequestHeader(TENANT_HEADER) UUID tenant, @Valid @RequestBody PostTransactionRequest request) {
-        TransactionDraft draft = new TransactionDraft(
-                new TenantId(tenant),
-                request.type(),
-                request.reference(),
-                request.entries().stream()
-                        .map(entry -> new EntryDraft(
-                                new AccountId(entry.accountId()),
-                                entry.side(),
-                                Money.of(entry.amount(), entry.currency())))
-                        .toList());
-        return TransactionResponse.of(ledger.post(draft));
+    ResponseEntity<byte[]> post(
+            @RequestHeader(TENANT_HEADER) UUID tenant,
+            @Valid @RequestBody PostTransactionRequest request,
+            HttpServletRequest http) {
+        TenantId tenantId = new TenantId(tenant);
+        return idempotent.handle(
+                http,
+                tenantId,
+                request,
+                () -> Result.created(TransactionResponse.of(ledger.post(request.toDraft(tenantId)))));
     }
 
     @PostMapping("/transfers")
-    @ResponseStatus(HttpStatus.CREATED)
-    TransactionResponse transfer(
-            @RequestHeader(TENANT_HEADER) UUID tenant, @Valid @RequestBody TransferRequest request) {
-        return TransactionResponse.of(ledger.transfer(
-                new TenantId(tenant),
-                new AccountId(request.fromAccountId()),
-                new AccountId(request.toAccountId()),
-                Money.of(request.amount(), request.currency()),
-                request.reference()));
+    ResponseEntity<byte[]> transfer(
+            @RequestHeader(TENANT_HEADER) UUID tenant,
+            @Valid @RequestBody TransferRequest request,
+            HttpServletRequest http) {
+        TenantId tenantId = new TenantId(tenant);
+        return idempotent.handle(
+                http,
+                tenantId,
+                request,
+                () -> Result.created(TransactionResponse.of(ledger.transfer(
+                        tenantId,
+                        new AccountId(request.fromAccountId()),
+                        new AccountId(request.toAccountId()),
+                        Money.of(request.amount(), request.currency()),
+                        request.reference()))));
     }
 
     /** Runs the invariant checks now, for this tenant's books. */

@@ -127,7 +127,7 @@ class PostingRulesTest {
     }
 
     private AccountBalance balance(AccountId id, AccountType type, long raw, long version) {
-        return new AccountBalance(id, acme, type, INR, raw, version);
+        return new AccountBalance(id, acme, type, INR, raw, 0, version);
     }
 
     private static Money inr(long amount) {

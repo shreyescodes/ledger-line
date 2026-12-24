@@ -8,7 +8,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 /** {@code ledger.*} settings. */
 @ConfigurationProperties("ledger")
 public record LedgerProperties(
-        @DefaultValue Posting posting, @DefaultValue Verifier verifier) {
+        @DefaultValue Posting posting,
+        @DefaultValue Verifier verifier,
+        @DefaultValue Idempotency idempotency,
+        @DefaultValue Holds holds) {
 
     /**
      * How postings are made.
@@ -29,4 +32,23 @@ public record LedgerProperties(
     public record Verifier(
             @DefaultValue("true") boolean enabled,
             @DefaultValue("PT1M") Duration interval) {}
+
+    /**
+     * Idempotency keys (ADR-0015).
+     *
+     * @param ttl how long a key is remembered, at least; must outlast every client's retries
+     * @param maxWait how long a duplicate waits for the original to finish before it gets a 409
+     * @param cleanupInterval pause between runs of the job that deletes expired keys
+     */
+    public record Idempotency(
+            @DefaultValue("P7D") Duration ttl,
+            @DefaultValue("PT5S") Duration maxWait,
+            @DefaultValue("PT10M") Duration cleanupInterval) {}
+
+    /**
+     * Holds (ADR-0016).
+     *
+     * @param expiryInterval pause between runs of the job that releases expired holds
+     */
+    public record Holds(@DefaultValue("PT1M") Duration expiryInterval) {}
 }

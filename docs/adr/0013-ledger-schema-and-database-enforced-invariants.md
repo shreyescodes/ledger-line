@@ -1,6 +1,6 @@
 # ADR-0013: Ledger schema, and invariants the database enforces itself
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-08
 - **Stage:** 2
 

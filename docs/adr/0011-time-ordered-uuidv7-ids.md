@@ -1,6 +1,6 @@
 # ADR-0011: Time-ordered UUIDv7 ids, made by the application
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-11-08
 - **Stage:** 2
 

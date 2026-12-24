@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks a running local stack (`make up` first, then `make smoke`):
 # databases created, Kafka and Redis answering, every service ready,
+# a retried ledger write having one effect,
 # Prometheus scraping all services, Grafana wired to Prometheus,
 # and Keycloak serving the ledgerline realm.
 set -euo pipefail
@@ -39,19 +40,31 @@ ok "kafka broker answers"
 [[ "$(compose exec -T redis redis-cli ping | tr -d '\r')" == "PONG" ]] || fail "redis not answering"
 ok "redis answers PONG"
 
-declare -A ports=(
-    [ledger-service]=8081
-    [payment-service]=8082
-    [mock-psp]=8083
-    [reconciliation-service]=8084
-    [notification-service]=8085
-)
-for service in ledger-service payment-service mock-psp reconciliation-service notification-service; do
-    body=$(curl -fsS "http://localhost:${ports[$service]}/actuator/health/readiness") ||
+# A plain list, because macOS ships bash 3.2, which has no associative arrays.
+for entry in ledger-service:8081 payment-service:8082 mock-psp:8083 reconciliation-service:8084 notification-service:8085; do
+    service=${entry%%:*}
+    body=$(curl -fsS "http://localhost:${entry##*:}/actuator/health/readiness") ||
         fail "$service readiness endpoint not reachable"
     [[ "$body" == *'"status":"UP"'* ]] || fail "$service not ready: $body"
     ok "$service ready: $body"
 done
+
+# The same write sent twice with one Idempotency-Key: same answer, one account.
+new_uuid() { compose exec -T postgres psql -U postgres -tAc "select gen_random_uuid()" | tr -d '\r'; }
+tenant=$(new_uuid)
+key=$(new_uuid)
+open_account() {
+    curl -fsS -i "http://localhost:8081/v1/accounts" \
+        -H "X-Tenant-Id: $tenant" -H "Idempotency-Key: $key" -H "Content-Type: application/json" \
+        -d '{"type": "CUSTOMER_WALLET", "currency": "INR"}' | tr -d '\r'
+}
+first=$(open_account) || fail "ledger-service refused to open an account"
+retry=$(open_account) || fail "ledger-service refused the retry"
+[[ "$(tail -n 1 <<< "$first")" == "$(tail -n 1 <<< "$retry")" ]] || fail "the retry got a different answer: $retry"
+grep -qi '^idempotency-replayed: true$' <<< "$retry" || fail "the retry wasn't recognised as one: $retry"
+accounts=$(compose exec -T postgres psql -U postgres -d ledger -tAc "select count(*) from account where tenant_id = '$tenant'" | tr -d '\r')
+[[ "$accounts" == "1" ]] || fail "expected 1 account after a retried request, found $accounts"
+ok "ledger-service replays a retried write: 2 requests, $accounts account"
 
 all_services_scraped() {
     curl -fsS -G "http://localhost:9090/api/v1/query" \

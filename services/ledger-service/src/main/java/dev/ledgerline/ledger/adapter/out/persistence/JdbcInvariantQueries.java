@@ -66,11 +66,11 @@ class JdbcInvariantQueries implements InvariantQueries {
                     GROUP BY b.tenant_id, b.currency
                     HAVING sum(b.raw_balance) <> 0) unbalanced
                 """);
-        // I5: no non-negative account below zero.
+        // I5: no non-negative account's available balance below zero.
         checks.put(InvariantReport.NO_OVERDRAWN_ACCOUNTS, """
                 SELECT count(*) FROM account_balance b
                 WHERE (CAST(:tenant AS uuid) IS NULL OR b.tenant_id = :tenant)
-                  AND b.non_negative AND b.raw_balance * b.normal_sign < 0
+                  AND b.non_negative AND b.raw_balance * b.normal_sign - b.held < 0
                 """);
         // I2: every transaction balances per currency.
         checks.put(InvariantReport.TRANSACTIONS_BALANCE, """
@@ -89,6 +89,26 @@ class JdbcInvariantQueries implements InvariantQueries {
                 WHERE (CAST(:tenant AS uuid) IS NULL OR b.tenant_id = :tenant)
                   AND (b.version <> COALESCE(s.entries, 0) OR b.version <> COALESCE(s.last_seq, 0))
                 """);
+        // ADR-0004: the held balance equals the sum of the account's ACTIVE holds.
+        checks.put(InvariantReport.HELD_MATCHES_ACTIVE_HOLDS, """
+                SELECT count(*) FROM account_balance b
+                LEFT JOIN (SELECT h.account_id, sum(h.amount) AS active FROM hold h
+                           WHERE h.status = 'ACTIVE' GROUP BY h.account_id) r
+                       ON r.account_id = b.account_id
+                WHERE (CAST(:tenant AS uuid) IS NULL OR b.tenant_id = :tenant)
+                  AND b.held <> COALESCE(r.active, 0)
+                """);
+        // I13: a capture took more than zero and at most the held amount out of the held account.
+        checks.put(InvariantReport.CAPTURES_WITHIN_HOLDS, """
+                SELECT count(*) FROM (
+                    SELECT h.id FROM hold h
+                    JOIN account_balance b ON b.account_id = h.account_id
+                    LEFT JOIN entry e ON e.transaction_id = h.captured_by AND e.account_id = h.account_id
+                    WHERE (CAST(:tenant AS uuid) IS NULL OR h.tenant_id = :tenant)
+                      AND h.status = 'CAPTURED'
+                    GROUP BY h.id, h.amount, b.normal_sign
+                    HAVING COALESCE(-sum(%s) * b.normal_sign, 0) NOT BETWEEN 1 AND h.amount) outside
+                """.formatted(SIGNED));
         return Map.copyOf(checks);
     }
 }

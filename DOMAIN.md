@@ -433,6 +433,7 @@ the stage whose automated tests demonstrate the invariant.
 | Dispute fee | ₹150.00 (15000 paise) per chargeback, passed through to the merchant |
 | Negative merchant balance | blocks refunds and payouts until new sales cover it |
 | Hold expiry | 7 days, only for holds never sent to the PSP |
+| Idempotency key lifetime | at least 7 days; longer than any automatic retry in this table |
 | PENDING_PSP queue | a queued payment expires after 24 hours and its hold is voided (safe, because the PSP never saw it) |
 | Unknown-outcome polling | exponential backoff with jitter for 30 minutes, then escalation to reconciliation |
 

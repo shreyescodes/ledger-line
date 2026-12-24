@@ -3,9 +3,12 @@ package dev.ledgerline.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.ledgerline.common.money.Money;
+import dev.ledgerline.ledger.application.HoldService;
 import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountType;
+import dev.ledgerline.ledger.domain.HoldId;
 import dev.ledgerline.ledger.domain.PostedTransaction;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -29,6 +32,9 @@ class LedgerSchemaIntegrationTest {
 
     @Autowired
     private LedgerService ledger;
+
+    @Autowired
+    private HoldService holds;
 
     /** Connected as the service's least-privilege role. */
     @Autowired
@@ -126,6 +132,42 @@ class LedgerSchemaIntegrationTest {
                         "UPDATE account_balance SET non_negative = false WHERE account_id = ?",
                         alice.id().value()))
                 .hasStackTraceContaining("permission denied");
+    }
+
+    @Test
+    void theDatabaseItselfKeepsHeldMoneyFromBeingSpent() {
+        holds.authorize(books.tenant, alice.id(), Money.of(9_000, "INR"), null, null);
+
+        // Alice has 10,000, of which 1,000 is available. A buggy posting tries to leave her 8,999.
+        assertThatThrownBy(() -> app.update(
+                        "UPDATE account_balance SET raw_balance = -8999 WHERE account_id = ?",
+                        alice.id().value()))
+                .hasStackTraceContaining("balance_not_overdrawn");
+    }
+
+    @Test
+    void theDatabaseItselfResolvesAHoldOnlyOnce() {
+        UUID hold = holds.authorize(books.tenant, alice.id(), Money.of(500, "INR"), null, null)
+                .id()
+                .value();
+
+        assertThatThrownBy(() -> app.update("UPDATE hold SET amount = 1 WHERE id = ?", hold))
+                .hasStackTraceContaining("permission denied");
+        assertThatThrownBy(() -> app.update("DELETE FROM hold WHERE id = ?", hold))
+                .hasStackTraceContaining("permission denied");
+        assertThatThrownBy(() -> owner.update("UPDATE hold SET amount = 1 WHERE id = ?", hold))
+                .hasStackTraceContaining("can only be resolved, not edited");
+        assertThatThrownBy(() -> owner.update("DELETE FROM hold WHERE id = ?", hold))
+                .hasStackTraceContaining("append-only");
+        assertThatThrownBy(
+                        () -> app.update("UPDATE hold SET status = 'EXPIRED', resolved_at = now() WHERE id = ?", hold))
+                .as("a hold without an expiry can't expire (I15)")
+                .hasStackTraceContaining("hold_expires_only_if_it_can");
+
+        holds.voidHold(books.tenant, new HoldId(hold));
+
+        assertThatThrownBy(() -> app.update("UPDATE hold SET status = 'ACTIVE', resolved_at = NULL WHERE id = ?", hold))
+                .hasStackTraceContaining("is already VOIDED");
     }
 
     @Test
