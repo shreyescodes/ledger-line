@@ -14,6 +14,7 @@ import dev.ledgerline.ledger.application.InvariantVerifier;
 import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountId;
+import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.TenantId;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -22,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -66,6 +68,15 @@ class LedgerController {
     @GetMapping("/accounts/{accountId}")
     AccountResponse account(@RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable UUID accountId) {
         return AccountResponse.of(ledger.account(new TenantId(tenant), new AccountId(accountId)));
+    }
+
+    /** Finds or opens a system account. A PUT by its natural name is idempotent, so it needs no key. */
+    @PutMapping("/system-accounts/{type}/{currency}")
+    AccountResponse systemAccount(
+            @RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable AccountType type, @PathVariable String currency) {
+        TenantId tenantId = new TenantId(tenant);
+        Account account = ledger.systemAccount(tenantId, type, CurrencyCode.of(currency));
+        return AccountResponse.of(ledger.account(tenantId, account.id()));
     }
 
     @GetMapping("/accounts/{accountId}/entries")

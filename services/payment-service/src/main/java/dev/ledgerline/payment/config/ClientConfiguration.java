@@ -1,0 +1,76 @@
+package dev.ledgerline.payment.config;
+
+import dev.ledgerline.payment.adapter.out.ledger.HttpLedger;
+import dev.ledgerline.payment.adapter.out.psp.PspClient;
+import dev.ledgerline.payment.adapter.out.psp.ResilientPspGateway;
+import dev.ledgerline.payment.application.PaymentDispatcher;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationListener;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The HTTP clients for the ledger and the PSP. */
+@Configuration(proxyBeanMethods = false)
+class ClientConfiguration {
+
+    @Bean
+    HttpLedger ledger(PaymentProperties properties, JsonMapper json) {
+        PaymentProperties.LedgerClient ledger = properties.ledger();
+        return new HttpLedger(client(ledger.url(), ledger.connectTimeout(), ledger.readTimeout(), json));
+    }
+
+    @Bean
+    CircuitBreakerRegistry pspCircuitBreakers(PaymentProperties properties) {
+        return ResilientPspGateway.breakers(properties.psp().resilience());
+    }
+
+    @Bean
+    ResilientPspGateway pspGateway(
+            PaymentProperties properties,
+            CircuitBreakerRegistry breakers,
+            @Qualifier(PaymentConfiguration.WORKERS) ExecutorService workers,
+            MeterRegistry meters,
+            JsonMapper json) {
+        PaymentProperties.Psp psp = properties.psp();
+        PspClient client = new PspClient(
+                client(psp.url(), psp.connectTimeout(), psp.resilience().timeLimit(), json));
+        return new ResilientPspGateway(client, workers, psp.resilience(), breakers, meters);
+    }
+
+    /** Queued payments go out as soon as the breaker lets them, not only at the next poll. */
+    @Bean
+    ApplicationListener<ApplicationReadyEvent> drainQueueWhenThePspIsBack(
+            ResilientPspGateway psp,
+            PaymentDispatcher dispatcher,
+            @Qualifier(PaymentConfiguration.WORKERS) ExecutorService workers) {
+        return _ -> psp.whenItAcceptsPayments(() -> workers.execute(dispatcher::runQueue));
+    }
+
+    /** Reads JSON like our own API does: an amount with a fraction is an error and isn't cut off. */
+    private static RestClient client(URI url, Duration connectTimeout, Duration readTimeout, JsonMapper json) {
+        // HTTP/1.1: over plain http the JDK client would otherwise ask for an upgrade to HTTP/2.
+        HttpClient http = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(connectTimeout)
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(readTimeout);
+        return RestClient.builder()
+                .baseUrl(url.toString())
+                .requestFactory(factory)
+                .configureMessageConverters(
+                        converters -> converters.withJsonConverter(new JacksonJsonHttpMessageConverter(json)))
+                .build();
+    }
+}

@@ -11,6 +11,7 @@ import dev.ledgerline.ledger.domain.EntryDraft;
 import dev.ledgerline.ledger.domain.InvalidTransactionException;
 import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.Side;
+import dev.ledgerline.ledger.domain.SystemAccountExistsException;
 import dev.ledgerline.ledger.domain.TenantId;
 import dev.ledgerline.ledger.domain.TransactionDraft;
 import dev.ledgerline.ledger.domain.TransactionType;
@@ -59,6 +60,23 @@ public final class LedgerService {
             accounts.create(account);
             events.accountOpened(account);
             return account;
+        });
+    }
+
+    /**
+     * The tenant's system account of this type, opened now if it isn't there yet. Any number of
+     * callers can ask at the same moment: the database lets one create it, and the others find it.
+     */
+    public Account systemAccount(TenantId tenant, AccountType type, CurrencyCode currency) {
+        if (!type.system()) {
+            throw new IllegalArgumentException(type + " accounts belong to a holder, they aren't system accounts");
+        }
+        return accounts.findSystem(tenant, type, currency).orElseGet(() -> {
+            try {
+                return openAccount(tenant, type, currency, null);
+            } catch (SystemAccountExistsException e) {
+                return accounts.findSystem(tenant, type, currency).orElseThrow(() -> e);
+            }
         });
     }
 

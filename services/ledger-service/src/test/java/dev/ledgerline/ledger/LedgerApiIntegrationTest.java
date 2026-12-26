@@ -3,9 +3,12 @@ package dev.ledgerline.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -228,12 +231,51 @@ class LedgerApiIntegrationTest {
                 .isEqualTo(400);
         assertThat(post(
                                 tenant,
+                                "/v1/transfers",
+                                Map.of("fromAccountId", alice, "toAccountId", bob, "amount", 10.5, "currency", "INR"))
+                        .getStatusCode()
+                        .value())
+                .as("half a paisa, which must not become 10")
+                .isEqualTo(400);
+        assertThat(post(
+                                tenant,
                                 "/v1/accounts",
                                 Map.of("type", "CUSTOMER_WALLET", "currency", "INR", "holderRef", "Alice Smith"))
                         .getStatusCode()
                         .value())
                 .as("holder refs are opaque ids, not names")
                 .isEqualTo(400);
+    }
+
+    @Test
+    void aTenantHasOneOfEachSystemAccountPerCurrency() throws Exception {
+        List<Callable<String>> requests = Collections.nCopies(50, () -> systemAccount(tenant, "PSP_CLEARING", "INR"));
+
+        List<String> found = Together.run(50, requests);
+
+        assertThat(found).hasSize(50);
+        assertThat(Set.copyOf(found)).as("all 50 got the same account").hasSize(1);
+        assertThat(systemAccount(tenant, "PSP_CLEARING", "USD")).isNotIn(found);
+        assertThat(systemAccount(tenant, "FEE_REVENUE", "INR")).isNotIn(found);
+        assertThat(systemAccount(UUID.randomUUID(), "PSP_CLEARING", "INR")).isNotIn(found);
+        ResponseEntity<JsonNode> second =
+                post(tenant, "/v1/accounts", Map.of("type", "PSP_CLEARING", "currency", "INR"));
+        assertThat(second.getStatusCode().value()).isEqualTo(409);
+        assertThat(second.getBody().get("type").asString()).isEqualTo("urn:ledgerline:problem:system-account-exists");
+    }
+
+    @Test
+    void aWalletIsNotASystemAccount() {
+        ResponseEntity<JsonNode> response = put(tenant, "/v1/system-accounts/CUSTOMER_WALLET/INR");
+
+        assertThat(response.getStatusCode().value()).isEqualTo(422);
+    }
+
+    private String systemAccount(UUID owner, String type, String currency) {
+        ResponseEntity<JsonNode> response = put(owner, "/v1/system-accounts/" + type + "/" + currency);
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(response.getBody().get("type").asString()).isEqualTo(type);
+        return response.getBody().get("id").asString();
     }
 
     @Test
@@ -301,6 +343,15 @@ class LedgerApiIntegrationTest {
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
+                .retrieve()
+                .toEntity(JsonNode.class);
+    }
+
+    /** Without a body and without an idempotency key: a PUT is idempotent by itself. */
+    private ResponseEntity<JsonNode> put(UUID tenantId, String path) {
+        return http.put()
+                .uri(path)
+                .header("X-Tenant-Id", tenantId.toString())
                 .retrieve()
                 .toEntity(JsonNode.class);
     }

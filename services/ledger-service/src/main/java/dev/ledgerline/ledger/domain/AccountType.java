@@ -26,6 +26,11 @@ public enum AccountType {
         return nonNegative;
     }
 
+    /** Acme's own accounts, of which a tenant has one per currency. Holders have the others. */
+    public boolean system() {
+        return this != CUSTOMER_WALLET && this != MERCHANT;
+    }
+
     public int normalSign() {
         return category.normalSign();
     }

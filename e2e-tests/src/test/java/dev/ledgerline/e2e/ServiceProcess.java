@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -27,12 +28,23 @@ final class ServiceProcess implements AutoCloseable {
     private final Path log;
     private Process process;
 
-    ServiceProcess(String name, Map<String, String> settings) throws IOException {
+    /**
+     * Chooses a port. Nothing runs before {@link #start()}.
+     *
+     * @param logs directory for its output
+     */
+    ServiceProcess(String name, Path logs, Map<String, String> settings) throws IOException {
         this.name = name;
-        this.settings = settings;
-        this.log = Path.of(System.getProperty("e2e.logs"), name + ".log");
+        this.settings = new LinkedHashMap<>(settings);
+        this.log = logs.resolve(name + ".log");
         Files.createDirectories(log.getParent());
         Files.deleteIfExists(log); // from an earlier run; restarts in this one are appended
+    }
+
+    /** Changes a setting. Takes effect at the next start. */
+    ServiceProcess with(String key, Object value) {
+        settings.put(key, value.toString());
+        return this;
     }
 
     URI url(String path) {
@@ -64,7 +76,7 @@ final class ServiceProcess implements AutoCloseable {
         long deadline = System.nanoTime() + START_TIMEOUT.toNanos();
         while (!ready()) {
             if (!process.isAlive()) {
-                throw new IllegalStateException(name + " stopped while starting, see its log in build/service-logs");
+                throw new IllegalStateException(name + " stopped while starting, see " + log);
             }
             if (System.nanoTime() > deadline) {
                 throw new IllegalStateException(name + " isn't ready after " + START_TIMEOUT);

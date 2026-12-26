@@ -59,7 +59,10 @@ final class PostingScenarios {
         for (int i = 0; i < accountCount; i++) {
             AccountType type = TYPES.get(random.nextInt(TYPES.size()));
             String currency = random.nextInt(5) == 0 ? CURRENCIES[1] : CURRENCIES[0];
-            accounts.add(new AccountSpec(type, currency));
+            AccountSpec account = new AccountSpec(type, currency);
+            // A tenant has only one of each system account per currency.
+            boolean taken = type.system() && accounts.contains(account);
+            accounts.add(taken ? new AccountSpec(AccountType.MERCHANT, currency) : account);
         }
         List<Op> ops = new ArrayList<>();
         int opCount = random.nextInt(1, 30);
