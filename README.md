@@ -257,6 +257,8 @@ it ran on.
 | Ledger killed 5 times and its consumer twice with `SIGKILL`, under load | 2,558 wallet entries, 2,558 notifications, 0 lost, 0 doubled (1,004 repeats in Kafka, all ignored) | [local run](docs/results/stage-4-local-run.md) |
 | 21 ways for the PSP to misbehave, 24 payments of every type each | every payment finished by itself; PSP, payments and ledger agree each time | [local run](docs/results/stage-5-local-run.md) |
 | payment-service killed 4 times and the ledger once with `SIGKILL`, under load | 457 requests, 457 payments, 0 lost, 0 doubled, books match the PSP's | [local run](docs/results/stage-5-local-run.md) |
+| 60 mistakes of six kinds planted in the PSP's settlement files for 300 payments | 60 found, each with the right reason, and nothing else reported | [local run](docs/results/stage-6-local-run.md) |
+| reconciliation-service killed 8 times with `SIGKILL`, 600 payments with 240 mistakes | 240 found and resolved; 37 postings were in the ledger but not saved at the kills, 0 doubled | [local run](docs/results/stage-6-local-run.md) |
 | Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 
 The benchmark ranks the strategies against each other ([ADR-0014](docs/adr/0014-ordered-row-locks-prevent-overdrafts.md));
@@ -273,6 +275,7 @@ it is not a production capacity figure. Acceptance evidence so far:
   [cost of the outbox](docs/results/stage-4-outbox-cost.md)
 - Stage 5: [CI run](docs/results/stage-5-ci.md) and
   [local run](docs/results/stage-5-local-run.md)
+- Stage 6: [local run](docs/results/stage-6-local-run.md)
 
 ## Repository layout
 
