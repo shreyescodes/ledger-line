@@ -1,6 +1,6 @@
 # ADR-0020: A payment is a saved state machine that any worker can resume
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-25
 - **Stage:** 5
 
@@ -63,4 +63,5 @@ fixed what may happen then. This ADR is about how the service keeps that promise
   only a webhook can still settle it.
 - Proven by `PaymentSagaIntegrationTest` and by `PaymentCrashTest`, which kills
   the real process with `SIGKILL` in the middle of its payments. See
-  [stage-5-local-run.md](../results/stage-5-local-run.md).
+  [stage-5-local-run.md](../results/stage-5-local-run.md) and
+  [stage-5-ci.md](../results/stage-5-ci.md).

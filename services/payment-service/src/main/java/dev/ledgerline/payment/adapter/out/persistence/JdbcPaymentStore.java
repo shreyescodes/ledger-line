@@ -92,6 +92,30 @@ class JdbcPaymentStore implements PaymentStore {
                 .optional();
     }
 
+    @Override
+    public List<Payment> findByPspRef(TenantId tenant, String pspRef) {
+        return jdbc.sql("SELECT * FROM payment WHERE tenant_id = :tenant AND psp_ref = :ref")
+                .param("tenant", tenant.value())
+                .param("ref", pspRef)
+                .query(JdbcPaymentStore::payment)
+                .list();
+    }
+
+    @Override
+    public List<Payment> escalated(TenantId tenant, PaymentId after, int limit) {
+        return jdbc.sql("""
+                        SELECT * FROM payment
+                        WHERE tenant_id = :tenant AND state = 'PSP_UNKNOWN' AND escalated_at IS NOT NULL
+                          AND (:after::uuid IS NULL OR id > :after)
+                        ORDER BY id LIMIT :limit
+                        """)
+                .param("tenant", tenant.value())
+                .param("after", after == null ? null : after.value())
+                .param("limit", limit)
+                .query(JdbcPaymentStore::payment)
+                .list();
+    }
+
     /** MANDATORY: without a transaction around it, the lock would be gone before it is of any use. */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)

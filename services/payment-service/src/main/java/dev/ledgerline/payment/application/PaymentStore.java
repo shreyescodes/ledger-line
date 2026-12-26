@@ -16,6 +16,16 @@ public interface PaymentStore {
 
     Optional<Payment> find(TenantId tenant, PaymentId id);
 
+    /** Payments the PSP knows under this reference. It should be one, but that is up to the PSP. */
+    List<Payment> findByPspRef(TenantId tenant, String pspRef);
+
+    /**
+     * Payments whose outcome is unknown and that are no longer asked about, by id.
+     *
+     * @param after where the previous page ended; null for the first one
+     */
+    List<Payment> escalated(TenantId tenant, PaymentId after, int limit);
+
     /** Reads a payment and keeps anyone else from changing it until the transaction ends. */
     Optional<Payment> lock(PaymentId id);
 

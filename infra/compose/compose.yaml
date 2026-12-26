@@ -174,8 +174,22 @@ services:
       args:
         SERVICE: reconciliation-service
     image: ledgerline/reconciliation-service:local
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/reconciliation
+      SPRING_DATASOURCE_USERNAME: reconciliation_service
+      SPRING_DATASOURCE_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
+      RECONCILIATION_LEDGER_URL: http://ledger-service:8080
+      RECONCILIATION_PAYMENTS_URL: http://payment-service:8080
+      RECONCILIATION_PSP_URL: http://mock-psp:8080
+      # Only here, so that you can try it without waiting for midnight. What is booked on a day after
+      # that day was reconciled is never compared.
+      RECONCILIATION_REQUIRECLOSEDDAYS: "false"
     ports:
       - "127.0.0.1:8084:8080"
+    # Not the others: a run that can't reach them stops, and the next one goes on (ADR-0025).
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   notification-service:
     build:

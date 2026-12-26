@@ -336,7 +336,11 @@ never guesses.
    webhooks and reconciliation can also resolve it. After the polling budget
    (default 30 minutes), the payment is escalated to reconciliation. It stays
    PSP_UNKNOWN and keeps its hold
-   ([ADR-0006](docs/adr/0006-psp-timeouts-are-unknown-outcomes.md)).
+   ([ADR-0006](docs/adr/0006-psp-timeouts-are-unknown-outcomes.md)). A line in a
+   settlement file with the same amount and currency then proves success. Only its
+   absence from every file that could have had it, up to two days after the PSP's
+   deadline, proves failure
+   ([ADR-0027](docs/adr/0027-settlement-files-settle-unknown-payments.md)).
 4. **Never compensate blindly.** A hold is voided only after a definitive
    answer: an explicit PSP decline, a PSP "not found" after its dedupe window,
    or reconciliation proof that the PSP never executed the payment.
@@ -369,15 +373,24 @@ never guesses.
 - Net settlement = Σ net effects. Ledgerline posts it as a debit to
   SETTLEMENT_BANK and a credit to PSP_CLEARING (the other way round when the
   net is negative).
-- File columns (a draft; Stages 5 and 6 finalise them):
-  `settlement_date, psp_ref, ledgerline_ref, type, payee, amount, currency, status`.
+- There is one file per tenant, because each tenant has its own account at the
+  PSP. Columns: `settlement_date, psp_ref, ledgerline_ref, type, amount, currency`.
+  Amounts are whole minor units without a sign. Only executed items are listed, so
+  no status is needed.
+- `psp_ref` is the PSP's reference for a payment. For CHARGEBACK and DISPUTE_FEE
+  lines it is the chargeback's id, and `ledgerline_ref` names the payment that was
+  charged back.
+- The last line is `#END` and the number of items. A file without it was cut off,
+  and nothing of it is used.
 
 ### 8.2 Reconciliation
 
-The reconciliation job (Stage 6) matches each settlement-file line to
-Ledgerline's records by `ledgerline_ref` (our payment id) or `psp_ref`, then
-compares amount, currency and day. Every difference becomes a **break** with a
-reason code:
+The reconciliation job runs once per tenant and settlement day, in order
+([ADR-0025](docs/adr/0025-reconciliation-as-a-restartable-batch-job.md)). It
+matches each settlement-file line to the ledger's transactions by `ledgerline_ref`
+(our payment id) or `psp_ref`, then compares amount and currency. Every difference
+becomes a **break** with a reason code
+([ADR-0026](docs/adr/0026-breaks-are-parked-and-resolved-by-people.md)):
 
 | Reason code | Meaning | What the books do |
 |---|---|---|
@@ -385,16 +398,22 @@ reason code:
 | CURRENCY_MISMATCH | matched, but the currencies differ | park each side in SUSPENSE in its own currency (amounts in different currencies can't be netted) |
 | MISSING_IN_PSP | in the books, not in the file, and timing doesn't explain it | park the expected clearing amount in SUSPENSE |
 | MISSING_IN_LEDGER | in the file, not in the books | park the line's net effect in SUSPENSE |
-| TIMING_DIFF | the same item lands on adjacent settlement days | nothing to post. It resolves when the other side arrives (default window: 2 days); otherwise it becomes MISSING_IN_PSP or MISSING_IN_LEDGER |
+| TIMING_DIFF | only one side has the item so far | nothing to post. It resolves when the other side arrives (default window: 2 days); otherwise it becomes MISSING_IN_PSP or MISSING_IN_LEDGER |
 | DUPLICATE_IN_PSP | the file lists the same item twice | park the extra line's net effect in SUSPENSE and claim it back from the PSP |
 
 - No cash moves on ON_US lines, so their breaks open with nothing parked. Ops
   correct the books with an adjustment.
 - A line that matches a payment still in PSP_UNKNOWN isn't a break. It's the
   answer that payment was waiting for (E7.2).
+- If the file lists an item twice, the line that agrees with the books is the real
+  one and the other is the duplicate, even if it comes on another day.
+- If the other side arrives after an item was given up, it gets a break of its own
+  that names the first one.
 - **Resolving a break.** Ops move the amount out of SUSPENSE with an
   `ADJUSTMENT` transaction, either to the account it belongs to or to
-  WRITE_OFF. Each resolution records who, when and why (the audit trail).
+  WRITE_OFF. Two breaks that hold the same amount the other way round can be offset
+  against each other. A break with nothing parked is accepted, or the books are
+  corrected. Each resolution records who, when and why (the audit trail).
 
 ## 9. Invariants
 
@@ -420,7 +439,7 @@ the stage whose automated tests demonstrate the invariant.
 | I15 | No blind compensation | holds of submitted or unknown payments are voided only on a definitive negative, and never expire | saga rules | 5 |
 | I16 | Refund cap | Σ refunds of a payment, in-flight ones included, ≤ the original amount | payment-service, locking the payment row | 5 |
 | I17 | Exact fee split | fee + net = gross; the fee is computed once | fee calculator + property tests | 2, 5 |
-| I18 | Clearing returns to zero | once a settlement day is reconciled, PSP clearing holds nothing from that day; anything unexplained sits in SUSPENSE with an open break | reconciliation job | 6 |
+| I18 | Clearing returns to zero | once a settlement day is reconciled, PSP clearing holds nothing from that day, except items that wait for their other side as TIMING_DIFF, for two days at most; anything unexplained sits in SUSPENSE with an open break | reconciliation job + a database check on each day's sums | 6 |
 
 ## 10. Business policies (defaults)
 
@@ -787,16 +806,17 @@ mismatch: Erin, outside Acme, sent ₹300.00 to Bob, but the PSP's webhook never
 reached Ledgerline.
 
 ```csv
-settlement_date,psp_ref,ledgerline_ref,type,payee,amount,currency,status
-2026-11-02,PSP-1001,pay_e1,PAY_IN,alice@acme,100000,INR,SUCCESS
-2026-11-02,PSP-1002,pay_e2,ON_US,bob@acme,25000,INR,SUCCESS
-2026-11-02,PSP-1003,pay_e3a,ON_US,chai@acme,40000,INR,SUCCESS
-2026-11-02,PSP-1004,pay_e3b,PAY_IN,chai@acme,99999,INR,SUCCESS
-2026-11-02,PSP-1005,ref_e4,ON_US,alice@acme,40000,INR,SUCCESS
-2026-11-02,PSP-1006,pay_e3b,CHARGEBACK,chai@acme,99999,INR,SUCCESS
-2026-11-02,PSP-1007,pay_e3b,DISPUTE_FEE,chai@acme,15000,INR,SUCCESS
-2026-11-02,PSP-1008,pay_e6,ON_US,chai@acme,30000,INR,SUCCESS
-2026-11-02,PSP-1009,,PAY_IN,bob@acme,30000,INR,SUCCESS
+settlement_date,psp_ref,ledgerline_ref,type,amount,currency
+2026-11-02,PSP-1001,pay_e1,PAY_IN,100000,INR
+2026-11-02,PSP-1002,pay_e2,ON_US,25000,INR
+2026-11-02,PSP-1003,pay_e3a,ON_US,40000,INR
+2026-11-02,PSP-1004,pay_e3b,PAY_IN,99999,INR
+2026-11-02,PSP-1005,ref_e4,ON_US,40000,INR
+2026-11-02,cb_e5,pay_e3b,CHARGEBACK,99999,INR
+2026-11-02,cb_e5,pay_e3b,DISPUTE_FEE,15000,INR
+2026-11-02,PSP-1008,pay_e6,ON_US,30000,INR
+2026-11-02,PSP-1009,,PAY_IN,30000,INR
+#END 9
 ```
 
 Net settlement = 100000 + 99999 − 99999 − 15000 + 30000 = **115000**. The ON_US
@@ -811,8 +831,8 @@ Reconciliation result:
 | PSP-1003 | E3.2 | matched |
 | PSP-1004 | E3.3 | matched |
 | PSP-1005 | E4.2 | matched |
-| PSP-1006 | E5.1 | matched |
-| PSP-1007 | E5.2 | matched |
+| cb_e5, CHARGEBACK | E5.1 | matched |
+| cb_e5, DISPUTE_FEE | E5.2 | matched |
 | PSP-1008 | payment `pay_e6`, still PSP_UNKNOWN with hold H4 | not a break: it resolves the saga (E7.2) |
 | PSP-1009 | nothing | **MISSING_IN_LEDGER** break, parked in suspense (E7.3) |
 
@@ -953,9 +973,10 @@ which is ₹450.00 to Alice, ₹550.00 to Bob and ₹116.00 to Chai Co, plus the
    ([ADR-0005](docs/adr/0005-payment-flow-model.md)): confirm this, or switch
    to ledger-only on-us transfers.
 2. **Recorded time vs. business time.** E7.2 records on Day 2 a payment the
-   PSP executed on Day 1. Do transactions also need an `effective_at`, and
-   which time do statements and settlement matching use? To be decided with
-   the Stage 2 schema and Stage 6.
+   PSP executed on Day 1. Settlement matching doesn't need an `effective_at`: it
+   matches by payment id, whatever the day
+   ([ADR-0024](docs/adr/0024-reconciliation-reads-the-ledger-by-settlement-day.md)).
+   Which date customer statements should show is still open.
 3. **Chargebacks on card-funded top-ups after the wallet is spent.** The wallet
    can't go negative, so the shortfall needs WRITE_OFF or a customer
    receivable. Until that is decided, payment-service posts nothing and opens an

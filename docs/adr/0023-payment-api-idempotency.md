@@ -1,6 +1,6 @@
 # ADR-0023: The payment API saves the key with the payment and the response later
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-25
 - **Stage:** 5
 

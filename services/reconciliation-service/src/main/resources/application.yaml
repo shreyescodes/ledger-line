@@ -1,9 +1,63 @@
 spring:
   application:
     name: reconciliation-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/reconciliation
+    username: reconciliation_service
+    password: ${RECONCILIATION_DB_PASSWORD:}
+  threads:
+    virtual:
+      # Runs and requests mostly wait for the ledger, payment-service and the PSP.
+      enabled: true
+  batch:
+    job:
+      # Spring Boot would run every job once at startup. ReconciliationService decides when.
+      enabled: false
+    jdbc:
+      # Flyway creates Spring Batch's tables.
+      initialize-schema: never
+      # The default is serializable. Our advisory lock and Batch's unique key already keep two runs of
+      # a day apart, and runs of different tenants must not fail each other.
+      isolation-level-for-create: read-committed
+  jackson:
+    deserialization:
+      # Amounts are whole numbers of minor units (I1). Jackson would quietly turn 10.5 into 10.
+      accept-float-as-int: false
+  mvc:
+    problemdetails:
+      enabled: true
 
 server:
   port: 8084
+
+reconciliation:
+  # Settlement files are there by 06:00 UTC. Every run catches up all days that are missing, and a
+  # run that stopped halfway goes on. "-" switches the schedule off.
+  schedule: "0 */10 6-23 * * *"
+  # A resolution whose posting was cut off is finished by this.
+  resolution-interval: PT10S
+  timing-window-days: 2
+  require-closed-days: true
+  chunk-size: 500
+  # Calls to payment-service at once.
+  inquiries: 20
+  # For a call that got no usable answer. The pause doubles. After that the run stops, and the next
+  # one goes on.
+  retry:
+    attempts: 4
+    first-pause: PT0.5S
+  ledger:
+    url: http://localhost:8081
+    connect-timeout: PT1S
+    read-timeout: PT10S
+  payments:
+    url: http://localhost:8082
+    connect-timeout: PT1S
+    read-timeout: PT10S
+  psp:
+    url: http://localhost:8083
+    connect-timeout: PT1S
+    read-timeout: PT60S
 
 management:
   endpoints:
@@ -17,7 +71,7 @@ management:
       show-components: always
       group:
         readiness:
-          include: readinessState
+          include: readinessState, db
   metrics:
     tags:
       application: ${spring.application.name}

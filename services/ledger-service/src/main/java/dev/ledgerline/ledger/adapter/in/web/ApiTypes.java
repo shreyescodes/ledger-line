@@ -4,8 +4,10 @@ import dev.ledgerline.common.money.Money;
 import dev.ledgerline.ledger.application.AccountView;
 import dev.ledgerline.ledger.application.HoldService;
 import dev.ledgerline.ledger.application.InvariantReport;
+import dev.ledgerline.ledger.application.RecordedTransaction;
 import dev.ledgerline.ledger.application.StatementLine;
 import dev.ledgerline.ledger.application.StatementPage;
+import dev.ledgerline.ledger.application.TransactionPage;
 import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.EntryDraft;
@@ -16,6 +18,7 @@ import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.Side;
 import dev.ledgerline.ledger.domain.TenantId;
 import dev.ledgerline.ledger.domain.TransactionDraft;
+import dev.ledgerline.ledger.domain.TransactionId;
 import dev.ledgerline.ledger.domain.TransactionType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -201,6 +204,41 @@ final class ApiTypes {
             Long next = page.nextCursor().isPresent() ? page.nextCursor().getAsLong() : null;
             return new StatementResponse(
                     page.lines().stream().map(StatementLineResponse::of).toList(), next);
+        }
+    }
+
+    /** A transaction found by a search. {@code accountType} spares the reader a look at each account. */
+    record RecordedTransactionResponse(
+            UUID id, TransactionType type, String reference, Instant recordedAt, List<RecordedEntry> entries) {
+
+        record RecordedEntry(UUID accountId, AccountType accountType, Side side, long amount, String currency) {}
+
+        static RecordedTransactionResponse of(RecordedTransaction transaction) {
+            return new RecordedTransactionResponse(
+                    transaction.id().value(),
+                    transaction.type(),
+                    transaction.reference(),
+                    transaction.recordedAt(),
+                    transaction.entries().stream()
+                            .map(entry -> new RecordedEntry(
+                                    entry.account().value(),
+                                    entry.accountType(),
+                                    entry.side(),
+                                    entry.amount().amount(),
+                                    entry.amount().currency().code()))
+                            .toList());
+        }
+    }
+
+    /** {@code nextCursor} is null on the last page; otherwise pass it back as {@code after}. */
+    record TransactionsResponse(List<RecordedTransactionResponse> items, UUID nextCursor) {
+
+        static TransactionsResponse of(TransactionPage page) {
+            return new TransactionsResponse(
+                    page.transactions().stream()
+                            .map(RecordedTransactionResponse::of)
+                            .toList(),
+                    page.nextCursor().map(TransactionId::value).orElse(null));
         }
     }
 
