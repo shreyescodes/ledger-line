@@ -2,6 +2,7 @@ package dev.ledgerline.payment.adapter.out.psp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.equalTo;
 
 import dev.ledgerline.common.money.Money;
 import dev.ledgerline.payment.HttpStub;
@@ -107,7 +108,7 @@ class ResilientPspGatewayTest {
         awaitState(State.HALF_OPEN);
 
         assertThat(transitions).containsExactly("CLOSED to OPEN", "OPEN to HALF_OPEN");
-        assertThat(told).as("so that queued payments go out").hasValue(1);
+        await("so that queued payments go out").atMost(Duration.ofSeconds(5)).untilAtomic(told, equalTo(1));
         assertThat(gateway.capacity()).isEqualTo(BREAKER.trialCalls());
         try (Submission first = gateway.prepare().orElseThrow();
                 Submission second = gateway.prepare().orElseThrow()) {
@@ -359,8 +360,11 @@ class ResilientPspGatewayTest {
         return breakers.circuitBreaker("psp-submit").getState();
     }
 
+    /** Waits for the event too. The breaker's timer changes the state first and announces it afterwards. */
     private void awaitState(State expected) {
-        await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(5)).until(() -> state() == expected);
+        await().atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(5))
+                .until(() -> state() == expected && transitions.getLast().endsWith(" to " + expected));
     }
 
     private static void submit(ResilientPspGateway gateway, int times) {
