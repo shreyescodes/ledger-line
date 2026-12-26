@@ -1,6 +1,6 @@
 # ADR-0021: Calls to the PSP go through a bulkhead, retries, a breaker and a time limit
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-25
 - **Stage:** 5
 

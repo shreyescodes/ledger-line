@@ -4,7 +4,7 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 5, payments. The ledger posts double-entry transactions with
+**Status:** Stage 5, payments (`v0.5`). The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
@@ -186,7 +186,7 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 2 | Ledger core: Money, schema, atomic postings, three overdraft strategies benchmarked | done (`v0.2`) |
 | 3 | Idempotency, holds, state machine | done (`v0.3`) |
 | 4 | Events: transactional outbox, Kafka, inbox, DLQ | done (`v0.4`) |
-| 5 | Payments, mock PSP, saga, Resilience4j, webhooks | in review |
+| 5 | Payments, mock PSP, saga, Resilience4j, webhooks | done (`v0.5`) |
 | 5b | UPI-style VPAs and collect requests (stretch) | |
 | 6 | Reconciliation (Spring Batch) | |
 | 7 | Security and multi-tenancy (OAuth2, RLS) | |
@@ -226,7 +226,8 @@ it is not a production capacity figure. Acceptance evidence so far:
 - Stage 4: [CI run](docs/results/stage-4-ci.md),
   [local run](docs/results/stage-4-local-run.md) and
   [cost of the outbox](docs/results/stage-4-outbox-cost.md)
-- Stage 5: [local run](docs/results/stage-5-local-run.md)
+- Stage 5: [CI run](docs/results/stage-5-ci.md) and
+  [local run](docs/results/stage-5-local-run.md)
 
 ## Repository layout
 

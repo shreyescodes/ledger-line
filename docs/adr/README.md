@@ -24,7 +24,7 @@ New ADRs start from [template.md](template.md).
 | [0017](0017-transactional-outbox-with-a-polling-relay.md) | Events leave through an outbox table and a polling relay | Accepted | 4 |
 | [0018](0018-versioned-event-schemas-in-the-repository.md) | Event schemas are versioned files in the repository | Accepted | 4 |
 | [0019](0019-inbox-retry-topics-and-dead-letters.md) | Consumers use an inbox, retry topics and a dead-letter topic | Accepted | 4 |
-| [0020](0020-persisted-payment-saga.md) | A payment is a saved state machine that any worker can resume | Proposed | 5 |
-| [0021](0021-calling-an-unreliable-psp.md) | Calls to the PSP go through a bulkhead, retries, a breaker and a time limit | Proposed | 5 |
-| [0022](0022-psp-webhooks-and-chargebacks.md) | Webhooks are checked, saved once, and worked on afterwards | Proposed | 5 |
-| [0023](0023-payment-api-idempotency.md) | The payment API saves the key with the payment and the response later | Proposed | 5 |
+| [0020](0020-persisted-payment-saga.md) | A payment is a saved state machine that any worker can resume | Accepted | 5 |
+| [0021](0021-calling-an-unreliable-psp.md) | Calls to the PSP go through a bulkhead, retries, a breaker and a time limit | Accepted | 5 |
+| [0022](0022-psp-webhooks-and-chargebacks.md) | Webhooks are checked, saved once, and worked on afterwards | Accepted | 5 |
+| [0023](0023-payment-api-idempotency.md) | The payment API saves the key with the payment and the response later | Accepted | 5 |
