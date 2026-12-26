@@ -1,12 +1,18 @@
 package dev.ledgerline.psp.adapter.in.web;
 
+import dev.ledgerline.common.money.CurrencyCode;
 import dev.ledgerline.common.money.Money;
+import dev.ledgerline.psp.application.Settlements;
 import dev.ledgerline.psp.domain.Behaviour;
 import dev.ledgerline.psp.domain.Chargeback;
+import dev.ledgerline.psp.domain.Discrepancy;
+import dev.ledgerline.psp.domain.LineType;
 import dev.ledgerline.psp.domain.PaymentKind;
 import dev.ledgerline.psp.domain.PaymentOrder;
 import dev.ledgerline.psp.domain.PaymentStatus;
 import dev.ledgerline.psp.domain.PspPayment;
+import dev.ledgerline.psp.domain.SettlementLine;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -15,6 +21,8 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 final class ApiTypes {
@@ -22,6 +30,7 @@ final class ApiTypes {
     private ApiTypes() {}
 
     record SubmitRequest(
+            @NotNull UUID account,
             @NotNull UUID paymentId,
             @NotNull PaymentKind kind,
             @Positive long amount,
@@ -29,11 +38,12 @@ final class ApiTypes {
             @NotNull Instant validUntil) {
 
         PaymentOrder toOrder() {
-            return new PaymentOrder(paymentId, kind, Money.of(amount, currency), validUntil);
+            return new PaymentOrder(account, paymentId, kind, Money.of(amount, currency), validUntil);
         }
     }
 
     record PaymentResponse(
+            UUID account,
             UUID paymentId,
             String pspRef,
             PaymentKind kind,
@@ -46,6 +56,7 @@ final class ApiTypes {
 
         static PaymentResponse of(PspPayment payment) {
             return new PaymentResponse(
+                    payment.order().account(),
                     payment.order().paymentId(),
                     payment.pspRef(),
                     payment.order().kind(),
@@ -63,6 +74,7 @@ final class ApiTypes {
 
         static final ErrorResponse NOT_FOUND = new ErrorResponse("PAYMENT_NOT_FOUND");
         static final ErrorResponse CONFLICT = new ErrorResponse("PAYMENT_ID_REUSED");
+        static final ErrorResponse SETTLEMENT_NOT_READY = new ErrorResponse("SETTLEMENT_NOT_READY");
         static final ErrorResponse UNAVAILABLE = new ErrorResponse("PSP_ERROR");
     }
 
@@ -107,6 +119,62 @@ final class ApiTypes {
 
         private static Duration millis(Long value) {
             return value == null ? Duration.ZERO : Duration.ofMillis(value);
+        }
+    }
+
+    /** Accounts that can fetch a file for this day. */
+    record SettlementAccounts(LocalDate date, List<UUID> accounts) {}
+
+    /** Only {@code reason} is needed; see {@link Discrepancy} for what the rest means. */
+    record DiscrepancyRequest(
+            @NotNull Discrepancy.Reason reason,
+            UUID paymentId,
+            LineType type,
+            @Positive Long amount,
+            @Pattern(regexp = "[A-Z]{3}") String currency) {
+
+        Discrepancy toDiscrepancy() {
+            return new Discrepancy(
+                    reason, paymentId, type, amount, currency == null ? null : CurrencyCode.of(currency));
+        }
+    }
+
+    record SettlementRequest(
+            @NotNull UUID account, @NotNull LocalDate date, List<@Valid @NotNull DiscrepancyRequest> discrepancies) {
+
+        List<Discrepancy> toDiscrepancies() {
+            return discrepancies == null
+                    ? List.of()
+                    : discrepancies.stream()
+                            .map(DiscrepancyRequest::toDiscrepancy)
+                            .toList();
+        }
+    }
+
+    /** Which lines are wrong, and what they would have said: the answers to compare a reconciliation with. */
+    record PlantedResponse(
+            Discrepancy.Reason reason, String pspRef, UUID paymentId, LineType type, long amount, String currency) {
+
+        static PlantedResponse of(Settlements.Planted planted) {
+            SettlementLine line = planted.line();
+            return new PlantedResponse(
+                    planted.reason(),
+                    line.pspRef(),
+                    line.paymentId(),
+                    line.type(),
+                    line.amount().amount(),
+                    line.amount().currency().code());
+        }
+    }
+
+    record SettlementResponse(UUID account, LocalDate date, int lines, List<PlantedResponse> planted) {
+
+        static SettlementResponse of(Settlements.Closed closed) {
+            return new SettlementResponse(
+                    closed.file().account(),
+                    closed.file().date(),
+                    closed.file().lines().size(),
+                    closed.planted().stream().map(PlantedResponse::of).toList());
         }
     }
 

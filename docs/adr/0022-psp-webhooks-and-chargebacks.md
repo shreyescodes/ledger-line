@@ -1,6 +1,6 @@
 # ADR-0022: Webhooks are checked, saved once, and worked on afterwards
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-25
 - **Stage:** 5
 

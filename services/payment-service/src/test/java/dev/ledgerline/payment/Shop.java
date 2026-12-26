@@ -68,16 +68,28 @@ final class Shop {
     }
 
     HttpResponse<String> get(UUID payment) {
-        return send(HttpRequest.newBuilder(URI.create(base + "/v1/payments/" + payment))
-                .header("X-Tenant-Id", tenant.toString())
+        return get("/v1/payments/" + payment);
+    }
+
+    /** Tells the service what the settlement files say about a payment. */
+    HttpResponse<String> finding(UUID payment, String body) {
+        return send(request("/v1/payments/" + payment + "/settlement")
+                .PUT(HttpRequest.BodyPublishers.ofString(body))
                 .build());
     }
 
-    HttpResponse<String> post(String path, String key, String body) {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path))
+    HttpResponse<String> get(String path) {
+        return send(request(path).build());
+    }
+
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create(base + path))
                 .header("X-Tenant-Id", tenant.toString())
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body));
+                .header("Content-Type", "application/json");
+    }
+
+    HttpResponse<String> post(String path, String key, String body) {
+        HttpRequest.Builder request = request(path).POST(HttpRequest.BodyPublishers.ofString(body));
         if (key != null) {
             request.header("Idempotency-Key", key);
         }

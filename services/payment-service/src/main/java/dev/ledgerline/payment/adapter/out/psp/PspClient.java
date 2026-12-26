@@ -36,7 +36,9 @@ public final class PspClient {
         }
     }
 
-    private record SubmitRequest(UUID paymentId, Kind kind, long amount, String currency, Instant validUntil) {}
+    /** Each tenant has an account of its own at the PSP, under its tenant id. That is who gets settled. */
+    private record SubmitRequest(
+            UUID account, UUID paymentId, Kind kind, long amount, String currency, Instant validUntil) {}
 
     /** Any response, good or bad. What it doesn't have is null. */
     private record Body(
@@ -44,6 +46,7 @@ public final class PspClient {
 
     PspAnswer submit(PaymentTerms terms, Instant validUntil) {
         SubmitRequest request = new SubmitRequest(
+                terms.tenant().value(),
                 terms.id().value(),
                 Kind.of(terms),
                 terms.amount().amount(),

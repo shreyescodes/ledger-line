@@ -23,11 +23,22 @@ final class ApiClient {
     private final ServiceProcess service;
     private final HttpClient http;
     private final UUID tenant;
+    private final String operator;
 
     ApiClient(ServiceProcess service, HttpClient http, UUID tenant) {
+        this(service, http, tenant, "nobody");
+    }
+
+    /**
+     * For a client that says who it is.
+     *
+     * @param operator only reconciliation-service asks for it
+     */
+    ApiClient(ServiceProcess service, HttpClient http, UUID tenant, String operator) {
         this.service = service;
         this.http = http;
         this.tenant = tenant;
+        this.operator = operator;
     }
 
     JsonNode get(String path) throws InterruptedException {
@@ -48,7 +59,8 @@ final class ApiClient {
         return HttpRequest.newBuilder(service.url(path))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
-                .header("X-Tenant-Id", tenant.toString());
+                .header("X-Tenant-Id", tenant.toString())
+                .header("X-Operator", operator);
     }
 
     private JsonNode send(HttpRequest.Builder builder) throws InterruptedException {

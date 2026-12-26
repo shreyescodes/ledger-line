@@ -4,6 +4,7 @@
 # a retried ledger write having one effect,
 # a transfer reaching notification-service through Kafka exactly once,
 # a payment whose answer the PSP loses being completed and posted exactly once,
+# a mistake in the PSP's settlement file being found, parked and resolved,
 # Prometheus scraping all services, Grafana wired to Prometheus,
 # and Keycloak serving the ledgerline realm.
 set -euo pipefail
@@ -57,6 +58,7 @@ tenant=$(new_uuid)
 ledger=http://localhost:8081
 payments=http://localhost:8082
 psp=http://localhost:8083
+reconciliation=http://localhost:8084
 # post <url> <idempotency key> <body>: prints the response's headers and, on the last line, its body.
 post() {
     curl -fsS -i "$1" \
@@ -133,6 +135,34 @@ balances=$(sql ledger "select string_agg(a.type || ' ' || b.raw_balance, ', ' or
 expected="CUSTOMER_WALLET -10000, FEE_REVENUE -800, MERCHANT -39200, PSP_CLEARING 50000"
 [[ "$balances" == "$expected" ]] || fail "expected the balances '$expected', found '$balances'"
 ok "the ledger has each payment once (debits minus credits): $balances"
+
+# The PSP settles the top-up with 1.00 too much. Its file is for today, which only this stack allows.
+psp_behaves "{}"
+today=$(sql postgres "select (now() at time zone 'utc')::date")
+body="{\"account\": \"$tenant\", \"date\": \"$today\", \"discrepancies\": [{\"reason\": \"AMOUNT_MISMATCH\", \"paymentId\": \"$topup\"}]}"
+curl -fsS "$psp/control/settlements" -H "Content-Type: application/json" -d "$body" > /dev/null ||
+    fail "mock-psp made no settlement file"
+day_done() {
+    curl -fsS -X PUT "$reconciliation/v1/reconciliations/$today" -H "X-Tenant-Id: $tenant" | grep -q '"status":"COMPLETED"'
+}
+retry 60 day_done || fail "$today isn't reconciled: $(curl -sS "$reconciliation/v1/reconciliations/$today" -H "X-Tenant-Id: $tenant")"
+breaks=$(sql reconciliation "select string_agg(reason || ' ' || state, ', ') from settlement_break where tenant_id = '$tenant'")
+[[ "$breaks" == "AMOUNT_MISMATCH OPEN" ]] || fail "expected one AMOUNT_MISMATCH, found '$breaks'"
+own_accounts() {
+    sql ledger "select string_agg(a.type || ' ' || b.raw_balance, ', ' order by a.type)
+        from account a join account_balance b on b.account_id = a.id
+        where a.tenant_id = '$tenant' and a.type in ('PSP_CLEARING', 'SETTLEMENT_BANK', 'SUSPENSE')"
+}
+expected="PSP_CLEARING 0, SETTLEMENT_BANK 50100, SUSPENSE -100"
+[[ "$(own_accounts)" == "$expected" ]] || fail "expected '$expected', found '$(own_accounts)'"
+break=$(sql reconciliation "select id from settlement_break where tenant_id = '$tenant'")
+body="{\"action\": \"MOVE\", \"destinations\": [{\"currency\": \"INR\", \"accountId\": \"$alice\"}], \"note\": \"smoke test\"}"
+curl -fsS -X PUT "$reconciliation/v1/breaks/$break/resolution" \
+    -H "X-Tenant-Id: $tenant" -H "X-Operator: smoke-test" -H "Content-Type: application/json" -d "$body" |
+    grep -q '"status":"RESOLVED"' || fail "break $break isn't resolved"
+expected="PSP_CLEARING 0, SETTLEMENT_BANK 50100, SUSPENSE 0"
+[[ "$(own_accounts)" == "$expected" ]] || fail "expected '$expected', found '$(own_accounts)'"
+ok "reconciliation-service finds a wrong amount, parks it and resolves it: $expected"
 
 all_services_scraped() {
     curl -fsS -G "http://localhost:9090/api/v1/query" \

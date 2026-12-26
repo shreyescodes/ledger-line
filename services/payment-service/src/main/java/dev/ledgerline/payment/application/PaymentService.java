@@ -16,20 +16,14 @@ import dev.ledgerline.payment.domain.PaymentState;
 import dev.ledgerline.payment.domain.PaymentTerms;
 import dev.ledgerline.payment.domain.PaymentType;
 import dev.ledgerline.payment.domain.TenantId;
-import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 /** What clients can do with payments. */
 public final class PaymentService {
-
-    private static final long LOOK_AGAIN_MILLIS = 25;
 
     private final Transactions transactions;
     private final PaymentStore payments;
@@ -37,17 +31,15 @@ public final class PaymentService {
     private final PaymentDispatcher dispatcher;
     private final PaymentSaga saga;
     private final PaymentChanges changes;
+    private final PaymentWatch watch;
     private final IdGenerator ids;
-    private final Options options;
+    private final int feeBasisPoints;
 
     /**
-     * Settings.
+     * Starts nothing by itself.
      *
      * @param feeBasisPoints what a merchant pays on a payment
-     * @param patience how long a request waits for its payment before it answers "in progress"
      */
-    public record Options(int feeBasisPoints, Duration patience) {}
-
     public PaymentService(
             Transactions transactions,
             PaymentStore payments,
@@ -55,16 +47,18 @@ public final class PaymentService {
             PaymentDispatcher dispatcher,
             PaymentSaga saga,
             PaymentChanges changes,
+            PaymentWatch watch,
             IdGenerator ids,
-            Options options) {
+            int feeBasisPoints) {
         this.transactions = transactions;
         this.payments = payments;
         this.requests = requests;
         this.dispatcher = dispatcher;
         this.saga = saga;
         this.changes = changes;
+        this.watch = watch;
         this.ids = ids;
-        this.options = options;
+        this.feeBasisPoints = feeBasisPoints;
     }
 
     /**
@@ -119,7 +113,7 @@ public final class PaymentService {
                         request.payee(),
                         request.amount(),
                         request.reference(),
-                        options.feeBasisPoints(),
+                        feeBasisPoints,
                         changes.now()));
     }
 
@@ -181,7 +175,7 @@ public final class PaymentService {
             return new Reply(begun.response(), begun.replayed());
         }
         Future<?> running = begun.created() == null ? null : dispatcher.start(begun.created());
-        Payment payment = waitFor(begun.payment(), running);
+        Payment payment = watch.follow(begun.payment(), running);
         return new Reply(requests.complete(tenant, key, responses.of(payment)), begun.replayed());
     }
 
@@ -210,38 +204,5 @@ public final class PaymentService {
             requests.insert(tenant, key, fingerprint, null, response, changes.now());
             return new Begun(null, null, response, false);
         }
-    }
-
-    /** Waits a little for the payment to finish, or to get stuck waiting for the PSP. */
-    private Payment waitFor(PaymentId id, Future<?> running) {
-        long deadline = System.nanoTime() + options.patience().toNanos();
-        try {
-            if (running != null) {
-                running.get(options.patience().toMillis(), TimeUnit.MILLISECONDS);
-            }
-            Payment payment = current(id);
-            while (!settled(payment) && System.nanoTime() < deadline) {
-                Thread.sleep(LOOK_AGAIN_MILLIS);
-                payment = current(id);
-            }
-            return payment;
-        } catch (TimeoutException _) {
-            return current(id);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return current(id);
-        } catch (ExecutionException e) {
-            throw new IllegalStateException("the dispatcher handles every failure itself", e);
-        }
-    }
-
-    private static boolean settled(Payment payment) {
-        return payment.state().isFinal()
-                || payment.state() == PaymentState.PENDING_PSP
-                || payment.state() == PaymentState.PSP_UNKNOWN;
-    }
-
-    private Payment current(PaymentId id) {
-        return payments.find(id).orElseThrow(() -> new IllegalStateException("payment " + id + " disappeared"));
     }
 }

@@ -200,15 +200,18 @@ public final class PaymentSaga {
         if (payment.escalatedAt() != null) {
             return new Step(payment, false);
         }
+        return inquire(payment) instanceof PspAnswer.Definite definite
+                ? decided(payment, definite)
+                : askAgainLater(payment);
+    }
+
+    /** Asks the PSP what became of a payment. "Never heard of it" is a no once it is too late to execute it. */
+    PspAnswer inquire(Payment payment) {
         Instant asked = changes.now();
-        return switch (psp.status(payment.terms())) {
-            case PspAnswer.Definite definite -> decided(payment, definite);
-            case PspAnswer.NotFound _
-            when payment.pspCanNoLongerExecute(asked, options.pspClockMargin()) ->
-                decided(payment, new PspAnswer.Declined("NEVER_REACHED_THE_PSP"));
-            case PspAnswer.NotFound _, PspAnswer.Processing _, PspAnswer.NoAnswer _, PspAnswer.NeverSent _ ->
-                askAgainLater(payment);
-        };
+        PspAnswer answer = psp.status(payment.terms());
+        return answer instanceof PspAnswer.NotFound && payment.pspCanNoLongerExecute(asked, options.pspClockMargin())
+                ? new PspAnswer.Declined("NEVER_REACHED_THE_PSP")
+                : answer;
     }
 
     private Step decided(Payment payment, PspAnswer.Definite answer) {

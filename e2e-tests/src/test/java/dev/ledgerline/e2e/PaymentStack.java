@@ -20,6 +20,8 @@ final class PaymentStack implements AutoCloseable {
     final ServiceProcess ledger;
     final ServiceProcess payments;
     final ServiceProcess psp;
+    /** Only runs in the tests that need it: {@link #startReconciliation}. */
+    final ServiceProcess reconciliation;
 
     /** What a PSP that was stopped had on record. The simulator keeps its payments in memory. */
     private final Map<UUID, PspRecord> earlierRecords = new LinkedHashMap<>();
@@ -37,6 +39,15 @@ final class PaymentStack implements AutoCloseable {
         payments.with("payment.ledger.url", ledger.url(""))
                 .with("payment.psp.url", psp.url(""))
                 .with("payment.webhooks.secrets", WEBHOOK_SECRET);
+        reconciliation = infrastructure
+                .service("reconciliation-service", "reconciliation")
+                .with("reconciliation.ledger.url", ledger.url(""))
+                .with("reconciliation.payments.url", payments.url(""))
+                .with("reconciliation.psp.url", psp.url(""))
+                .with("reconciliation.schedule", "-")
+                .with("reconciliation.resolution-interval", "PT0.5S")
+                // These tests can't wait for midnight.
+                .with("reconciliation.require-closed-days", "false");
         beImpatient();
     }
 
@@ -61,6 +72,10 @@ final class PaymentStack implements AutoCloseable {
         ledger.awaitReady();
         psp.awaitReady();
         payments.awaitReady();
+    }
+
+    void startReconciliation() throws IOException, InterruptedException {
+        reconciliation.start();
     }
 
     /** Tells the PSP how to behave from now on; an empty object means properly. */
@@ -97,12 +112,17 @@ final class PaymentStack implements AutoCloseable {
         return infrastructure.database("payment");
     }
 
+    JdbcTemplate reconciliationDb() {
+        return infrastructure.database("reconciliation");
+    }
+
     JdbcTemplate ledgerDb() {
         return infrastructure.database("ledger");
     }
 
     @Override
     public void close() {
+        reconciliation.close();
         payments.close();
         psp.close();
         ledger.close();

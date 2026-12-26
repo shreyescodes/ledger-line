@@ -16,10 +16,12 @@ import dev.ledgerline.payment.application.PaymentEvents;
 import dev.ledgerline.payment.application.PaymentSaga;
 import dev.ledgerline.payment.application.PaymentService;
 import dev.ledgerline.payment.application.PaymentStore;
+import dev.ledgerline.payment.application.PaymentWatch;
 import dev.ledgerline.payment.application.PspGateway;
 import dev.ledgerline.payment.application.RequestStore;
 import dev.ledgerline.payment.application.RiskCheck;
 import dev.ledgerline.payment.application.SagaOptions;
+import dev.ledgerline.payment.application.SettlementService;
 import dev.ledgerline.payment.application.Transactions;
 import dev.ledgerline.payment.application.WebhookEvents;
 import dev.ledgerline.payment.application.WebhookService;
@@ -138,11 +140,35 @@ class PaymentConfiguration {
             PaymentDispatcher dispatcher,
             PaymentSaga saga,
             PaymentChanges changes,
+            PaymentWatch watch,
             IdGenerator ids,
             PaymentProperties properties) {
-        PaymentService.Options options = new PaymentService.Options(
-                properties.merchantFeeBasisPoints(), properties.api().patience());
-        return new PaymentService(transactions, payments, requests, dispatcher, saga, changes, ids, options);
+        return new PaymentService(
+                transactions,
+                payments,
+                requests,
+                dispatcher,
+                saga,
+                changes,
+                watch,
+                ids,
+                properties.merchantFeeBasisPoints());
+    }
+
+    @Bean
+    PaymentWatch paymentWatch(PaymentStore payments, PaymentProperties properties) {
+        return new PaymentWatch(payments, properties.api().patience());
+    }
+
+    @Bean
+    SettlementService settlementService(
+            Transactions transactions,
+            PaymentStore payments,
+            PaymentChanges changes,
+            PaymentSaga saga,
+            PaymentDispatcher dispatcher,
+            PaymentWatch watch) {
+        return new SettlementService(transactions, payments, changes, saga, dispatcher, watch);
     }
 
     @Bean

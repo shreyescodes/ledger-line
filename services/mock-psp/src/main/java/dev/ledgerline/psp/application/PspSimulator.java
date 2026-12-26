@@ -124,6 +124,13 @@ public final class PspSimulator {
                 .toList();
     }
 
+    /** Every chargeback, oldest first. */
+    public List<Chargeback> chargebacks() {
+        return chargebacks.values().stream()
+                .sorted(Comparator.comparing(Chargeback::at).thenComparing(Chargeback::id))
+                .toList();
+    }
+
     private PspPayment execute(PaymentOrder order, Behaviour behaviour) {
         UUID ref = ids.next();
         // Atomic per id, so of several simultaneous requests exactly one executes the payment.
@@ -204,7 +211,7 @@ public final class PspSimulator {
         return behaviour.outcome().result() == PaymentStatus.DECLINED ? DECLINED : null;
     }
 
-    private static String pspRef(UUID ref) {
+    static String pspRef(UUID ref) {
         return "psp_" + ref.toString().replace("-", "");
     }
 
