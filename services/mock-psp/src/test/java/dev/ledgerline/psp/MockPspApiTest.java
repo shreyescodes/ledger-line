@@ -19,6 +19,8 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,6 +51,7 @@ class MockPspApiTest {
     private int port;
 
     private final HttpClient http = HttpClient.newHttpClient();
+    private final UUID account = UUID.randomUUID();
 
     @DynamicPropertySource
     static void webhookTarget(DynamicPropertyRegistry registry) {
@@ -179,14 +182,53 @@ class MockPspApiTest {
                 .isEqualTo(400);
     }
 
+    @Test
+    void makesASettlementFileWithAMistakeInIt() throws Exception {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        submit(first, 100);
+        submit(second, 200);
+        String today = LocalDate.now(ZoneOffset.UTC).toString();
+        String file = "/psp/settlements/" + today + "/" + account;
+        assertThat(get(file).statusCode()).as("the day isn't over").isEqualTo(404);
+        assertThat(json(get(file)).get("code").asString()).isEqualTo("SETTLEMENT_NOT_READY");
+
+        HttpResponse<String> closed = send("POST", "/control/settlements", """
+                {"account":"%s","date":"%s","discrepancies":[
+                  {"reason":"AMOUNT_MISMATCH","paymentId":"%s","amount":150}]}""".formatted(account, today, second));
+
+        assertThat(closed.statusCode()).isEqualTo(201);
+        JsonNode planted = json(closed).get("planted").get(0);
+        assertThat(planted.get("paymentId").asString()).isEqualTo(second.toString());
+        assertThat(planted.get("amount").asLong()).as("the right amount").isEqualTo(200);
+        HttpResponse<String> csv = get(file);
+        assertThat(csv.headers().firstValue("Content-Type"))
+                .hasValueSatisfying(type -> assertThat(type).startsWith("text/csv"));
+        assertThat(csv.body().lines().map(line -> line.replaceAll("psp_[0-9a-f]{32}", "psp_X")))
+                .containsExactly(
+                        "settlement_date,psp_ref,ledgerline_ref,type,amount,currency",
+                        today + ",psp_X," + first + ",PAY_IN,100,INR",
+                        today + ",psp_X," + second + ",PAY_IN,150,INR",
+                        "#END 2");
+        assertThat(json(get("/psp/settlements/" + today)).get("accounts").get(0).asString())
+                .isEqualTo(account.toString());
+        assertThat(send(
+                                "POST",
+                                "/control/settlements",
+                                "{\"account\":\"%s\",\"date\":\"%s\"}".formatted(account, today))
+                        .statusCode())
+                .as("a file never changes")
+                .isEqualTo(422);
+    }
+
     private HttpResponse<String> submit(UUID id, long amount) throws Exception {
         return submit(id, Long.toString(amount));
     }
 
     private HttpResponse<String> submit(UUID id, String amount) throws Exception {
-        return send(
-                "POST", "/psp/payments", """
-                {"paymentId":"%s","kind":"PAY_IN","amount":%s,"currency":"INR","validUntil":"%s"}""".formatted(id, amount, Instant.now().plusSeconds(60)));
+        return send("POST", "/psp/payments", """
+                {"account":"%s","paymentId":"%s","kind":"PAY_IN","amount":%s,"currency":"INR","validUntil":"%s"}""".formatted(
+                        account, id, amount, Instant.now().plusSeconds(60)));
     }
 
     private void put(String path, String body) throws Exception {

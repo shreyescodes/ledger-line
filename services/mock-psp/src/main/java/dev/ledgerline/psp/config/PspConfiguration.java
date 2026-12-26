@@ -5,6 +5,7 @@ import dev.ledgerline.common.id.TimeOrderedIdGenerator;
 import dev.ledgerline.psp.adapter.out.webhook.HttpWebhooks;
 import dev.ledgerline.psp.application.Later;
 import dev.ledgerline.psp.application.PspSimulator;
+import dev.ledgerline.psp.application.Settlements;
 import dev.ledgerline.psp.application.Webhooks;
 import java.net.http.HttpClient;
 import java.time.Clock;
@@ -67,5 +68,10 @@ class PspConfiguration {
         // Looked up per call: ThreadLocalRandom.current() belongs to the thread that asks for it.
         return new PspSimulator(
                 webhooks, later, ids, clock, () -> ThreadLocalRandom.current().nextLong(), properties.disputeFee());
+    }
+
+    @Bean
+    Settlements settlements(PspSimulator psp, IdGenerator ids, Clock clock) {
+        return new Settlements(psp, ids, clock);
     }
 }

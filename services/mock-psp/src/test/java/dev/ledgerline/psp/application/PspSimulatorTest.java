@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 class PspSimulatorTest {
 
+    private static final UUID ACCOUNT = UUID.randomUUID();
     private static final Instant NOW = Instant.parse("2026-11-02T14:00:00Z");
     private static final Behaviour.Webhooks DELIVERED = Behaviour.Webhooks.DELIVERED;
 
@@ -65,10 +66,11 @@ class PspSimulatorTest {
         PaymentOrder order = order(NOW.plusSeconds(60));
         psp.submit(order);
 
-        assertThat(psp.submit(
-                        new PaymentOrder(order.paymentId(), order.kind(), Money.of(999, "INR"), order.validUntil())))
+        assertThat(psp.submit(new PaymentOrder(
+                        ACCOUNT, order.paymentId(), order.kind(), Money.of(999, "INR"), order.validUntil())))
                 .isEqualTo(new Reply.Conflict());
-        assertThat(psp.submit(new PaymentOrder(order.paymentId(), order.kind(), order.amount(), NOW.plusSeconds(600))))
+        assertThat(psp.submit(new PaymentOrder(
+                        ACCOUNT, order.paymentId(), order.kind(), order.amount(), NOW.plusSeconds(600))))
                 .as("a later deadline is still the same payment")
                 .isInstanceOf(Reply.Answer.class);
     }
@@ -154,7 +156,8 @@ class PspSimulatorTest {
     @Test
     void onlyASuccessfulPayInCanBeChargedBack() throws Exception {
         PaymentOrder payIn = order(NOW.plusSeconds(60));
-        PaymentOrder onUs = new PaymentOrder(UUID.randomUUID(), PaymentKind.ON_US, payIn.amount(), payIn.validUntil());
+        PaymentOrder onUs =
+                new PaymentOrder(ACCOUNT, UUID.randomUUID(), PaymentKind.ON_US, payIn.amount(), payIn.validUntil());
         psp.submit(payIn);
         psp.submit(onUs);
         sent.clear();
@@ -190,6 +193,6 @@ class PspSimulatorTest {
     }
 
     private static PaymentOrder order(Instant validUntil) {
-        return new PaymentOrder(UUID.randomUUID(), PaymentKind.PAY_IN, Money.of(10_000, "INR"), validUntil);
+        return new PaymentOrder(ACCOUNT, UUID.randomUUID(), PaymentKind.PAY_IN, Money.of(10_000, "INR"), validUntil);
     }
 }

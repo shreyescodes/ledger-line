@@ -4,7 +4,10 @@ import dev.ledgerline.psp.adapter.in.web.ApiTypes.BehaviourRequest;
 import dev.ledgerline.psp.adapter.in.web.ApiTypes.ChargebackRequest;
 import dev.ledgerline.psp.adapter.in.web.ApiTypes.ChargebackResponse;
 import dev.ledgerline.psp.adapter.in.web.ApiTypes.PaymentResponse;
+import dev.ledgerline.psp.adapter.in.web.ApiTypes.SettlementRequest;
+import dev.ledgerline.psp.adapter.in.web.ApiTypes.SettlementResponse;
 import dev.ledgerline.psp.application.PspSimulator;
+import dev.ledgerline.psp.application.Settlements;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -26,9 +29,11 @@ import org.springframework.web.bind.annotation.RestController;
 class ControlController {
 
     private final PspSimulator psp;
+    private final Settlements settlements;
 
-    ControlController(PspSimulator psp) {
+    ControlController(PspSimulator psp, Settlements settlements) {
         this.psp = psp;
+        this.settlements = settlements;
     }
 
     @GetMapping("/behaviour")
@@ -52,6 +57,13 @@ class ControlController {
     @ResponseStatus(HttpStatus.CREATED)
     ChargebackResponse chargeBack(@Valid @RequestBody ChargebackRequest request) {
         return ChargebackResponse.of(psp.chargeBack(request.paymentId()));
+    }
+
+    /** Makes a settlement file right now instead of after midnight, with mistakes in it if you like. */
+    @PostMapping("/settlements")
+    @ResponseStatus(HttpStatus.CREATED)
+    SettlementResponse settle(@Valid @RequestBody SettlementRequest request) {
+        return SettlementResponse.of(settlements.close(request.account(), request.date(), request.toDiscrepancies()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

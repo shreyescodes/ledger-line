@@ -339,6 +339,18 @@ class ResilientPspGatewayTest {
         return gateway;
     }
 
+    /** The PSP settles per account. Under a wrong one, the money would go to somebody else. */
+    @Test
+    void theTenantIsTheAccountAtThePsp() {
+        psp.behave(_ -> success());
+
+        send(gateway(1, 10));
+
+        assertThat(psp.requests.getFirst().body())
+                .contains("\"account\":\"" + PAYMENT.tenant() + "\"")
+                .contains("\"paymentId\":\"" + PAYMENT.id() + "\"");
+    }
+
     private static RestClient client(URI url) {
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
