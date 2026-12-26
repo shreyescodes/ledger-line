@@ -210,6 +210,8 @@ it ran on.
 | 50 concurrent retries of one request, for every kind of write | 1 executed, 49 replayed, 1 distinct response | [CI run](docs/results/stage-3-ci.md) |
 | 600 concurrent holds, captures, voids and transfers, each strategy | 0 invariant violations | [CI run](docs/results/stage-3-ci.md) |
 | Ledger killed 5 times and its consumer twice with `SIGKILL`, under load | 2,558 wallet entries, 2,558 notifications, 0 lost, 0 doubled (1,004 repeats in Kafka, all ignored) | [local run](docs/results/stage-4-local-run.md) |
+| 21 ways for the PSP to misbehave, 24 payments of every type each | every payment finished by itself; PSP, payments and ledger agree each time | [local run](docs/results/stage-5-local-run.md) |
+| payment-service killed 4 times and the ledger once with `SIGKILL`, under load | 457 requests, 457 payments, 0 lost, 0 doubled, books match the PSP's | [local run](docs/results/stage-5-local-run.md) |
 | Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 
 The benchmark ranks the strategies against each other ([ADR-0014](docs/adr/0014-ordered-row-locks-prevent-overdrafts.md));
