@@ -4,12 +4,14 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 5, payments (`v0.5`). The ledger posts double-entry transactions with
+**Status:** Stage 6, reconciliation (`v0.6`). The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
-misbehave, and its books match the PSP's afterwards. notification-service turns
-ledger events into notifications. reconciliation-service is still a skeleton.
+misbehave, and its books match the PSP's afterwards. reconciliation-service
+compares the ledger with the PSP's daily settlement files, parks what it can't
+explain, and lets people resolve it. notification-service turns ledger events
+into notifications.
 
 ## Start here
 
@@ -59,6 +61,7 @@ integers in minor units, so `100000` is ₹1,000.00.
 | `GET /v1/holds/{id}` | a hold and its status: `ACTIVE`, `CAPTURED`, `VOIDED` or `EXPIRED` |
 | `POST /v1/holds/{id}/capture` | post a transaction that takes up to the held amount, and release the rest |
 | `POST /v1/holds/{id}/void` | release the hold without moving money |
+| `GET /v1/transactions?recordedFrom=...&recordedBefore=...` | transactions with their entries, page by page; or `?reference=...` ([ADR-0024](docs/adr/0024-reconciliation-reads-the-ledger-by-settlement-day.md)) |
 | `GET /v1/invariants` | run the invariant checks on this tenant's books now |
 
 Refusals come back as RFC 9457 problem responses (`insufficient-funds`,
@@ -86,6 +89,7 @@ The same `X-Tenant-Id` and `Idempotency-Key` headers as above.
 | `POST /v1/payments` | pay: `{"type": "PAYMENT", "payerAccountId": "...", "payeeAccountId": "...", "amount": 40000, "currency": "INR"}` |
 | `GET /v1/payments/{id}` | a payment with its history, and how much of it was refunded or charged back |
 | `POST /v1/payments/{id}/refunds` | give back all or part of a merchant payment: `{"amount": 15000, "currency": "INR"}` |
+| `PUT /v1/payments/{id}/settlement` | for reconciliation-service: what the settlement files say about a payment without an outcome ([ADR-0027](docs/adr/0027-settlement-files-settle-unknown-payments.md)) |
 | `POST /psp/webhooks` | for the PSP only; needs a valid signature ([ADR-0022](docs/adr/0022-psp-webhooks-and-chargebacks.md)) |
 
 Types are `TOP_UP`, `P2P`, `PAYMENT` and `PAYOUT`. Leave out the payer if the
@@ -121,6 +125,46 @@ curl -X PUT localhost:8083/control/behaviour -H 'Content-Type: application/json'
 
 `POST /control/chargebacks` with `{"paymentId": "..."}` charges a payment back.
 The simulator keeps its payments in memory, so a restart forgets them.
+
+## Reconciliation API (reconciliation-service, port 8084)
+
+Every 10 minutes from 06:00 UTC it reconciles all finished days that are missing,
+for every tenant with a settlement file. All calls need `X-Tenant-Id`. Changes
+also need an `X-Operator` header with the name for the audit trail (Stage 7 takes
+it from a token). `PUT` calls can be repeated safely, so there are no keys here.
+
+| Call | What it does |
+|---|---|
+| `PUT /v1/reconciliations/{date}` | reconcile a day now: `202` while it works, `200` once it is done |
+| `GET /v1/reconciliations/{date}` | the report: matched items, breaks by reason, sums per currency, payments without an outcome |
+| `GET /v1/reconciliations` | the latest days and their status |
+| `GET /v1/breaks?status=OPEN&reason=...&date=...` | find breaks, page by page |
+| `GET /v1/breaks/{id}` | a break with both sides, what is parked for it, and its history |
+| `POST /v1/breaks/{id}/notes` | add a note |
+| `PUT /v1/breaks/{id}/resolution` | resolve it: `200` when it is done, `202` if the ledger can't be reached right now |
+
+The reasons are `AMOUNT_MISMATCH`, `CURRENCY_MISMATCH`, `DUPLICATE_IN_PSP`,
+`MISSING_IN_PSP`, `MISSING_IN_LEDGER` and `TIMING_DIFF`
+([DOMAIN.md §8.2](DOMAIN.md#82-reconciliation)). A resolution has a `note` and an
+`action` ([ADR-0026](docs/adr/0026-breaks-are-parked-and-resolved-by-people.md)):
+
+| `action` | For | Also needs |
+|---|---|---|
+| `MOVE` | an amount that is parked in suspense | `destinations`: per currency an `accountId`, or `writeOff: true` |
+| `OFFSET` | two breaks with the same amount the other way round | `otherBreakId` |
+| `CORRECT` | nothing parked, but the books are wrong | `debitAccountId`, `creditAccountId`, `amount`, `currency` |
+| `ACCEPT` | nothing parked, and the books are right | |
+
+**Plant a mistake.** mock-psp makes a settlement file on demand and puts mistakes
+into it. The local stack also lets you reconcile a day that isn't over:
+
+```sh
+curl localhost:8083/control/settlements -H 'Content-Type: application/json' \
+  -d '{"account": "<tenant id>", "date": "<today, UTC>",
+       "discrepancies": [{"reason": "AMOUNT_MISMATCH"}, {"reason": "DUPLICATE_IN_PSP"}]}'
+curl -X PUT localhost:8084/v1/reconciliations/<today> -H 'X-Tenant-Id: <tenant id>'
+curl 'localhost:8084/v1/breaks?status=OPEN' -H 'X-Tenant-Id: <tenant id>'
+```
 
 ## Events
 
@@ -161,8 +205,9 @@ make domain-check  # replay the DOMAIN.md worked examples
 
 - Integration tests run against real Postgres through Testcontainers, so they
   need Docker. Without Docker they're skipped locally; in CI they always run.
-- `e2e-tests` starts the real service jars, breaks the PSP in every way it knows
-  and kills services with `SIGKILL` while they work. Then it compares the books.
+- `e2e-tests` starts the real service jars, breaks the PSP in every way it knows,
+  plants mistakes in its settlement files and kills services with `SIGKILL` while
+  they work. Then it compares the books.
   The services' logs are in `e2e-tests/build/service-logs`.
 - Formatting: `./gradlew spotlessApply` (CI uploads a ready-made patch when it fails).
 - A failing property test prints a seed; replay it with
@@ -188,7 +233,7 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 4 | Events: transactional outbox, Kafka, inbox, DLQ | done (`v0.4`) |
 | 5 | Payments, mock PSP, saga, Resilience4j, webhooks | done (`v0.5`) |
 | 5b | UPI-style VPAs and collect requests (stretch) | |
-| 6 | Reconciliation (Spring Batch) | |
+| 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
 | 7 | Security and multi-tenancy (OAuth2, RLS) | |
 | 8 | Observability and SLOs | |
 | 9 | Ops dashboard (React + TypeScript) | |

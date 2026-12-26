@@ -28,3 +28,7 @@ New ADRs start from [template.md](template.md).
 | [0021](0021-calling-an-unreliable-psp.md) | Calls to the PSP go through a bulkhead, retries, a breaker and a time limit | Accepted | 5 |
 | [0022](0022-psp-webhooks-and-chargebacks.md) | Webhooks are checked, saved once, and worked on afterwards | Accepted | 5 |
 | [0023](0023-payment-api-idempotency.md) | The payment API saves the key with the payment and the response later | Accepted | 5 |
+| [0024](0024-reconciliation-reads-the-ledger-by-settlement-day.md) | Reconciliation reads the ledger over HTTP, by the day it recorded | Proposed | 6 |
+| [0025](0025-reconciliation-as-a-restartable-batch-job.md) | Reconciliation is one restartable batch job per tenant and day | Proposed | 6 |
+| [0026](0026-breaks-are-parked-and-resolved-by-people.md) | Breaks are parked in suspense at once, and resolved by people | Proposed | 6 |
+| [0027](0027-settlement-files-settle-unknown-payments.md) | The settlement file decides about payments without an outcome | Proposed | 6 |
