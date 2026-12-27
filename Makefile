@@ -3,18 +3,23 @@ COMPOSE := docker compose -f infra/compose/compose.yaml
 GRADLEW := ./gradlew
 
 .DEFAULT_GOAL := help
-.PHONY: help up down clean build test smoke logs ps lock domain-check
+.PHONY: help env up down clean build test smoke logs ps lock domain-check
 
 help: ## Show the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-13s %s\n", $$1, $$2}'
 
-infra/compose/.env:
-	cp infra/compose/.env.example $@
+# Appends the settings that .env lacks, so an existing one keeps working after an update.
+env:
+	@touch infra/compose/.env
+	@grep -E '^[A-Z_]+=' infra/compose/.env.example | while IFS= read -r line; do \
+		name=$${line%%=*}; \
+		grep -q "^$$name=" infra/compose/.env || { echo "$$line" >> infra/compose/.env; echo "added $$name to infra/compose/.env"; }; \
+	done
 
 build: ## Build the service jars
 	$(GRADLEW) bootJar
 
-up: infra/compose/.env build ## Build and start everything, wait until healthy
+up: env build ## Build and start everything, wait until healthy
 	$(COMPOSE) up -d --build --wait --wait-timeout 300
 
 down: ## Stop everything (keeps the database volume)

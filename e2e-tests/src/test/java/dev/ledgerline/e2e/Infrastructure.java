@@ -22,6 +22,8 @@ final class Infrastructure implements AutoCloseable {
             .withDatabaseName("postgres")
             .withUsername("postgres")
             .withEnv("SERVICE_DB_PASSWORD", PASSWORD)
+            .withEnv("APP_DB_PASSWORD", PASSWORD)
+            .withEnv("JOBS_DB_PASSWORD", PASSWORD)
             .withCopyFileToContainer(
                     MountableFile.forHostPath(System.getProperty("e2e.databases"), 0755),
                     "/docker-entrypoint-initdb.d/01-service-databases.sh");
@@ -54,7 +56,9 @@ final class Infrastructure implements AutoCloseable {
     }
 
     ServiceProcess ledger() throws IOException {
-        return service("ledger-service", "ledger").with("spring.flyway.password", PASSWORD);
+        return service("ledger-service", "ledger")
+                .with("spring.flyway.password", PASSWORD)
+                .with("tenancy.every-tenant.password", PASSWORD);
     }
 
     String kafka() {
