@@ -20,7 +20,7 @@ public interface PostingStore {
      */
     List<Posting> pendingForRun(TenantId tenant, LocalDate day, UUID after, int limit);
 
-    /** Resolutions the ledger should have had by now. */
+    /** Resolutions the ledger should have had by now, of every tenant. */
     List<Posting> pendingResolutions(Instant createdBefore, int limit);
 
     /** Whether it was still pending. */

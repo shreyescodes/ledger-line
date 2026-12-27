@@ -3,6 +3,7 @@ package dev.ledgerline.reconciliation.application;
 import static java.util.Comparator.comparing;
 
 import dev.ledgerline.common.id.IdGenerator;
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.reconciliation.domain.AccountRef;
 import dev.ledgerline.reconciliation.domain.BreakEvent;
 import dev.ledgerline.reconciliation.domain.BreakEvent.Kind;
@@ -184,7 +185,7 @@ public final class BreakService {
     public void finishResolutions(Duration olderThan) {
         for (Posting posting : postings.pendingResolutions(clock.instant().minus(olderThan), BATCH)) {
             try {
-                finish(posting);
+                TenantScope.run(posting.tenant().value(), () -> finish(posting));
             } catch (ResolutionRefused e) {
                 LOG.warn("Break {} is open again: {}", posting.breakId(), e.getMessage());
             } catch (RuntimeException e) {

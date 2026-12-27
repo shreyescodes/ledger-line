@@ -3,6 +3,7 @@ package dev.ledgerline.reconciliation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ledgerline.testsupport.actuator.ActuatorContractTest;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class ReconciliationServiceIntegrationTest extends ActuatorContractTest {
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @Override
@@ -25,6 +27,6 @@ class ReconciliationServiceIntegrationTest extends ActuatorContractTest {
         assertThat(jdbc.queryForList(
                         "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank",
                         String.class))
-                .containsExactly("1", "2", "3");
+                .containsExactly("1", "2", "3", "4");
     }
 }

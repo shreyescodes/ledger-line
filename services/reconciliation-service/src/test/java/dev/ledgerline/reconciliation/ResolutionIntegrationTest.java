@@ -10,12 +10,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.ledgerline.reconciliation.Company.Line;
 import dev.ledgerline.reconciliation.Faults.Fault;
 import dev.ledgerline.reconciliation.Ops.Answer;
-import dev.ledgerline.reconciliation.application.BreakService;
 import dev.ledgerline.reconciliation.application.BreakStore.Filter;
 import dev.ledgerline.reconciliation.application.ReconciliationService;
 import dev.ledgerline.reconciliation.domain.Reason;
 import dev.ledgerline.reconciliation.domain.SettlementBreak;
 import dev.ledgerline.reconciliation.domain.SettlementBreak.State;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -59,9 +59,10 @@ class ResolutionIntegrationTest {
     private ReconciliationService reconciliation;
 
     @Autowired
-    private BreakService breaks;
+    private InScope.Breaks breaks;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @LocalServerPort

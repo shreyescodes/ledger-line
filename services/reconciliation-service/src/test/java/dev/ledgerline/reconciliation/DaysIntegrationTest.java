@@ -9,14 +9,11 @@ import static org.assertj.core.groups.Tuple.tuple;
 import dev.ledgerline.common.money.CurrencyCode;
 import dev.ledgerline.reconciliation.Company.Line;
 import dev.ledgerline.reconciliation.Faults.Fault;
-import dev.ledgerline.reconciliation.application.BreakService;
 import dev.ledgerline.reconciliation.application.BreakStore.Filter;
-import dev.ledgerline.reconciliation.application.DayStore;
 import dev.ledgerline.reconciliation.application.DayStore.Day;
 import dev.ledgerline.reconciliation.application.DayStore.State;
 import dev.ledgerline.reconciliation.application.Payments.Status;
 import dev.ledgerline.reconciliation.application.ReconciliationService;
-import dev.ledgerline.reconciliation.application.ReportStore;
 import dev.ledgerline.reconciliation.application.TenantLock;
 import dev.ledgerline.reconciliation.domain.AccountRef;
 import dev.ledgerline.reconciliation.domain.LedgerTransaction;
@@ -26,6 +23,7 @@ import dev.ledgerline.reconciliation.domain.ReconciliationException.OutOfOrder;
 import dev.ledgerline.reconciliation.domain.Resolution;
 import dev.ledgerline.reconciliation.domain.SettlementBreak;
 import dev.ledgerline.reconciliation.domain.SystemAccount;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -68,18 +66,19 @@ class DaysIntegrationTest {
     private ReconciliationService reconciliation;
 
     @Autowired
-    private DayStore days;
+    private InScope.Days days;
 
     @Autowired
-    private ReportStore reports;
+    private InScope.Reports reports;
 
     @Autowired
-    private BreakService breaks;
+    private InScope.Breaks breaks;
 
     @Autowired
     private TenantLock lock;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     private Company acme;

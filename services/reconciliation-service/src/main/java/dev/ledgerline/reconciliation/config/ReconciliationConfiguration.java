@@ -20,6 +20,8 @@ import dev.ledgerline.reconciliation.application.TenantLock;
 import dev.ledgerline.reconciliation.application.Transactions;
 import dev.ledgerline.reconciliation.application.UnresolvedPayments;
 import dev.ledgerline.reconciliation.domain.Matching;
+import dev.ledgerline.security.TenantHeaderFilter;
+import dev.ledgerline.tenancy.config.TenancyConfiguration;
 import java.time.Clock;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -28,16 +30,23 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 /** Wires the plain-Java application layer to its adapters. */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
+@Import(TenancyConfiguration.class)
 @EnableConfigurationProperties(ReconciliationProperties.class)
 class ReconciliationConfiguration {
 
     private static final String REQUESTED_RUNS = "requestedRuns";
+
+    @Bean
+    TenantHeaderFilter tenantHeaderFilter() {
+        return new TenantHeaderFilter();
+    }
 
     @Bean
     IdGenerator idGenerator(Clock clock) {
