@@ -8,6 +8,7 @@ import dev.ledgerline.ledger.domain.HoldId;
 import dev.ledgerline.ledger.domain.HoldStatus;
 import dev.ledgerline.ledger.domain.TenantId;
 import dev.ledgerline.ledger.domain.TransactionId;
+import dev.ledgerline.tenancy.EveryTenant;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -29,9 +30,11 @@ class JdbcHoldStore implements HoldStore {
             """;
 
     private final JdbcClient jdbc;
+    private final EveryTenant everyTenant;
 
-    JdbcHoldStore(JdbcClient jdbc) {
+    JdbcHoldStore(JdbcClient jdbc, EveryTenant everyTenant) {
         this.jdbc = jdbc;
+        this.everyTenant = everyTenant;
     }
 
     @Override
@@ -82,7 +85,9 @@ class JdbcHoldStore implements HoldStore {
 
     @Override
     public List<DueHold> due(Instant now, int limit) {
-        return jdbc.sql("""
+        return everyTenant
+                .jdbc()
+                .sql("""
                         SELECT tenant_id, id FROM hold
                         WHERE status = 'ACTIVE' AND expires_at IS NOT NULL AND expires_at <= :now
                         ORDER BY expires_at

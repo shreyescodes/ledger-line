@@ -2,6 +2,7 @@ package dev.ledgerline.ledger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.ledger.application.InvariantReport;
 import dev.ledgerline.ledger.application.InvariantVerifier;
 import dev.ledgerline.ledger.application.LedgerService;
@@ -25,6 +26,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -125,6 +127,13 @@ class PostingStrategyBenchmark {
 
     private Run run(PostingStrategy strategy, String scenario, int accountCount, int transferCount, int repetition)
             throws InterruptedException {
+        return TenantScope.call(
+                UUID.randomUUID(), () -> runForOneTenant(strategy, scenario, accountCount, transferCount, repetition));
+    }
+
+    private Run runForOneTenant(
+            PostingStrategy strategy, String scenario, int accountCount, int transferCount, int repetition)
+            throws InterruptedException {
         Books books = new Books(ledger);
         List<Account> accounts = new ArrayList<>();
         for (int i = 0; i < accountCount; i++) {
@@ -158,7 +167,8 @@ class PostingStrategyBenchmark {
                 for (int i = next.getAndIncrement(); i < transferCount; i = next.getAndIncrement()) {
                     long began = System.nanoTime();
                     try {
-                        strategy.post(transfers.get(i));
+                        TransactionDraft transfer = transfers.get(i);
+                        TenantScope.run(books.tenant.value(), () -> strategy.post(transfer));
                         posted.incrementAndGet();
                     } catch (InsufficientFundsException e) {
                         rejected.incrementAndGet();

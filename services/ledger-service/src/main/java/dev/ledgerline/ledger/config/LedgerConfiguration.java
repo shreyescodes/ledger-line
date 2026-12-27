@@ -18,6 +18,8 @@ import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.application.StatementQuery;
 import dev.ledgerline.messaging.EventTopics;
 import dev.ledgerline.messaging.config.OutboxConfiguration;
+import dev.ledgerline.security.TenantHeaderFilter;
+import dev.ledgerline.tenancy.config.TenancyConfiguration;
 import java.time.Clock;
 import java.util.List;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -31,9 +33,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /** Wires the plain-Java application layer to its adapters. */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-@Import(OutboxConfiguration.class)
+@Import({TenancyConfiguration.class, OutboxConfiguration.class})
 @EnableConfigurationProperties(LedgerProperties.class)
 class LedgerConfiguration {
+
+    @Bean
+    TenantHeaderFilter tenantHeaderFilter() {
+        return new TenantHeaderFilter();
+    }
 
     @Bean
     IdGenerator idGenerator(Clock clock) {

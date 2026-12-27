@@ -3,6 +3,7 @@ package dev.ledgerline.ledger.adapter.out.persistence;
 import dev.ledgerline.ledger.application.InvariantQueries;
 import dev.ledgerline.ledger.application.InvariantReport;
 import dev.ledgerline.ledger.domain.TenantId;
+import dev.ledgerline.tenancy.EveryTenant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -24,27 +25,38 @@ class JdbcInvariantQueries implements InvariantQueries {
 
     private static final Map<String, String> CHECKS = checks();
 
-    private final JdbcClient jdbc;
-    private final TransactionTemplate snapshot;
+    private final Snapshot oneTenant;
+    private final Snapshot everyTenant;
 
-    JdbcInvariantQueries(JdbcClient jdbc, PlatformTransactionManager transactionManager) {
-        this.jdbc = jdbc;
-        this.snapshot = new TransactionTemplate(transactionManager);
-        this.snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        this.snapshot.setReadOnly(true);
+    JdbcInvariantQueries(JdbcClient jdbc, PlatformTransactionManager transactionManager, EveryTenant everyTenant) {
+        this.oneTenant = new Snapshot(jdbc, transactionManager);
+        this.everyTenant = new Snapshot(everyTenant.jdbc(), everyTenant.transactionManager());
     }
 
     @Override
     public Map<String, Long> countViolations(Optional<TenantId> tenant) {
-        UUID tenantId = tenant.map(TenantId::value).orElse(null);
-        Map<String, Long> counts = snapshot.execute(status -> {
-            Map<String, Long> result = new LinkedHashMap<>();
-            CHECKS.forEach((name, sql) -> result.put(
-                    name,
-                    jdbc.sql(sql).param("tenant", tenantId).query(Long.class).single()));
-            return result;
-        });
-        return counts == null ? Map.of() : counts;
+        return tenant.isPresent() ? oneTenant.count(tenant.get().value()) : everyTenant.count(null);
+    }
+
+    /** A database role's view of the books, and transactions to read it in. */
+    private record Snapshot(JdbcClient jdbc, TransactionTemplate transactions) {
+
+        Snapshot(JdbcClient jdbc, PlatformTransactionManager transactionManager) {
+            this(jdbc, new TransactionTemplate(transactionManager));
+            transactions.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+            transactions.setReadOnly(true);
+        }
+
+        Map<String, Long> count(UUID tenant) {
+            Map<String, Long> counts = transactions.execute(status -> {
+                Map<String, Long> result = new LinkedHashMap<>();
+                CHECKS.forEach((name, sql) -> result.put(
+                        name,
+                        jdbc.sql(sql).param("tenant", tenant).query(Long.class).single()));
+                return result;
+            });
+            return counts == null ? Map.of() : counts;
+        }
     }
 
     // Each query counts violations. ":tenant" is null to check every tenant.

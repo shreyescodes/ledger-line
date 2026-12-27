@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.money.Money;
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.ledger.HoldScenarios.Model;
 import dev.ledgerline.ledger.HoldScenarios.Op;
 import dev.ledgerline.ledger.HoldScenarios.Outcome;
@@ -27,9 +28,11 @@ import dev.ledgerline.ledger.domain.Side;
 import dev.ledgerline.ledger.domain.TransactionDraft;
 import dev.ledgerline.ledger.domain.TransactionType;
 import dev.ledgerline.testsupport.property.PropertyCheck;
+import dev.ledgerline.testsupport.tenant.WithoutTenant;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -65,11 +68,12 @@ class HoldPropertiesIntegrationTest {
     private InvariantVerifier verifier;
 
     @Test
+    @WithoutTenant // every scenario gets its own
     void anySequenceOfHoldsAndPostingsMatchesTheOracle() {
         PropertyCheck.forAll(HoldScenarios::generate)
                 .tries(80)
                 .shrinkWith(HoldScenarios.shrinker())
-                .check(scenario -> {
+                .check(scenario -> TenantScope.run(UUID.randomUUID(), () -> {
                     PostingStrategy strategy = strategies.stream()
                             .filter(candidate -> candidate.name() == scenario.strategy())
                             .findFirst()
@@ -130,7 +134,7 @@ class HoldPropertiesIntegrationTest {
                     assertThat(report.ok())
                             .as("invariants: %s", report.violations())
                             .isTrue();
-                });
+                }));
     }
 
     private static Outcome outcome(Runnable work) {

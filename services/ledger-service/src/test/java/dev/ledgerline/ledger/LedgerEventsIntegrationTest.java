@@ -27,11 +27,14 @@ import dev.ledgerline.ledger.domain.TransactionType;
 import dev.ledgerline.messaging.EventCodec;
 import dev.ledgerline.messaging.EventTopics;
 import dev.ledgerline.messaging.outbox.OutboxRelay;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import dev.ledgerline.testsupport.containers.KafkaContainerConfiguration;
 import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
 import dev.ledgerline.testsupport.events.EventSchemas;
 import dev.ledgerline.testsupport.events.TopicReader;
+import dev.ledgerline.testsupport.tenant.TenantPerTest;
+import dev.ledgerline.testsupport.tenant.Unscoped;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,6 +46,7 @@ import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +59,7 @@ import tools.jackson.databind.JsonNode;
 
 /** What the ledger tells the world, read back from a real Kafka topic (invariant I8, ADR-0017). */
 @RequiresDocker
+@ExtendWith(TenantPerTest.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({PostgresWithAppRoleConfiguration.class, KafkaContainerConfiguration.class})
 class LedgerEventsIntegrationTest {
@@ -75,6 +80,7 @@ class LedgerEventsIntegrationTest {
     private OutboxRelay relay;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -110,8 +116,8 @@ class LedgerEventsIntegrationTest {
         holds.voidHold(books.tenant, voided.id());
         Hold expiring = holds.authorize(
                 books.tenant, alice.id(), rupees(600), null, Instant.now().plusMillis(50));
-        await().until(() -> {
-            holds.expireDue(100);
+        await().pollInSameThread().until(() -> {
+            Unscoped.run(() -> holds.expireDue(100));
             return holds.hold(books.tenant, expiring.id()).status() == HoldStatus.EXPIRED;
         });
 

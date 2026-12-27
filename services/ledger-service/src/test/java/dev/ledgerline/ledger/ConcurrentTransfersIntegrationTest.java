@@ -2,6 +2,7 @@ package dev.ledgerline.ledger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.ledger.application.InvariantReport;
 import dev.ledgerline.ledger.application.InvariantVerifier;
 import dev.ledgerline.ledger.application.LedgerService;
@@ -89,7 +90,7 @@ class ConcurrentTransfersIntegrationTest {
             pool.execute(() -> {
                 try {
                     start.await();
-                    strategy.post(transfer);
+                    TenantScope.run(books.tenant.value(), () -> strategy.post(transfer));
                     posted.incrementAndGet();
                 } catch (InsufficientFundsException e) {
                     rejected.incrementAndGet();

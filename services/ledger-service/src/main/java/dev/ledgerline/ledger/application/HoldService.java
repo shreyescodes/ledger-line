@@ -2,6 +2,7 @@ package dev.ledgerline.ledger.application;
 
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.money.Money;
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.Hold;
@@ -120,14 +121,16 @@ public final class HoldService {
     }
 
     private boolean expire(HoldStore.DueHold due, Instant now) {
-        return posting.inTransaction(() -> {
-            Hold hold = locked(due.tenant(), due.hold());
-            if (hold.status() != HoldStatus.ACTIVE) {
-                return false; // captured, voided or expired since we looked
-            }
-            release(hold.expire(now));
-            return true;
-        });
+        return TenantScope.call(
+                due.tenant().value(),
+                () -> posting.inTransaction(() -> {
+                    Hold hold = locked(due.tenant(), due.hold());
+                    if (hold.status() != HoldStatus.ACTIVE) {
+                        return false; // captured, voided or expired since we looked
+                    }
+                    release(hold.expire(now));
+                    return true;
+                }));
     }
 
     private Hold locked(TenantId tenant, HoldId id) {

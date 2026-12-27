@@ -3,14 +3,13 @@ package dev.ledgerline.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ledgerline.testsupport.actuator.ActuatorContractTest;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** Starts the service against a real Postgres in Docker, then checks Flyway and the endpoints. */
 @LedgerIntegrationTest
@@ -20,7 +19,8 @@ class LedgerServiceIntegrationTest extends ActuatorContractTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private PostgreSQLContainer postgres;
+    @DatabaseOwner
+    private JdbcTemplate owner;
 
     @Override
     protected Set<String> readinessComponents() {
@@ -30,12 +30,10 @@ class LedgerServiceIntegrationTest extends ActuatorContractTest {
     @Test
     void flywayAppliedEveryMigration() {
         // The app role can't even read Flyway's history table, so ask as the owner.
-        JdbcTemplate owner = new JdbcTemplate(
-                new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
         List<String> applied = owner.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
     }
 
     @Test

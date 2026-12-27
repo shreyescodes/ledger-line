@@ -6,6 +6,7 @@ import dev.ledgerline.ledger.application.IdempotencyKeyInUseException;
 import dev.ledgerline.ledger.application.IdempotencyStore;
 import dev.ledgerline.ledger.application.StoredResponse;
 import dev.ledgerline.ledger.domain.TenantId;
+import dev.ledgerline.tenancy.EveryTenant;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -31,10 +32,12 @@ class JdbcIdempotencyStore implements IdempotencyStore {
 
     private final JdbcClient jdbc;
     private final JdbcTemplate template;
+    private final EveryTenant everyTenant;
 
-    JdbcIdempotencyStore(JdbcClient jdbc, JdbcTemplate template) {
+    JdbcIdempotencyStore(JdbcClient jdbc, JdbcTemplate template, EveryTenant everyTenant) {
         this.jdbc = jdbc;
         this.template = template;
+        this.everyTenant = everyTenant;
     }
 
     @Override
@@ -140,7 +143,9 @@ class JdbcIdempotencyStore implements IdempotencyStore {
     @Override
     public int deleteExpired(Instant now, int limit) {
         // SKIP LOCKED: several instances can clean up at once without waiting for each other.
-        return jdbc.sql("""
+        return everyTenant
+                .jdbc()
+                .sql("""
                         DELETE FROM idempotency_key k
                         USING (SELECT tenant_id, key FROM idempotency_key
                                WHERE expires_at <= :now

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.ledgerline.common.idempotency.IdempotencyKey;
 import dev.ledgerline.common.idempotency.RequestFingerprint;
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.ledger.application.IdempotencyKeyInUseException;
 import dev.ledgerline.ledger.application.IdempotencyKeyReusedException;
 import dev.ledgerline.ledger.application.IdempotencyOptions;
@@ -18,6 +19,9 @@ import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.application.StoredResponse;
 import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountType;
+import dev.ledgerline.ledger.domain.TenantId;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
+import dev.ledgerline.testsupport.tenant.Unscoped;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Collections;
@@ -34,8 +38,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * {@link IdempotentRequests} against real Postgres: the promise "same key, same response, one
@@ -69,7 +71,8 @@ class IdempotencyIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private PostgreSQLContainer postgres;
+    @DatabaseOwner
+    private JdbcTemplate owner;
 
     private final IdempotencyKey key = new IdempotencyKey(UUID.randomUUID().toString());
     private Books books;
@@ -137,10 +140,16 @@ class IdempotencyIntegrationTest {
     void keysBelongToOneTenant() {
         IdempotentRequests requests = requests(OPTIONS, clock);
         handle(requests, TRANSFER, () -> transfer(100));
-        Books others = new Books(ledger);
+        UUID other = UUID.randomUUID();
 
-        Reply reply = requests.handle(
-                others.tenant, key, TRANSFER, () -> new StoredResponse(201, null, "theirs"), r -> refused(r));
+        Reply reply = Unscoped.call(() -> TenantScope.call(
+                other,
+                () -> requests.handle(
+                        new TenantId(other),
+                        key,
+                        TRANSFER,
+                        () -> new StoredResponse(201, null, "theirs"),
+                        r -> refused(r))));
 
         assertThat(reply.replayed()).isFalse();
         assertThat(reply.response().body()).isEqualTo("theirs");
@@ -178,8 +187,6 @@ class IdempotencyIntegrationTest {
     /** The database connection dies after the posting, before the commit: like a crash. */
     @Test
     void aCrashBeforeTheCommitLeavesNothingAndTheRetryDoesTheWork() {
-        JdbcTemplate owner = new JdbcTemplate(
-                new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
         IdempotentRequests requests = requests(OPTIONS, clock);
 
         assertThatThrownBy(() -> handle(requests, TRANSFER, () -> {
@@ -207,12 +214,14 @@ class IdempotencyIntegrationTest {
         IdempotentRequests hasty = requests(new IdempotencyOptions(Duration.ofDays(7), Duration.ofMillis(200)), clock);
         CountDownLatch started = new CountDownLatch(1);
         CountDownLatch finish = new CountDownLatch(1);
-        CompletableFuture<Reply> original = CompletableFuture.supplyAsync(() -> handle(patient, TRANSFER, () -> {
-            StoredResponse response = transfer(100);
-            started.countDown();
-            await(finish);
-            return response;
-        }));
+        CompletableFuture<Reply> original = CompletableFuture.supplyAsync(() -> TenantScope.call(
+                books.tenant.value(),
+                () -> handle(patient, TRANSFER, () -> {
+                    StoredResponse response = transfer(100);
+                    started.countDown();
+                    await(finish);
+                    return response;
+                })));
         await(started);
 
         assertThatThrownBy(() -> handle(hasty, TRANSFER, () -> transfer(100)))
