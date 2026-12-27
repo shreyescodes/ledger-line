@@ -1,6 +1,6 @@
 # ADR-0026: Breaks are parked in suspense at once, and resolved by people
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 - **Stage:** 6
 

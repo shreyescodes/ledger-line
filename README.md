@@ -275,7 +275,8 @@ it is not a production capacity figure. Acceptance evidence so far:
   [cost of the outbox](docs/results/stage-4-outbox-cost.md)
 - Stage 5: [CI run](docs/results/stage-5-ci.md) and
   [local run](docs/results/stage-5-local-run.md)
-- Stage 6: [local run](docs/results/stage-6-local-run.md)
+- Stage 6: [CI run](docs/results/stage-6-ci.md) and
+  [local run](docs/results/stage-6-local-run.md)
 
 ## Repository layout
 
