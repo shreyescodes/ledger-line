@@ -107,6 +107,7 @@ org.springframework:spring-beans:7.0.12=compileClasspath,runtimeClasspath,testCo
 org.springframework:spring-context:7.0.12=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.springframework:spring-core:7.0.12=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.springframework:spring-expression:7.0.12=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.springframework:spring-jdbc:7.0.12=compileClasspath
 org.springframework:spring-messaging:7.0.12=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.springframework:spring-test:7.0.12=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.springframework:spring-tx:7.0.12=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath

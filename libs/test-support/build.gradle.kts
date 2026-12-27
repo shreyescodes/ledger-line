@@ -13,4 +13,6 @@ dependencies {
     api("org.awaitility:awaitility")
     api(libs.archunit.junit5)
     implementation(libs.json.schema.validator)
+    // Only for the Postgres configuration, whose users have it anyway.
+    compileOnly("org.springframework:spring-jdbc")
 }
