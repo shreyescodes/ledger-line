@@ -160,8 +160,11 @@ services:
     image: ledgerline/payment-service:local
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment
-      SPRING_DATASOURCE_USERNAME: payment_service
-      SPRING_DATASOURCE_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
+      SPRING_DATASOURCE_USERNAME: payment_app
+      SPRING_DATASOURCE_PASSWORD: ${APP_DB_PASSWORD:?copy it from .env.example to .env}
+      SPRING_FLYWAY_USER: payment_service
+      SPRING_FLYWAY_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
+      PAYMENT_JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?copy it from .env.example to .env}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PAYMENT_LEDGER_URL: http://ledger-service:8080
       PAYMENT_PSP_URL: http://mock-psp:8080

@@ -11,6 +11,7 @@ import dev.ledgerline.common.webhook.WebhookSignature;
 import dev.ledgerline.payment.FakeLedger.Fault;
 import dev.ledgerline.payment.HttpStub.Reply;
 import dev.ledgerline.payment.domain.SystemAccount;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.nio.charset.StandardCharsets;
@@ -53,6 +54,7 @@ class WebhookIntegrationTest {
     private CircuitBreakerRegistry breakers;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @LocalServerPort

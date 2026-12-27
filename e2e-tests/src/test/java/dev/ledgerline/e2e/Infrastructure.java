@@ -52,13 +52,9 @@ final class Infrastructure implements AutoCloseable {
         return service(name)
                 .with("spring.datasource.url", url(database))
                 .with("spring.datasource.password", PASSWORD)
-                .with("spring.kafka.bootstrap-servers", kafka());
-    }
-
-    ServiceProcess ledger() throws IOException {
-        return service("ledger-service", "ledger")
                 .with("spring.flyway.password", PASSWORD)
-                .with("tenancy.every-tenant.password", PASSWORD);
+                .with("tenancy.every-tenant.password", PASSWORD)
+                .with("spring.kafka.bootstrap-servers", kafka());
     }
 
     String kafka() {

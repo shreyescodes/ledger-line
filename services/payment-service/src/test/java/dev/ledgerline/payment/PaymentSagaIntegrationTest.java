@@ -11,6 +11,7 @@ import dev.ledgerline.payment.FakeLedger.Fault;
 import dev.ledgerline.payment.HttpStub.Reply;
 import dev.ledgerline.payment.domain.AccountKind;
 import dev.ledgerline.payment.domain.SystemAccount;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import dev.ledgerline.testsupport.events.EventSchemas;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -48,6 +49,7 @@ class PaymentSagaIntegrationTest {
     private CircuitBreakerRegistry breakers;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @LocalServerPort

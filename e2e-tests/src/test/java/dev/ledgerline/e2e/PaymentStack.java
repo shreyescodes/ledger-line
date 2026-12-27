@@ -32,7 +32,7 @@ final class PaymentStack implements AutoCloseable {
     PaymentStack(Class<?> test) throws IOException {
         infrastructure = new Infrastructure(test);
         infrastructure.start();
-        ledger = infrastructure.ledger();
+        ledger = infrastructure.service("ledger-service", "ledger");
         psp = infrastructure.service("mock-psp");
         payments = infrastructure.service("payment-service", "payment");
         psp.with("psp.webhook.url", payments.url("/psp/webhooks")).with("psp.webhook.secret", WEBHOOK_SECRET);

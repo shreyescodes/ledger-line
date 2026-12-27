@@ -8,6 +8,7 @@ import dev.ledgerline.payment.application.ChargebackStore;
 import dev.ledgerline.payment.domain.Chargeback;
 import dev.ledgerline.payment.domain.PaymentId;
 import dev.ledgerline.payment.domain.TenantId;
+import dev.ledgerline.tenancy.EveryTenant;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -20,9 +21,11 @@ import org.springframework.stereotype.Repository;
 class JdbcChargebackStore implements ChargebackStore {
 
     private final JdbcClient jdbc;
+    private final EveryTenant everyTenant;
 
-    JdbcChargebackStore(JdbcClient jdbc) {
+    JdbcChargebackStore(JdbcClient jdbc, EveryTenant everyTenant) {
         this.jdbc = jdbc;
+        this.everyTenant = everyTenant;
     }
 
     @Override
@@ -65,7 +68,9 @@ class JdbcChargebackStore implements ChargebackStore {
 
     @Override
     public List<Chargeback> claimDue(Instant now, Instant leaseUntil, int limit) {
-        return jdbc.sql("""
+        return everyTenant
+                .jdbc()
+                .sql("""
                         WITH due AS MATERIALIZED (
                             SELECT id FROM chargeback WHERE next_attempt_at <= :now
                             ORDER BY next_attempt_at LIMIT :limit FOR UPDATE SKIP LOCKED)

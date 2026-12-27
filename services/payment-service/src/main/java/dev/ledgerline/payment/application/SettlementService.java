@@ -67,7 +67,7 @@ public final class SettlementService {
         if (evidence.isEmpty() || !settle(id, evidence.get())) {
             return new Outcome(payments.find(tenant, id).orElse(payment), false);
         }
-        dispatcher.wake(id);
+        dispatcher.wake(tenant, id);
         return new Outcome(watch.follow(id, null), true);
     }
 

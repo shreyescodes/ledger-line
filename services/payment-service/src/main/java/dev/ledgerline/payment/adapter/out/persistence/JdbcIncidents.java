@@ -23,7 +23,11 @@ class JdbcIncidents implements Incidents {
 
     @Override
     public void open(Incident incident, Instant now) {
-        int opened = jdbc.sql("""
+        open(jdbc, incident, now);
+    }
+
+    static void open(JdbcClient database, Incident incident, Instant now) {
+        int opened = database.sql("""
                         INSERT INTO incident (tenant_id, subject, kind, detail, opened_at)
                         VALUES (:tenant, :subject, :kind, :detail, :now)
                         ON CONFLICT (subject, kind) WHERE resolved_at IS NULL DO NOTHING

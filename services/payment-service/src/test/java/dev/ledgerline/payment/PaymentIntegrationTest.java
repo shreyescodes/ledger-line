@@ -1,6 +1,6 @@
 package dev.ledgerline.payment;
 
-import dev.ledgerline.testsupport.containers.PostgresContainerConfiguration;
+import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -36,7 +36,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
             "payment.psp.resilience.breaker.open-for=PT0.5S",
             "payment.webhooks.secrets=" + PspWebhooks.SECRET + "," + PspWebhooks.OLD_SECRET
         })
-@Import({PostgresContainerConfiguration.class, PaymentIntegrationTest.Fakes.class})
+@Import({PostgresWithAppRoleConfiguration.class, PaymentIntegrationTest.Fakes.class})
 @interface PaymentIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)

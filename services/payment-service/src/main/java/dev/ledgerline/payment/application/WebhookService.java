@@ -1,6 +1,7 @@
 package dev.ledgerline.payment.application;
 
 import dev.ledgerline.common.money.Money;
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.payment.application.PaymentStore.Returned;
 import dev.ledgerline.payment.domain.Chargeback;
 import dev.ledgerline.payment.domain.Incident;
@@ -8,6 +9,7 @@ import dev.ledgerline.payment.domain.Incident.Kind;
 import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentId;
 import dev.ledgerline.payment.domain.PspAnswer;
+import dev.ledgerline.payment.domain.TenantId;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +19,9 @@ import java.util.UUID;
  * <p>The event's id and its effect are saved in one transaction, so an event is handled exactly
  * once however often it is delivered. The slow part, talking to the ledger, comes afterwards: the
  * PSP only waits for us to save it.
+ *
+ * <p>The PSP knows nothing of our tenants. So whose payment it is gets looked up first, and
+ * everything after that happens in that tenant's scope.
  */
 public final class WebhookService {
 
@@ -26,6 +31,7 @@ public final class WebhookService {
     private final ChargebackStore chargebacks;
     private final PaymentChanges changes;
     private final PaymentDispatcher dispatcher;
+    private final UnknownPayments unknown;
 
     public WebhookService(
             Transactions transactions,
@@ -33,13 +39,15 @@ public final class WebhookService {
             PaymentStore payments,
             ChargebackStore chargebacks,
             PaymentChanges changes,
-            PaymentDispatcher dispatcher) {
+            PaymentDispatcher dispatcher,
+            UnknownPayments unknown) {
         this.transactions = transactions;
         this.events = events;
         this.payments = payments;
         this.chargebacks = chargebacks;
         this.changes = changes;
         this.dispatcher = dispatcher;
+        this.unknown = unknown;
     }
 
     /**
@@ -49,38 +57,48 @@ public final class WebhookService {
      *     arrives after the result
      */
     public void paymentUpdated(UUID event, PaymentId id, PspAnswer answer) {
-        boolean moved = transactions.inTransaction(() -> {
-            if (!events.record(event, "payment.updated", id, changes.now())
-                    || !(answer instanceof PspAnswer.Definite definite)) {
-                return false;
-            }
-            Optional<Payment> before = payments.lock(id);
-            if (before.isEmpty()) {
-                unknownPayment(id, "the PSP says " + answer);
-                return false;
-            }
-            return !changes.settle(id, definite, "a webhook", changes.now()).equals(before.get());
-        });
+        if (!(answer instanceof PspAnswer.Definite definite)) {
+            return;
+        }
+        String type = "payment.updated";
+        Optional<TenantId> tenant = payments.tenantOf(id);
+        if (tenant.isEmpty()) {
+            unknown.report(event, type, id, "the PSP says " + answer, changes.now());
+            return;
+        }
+        boolean moved = TenantScope.call(
+                tenant.get().value(),
+                () -> transactions.inTransaction(() -> {
+                    if (!events.record(event, type, tenant.get(), id, changes.now())) {
+                        return false;
+                    }
+                    Payment before = payments.lock(id).orElseThrow();
+                    return !changes.settle(id, definite, "a webhook", changes.now())
+                            .equals(before);
+                }));
         if (moved) {
-            dispatcher.wake(id);
+            dispatcher.wake(tenant.get(), id);
         }
     }
 
     /** The payer's bank took the money back. {@link ChargebackProcessor} posts it. */
     public void chargedBack(UUID event, UUID chargebackId, PaymentId id, Money amount, Money fee) {
-        transactions.inTransaction(() -> {
-            if (!events.record(event, "chargeback.created", id, changes.now())) {
-                return null;
-            }
-            // The lock also keeps a refund from being accepted at the same moment.
-            Optional<Payment> payment = payments.lock(id);
-            if (payment.isEmpty()) {
-                unknownPayment(id, "the PSP reports chargeback " + chargebackId + " of " + amount);
-                return null;
-            }
-            save(payment.get(), chargebackId, amount, fee);
-            return null;
-        });
+        String type = "chargeback.created";
+        Optional<TenantId> tenant = payments.tenantOf(id);
+        if (tenant.isEmpty()) {
+            String detail = "the PSP reports chargeback " + chargebackId + " of " + amount;
+            unknown.report(event, type, id, detail, changes.now());
+            return;
+        }
+        TenantScope.run(
+                tenant.get().value(),
+                () -> transactions.inTransaction(() -> {
+                    if (events.record(event, type, tenant.get(), id, changes.now())) {
+                        // The lock also keeps a refund from being accepted at the same moment.
+                        save(payments.lock(id).orElseThrow(), chargebackId, amount, fee);
+                    }
+                    return null;
+                }));
     }
 
     private void save(Payment payment, UUID chargebackId, Money amount, Money fee) {
@@ -106,9 +124,5 @@ public final class WebhookService {
                     "chargeback %s of %s on top of refunds of %s"
                             .formatted(chargebackId, amount, Money.of(before.refunds(), paid.currency()))));
         }
-    }
-
-    private void unknownPayment(PaymentId id, String detail) {
-        changes.open(new Incident(null, id.value(), Kind.UNKNOWN_PAYMENT, detail));
     }
 }

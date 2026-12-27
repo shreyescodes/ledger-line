@@ -3,8 +3,15 @@ spring:
     name: payment-service
   datasource:
     url: jdbc:postgresql://localhost:5432/payment
-    username: payment_service
-    password: ${PAYMENT_DB_PASSWORD:}
+    username: payment_app
+    password: ${PAYMENT_APP_DB_PASSWORD:}
+  # Migrations run as the database owner, which then grants the other two roles what they need.
+  flyway:
+    user: payment_service
+    password: ${PAYMENT_MIGRATION_DB_PASSWORD:}
+    placeholders:
+      app_role: payment_app
+      jobs_role: payment_jobs
   threads:
     virtual:
       # A request waits for the ledger and the PSP. Virtual threads make that waiting cheap.
@@ -26,6 +33,13 @@ spring:
     scheduling:
       pool:
         size: 6
+
+# The role for jobs that work across tenants: finding payments that are due, the relay, cleanup.
+tenancy:
+  every-tenant:
+    username: payment_jobs
+    password: ${PAYMENT_JOBS_DB_PASSWORD:}
+    pool-size: 6
 
 server:
   port: 8082
