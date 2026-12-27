@@ -6,6 +6,7 @@ plugins {
 // (ADR-0017 to ADR-0019). Unlike libs/common this uses Spring, so only adapters and config touch it.
 dependencies {
     api(project(":libs:common"))
+    api(project(":libs:tenancy"))
     api("org.springframework.boot:spring-boot-starter-jdbc")
     api("org.springframework.boot:spring-boot-starter-kafka")
     api("tools.jackson.core:jackson-databind")

@@ -3,10 +3,12 @@ package dev.ledgerline.messaging.config;
 import dev.ledgerline.messaging.EventCodec;
 import dev.ledgerline.messaging.outbox.Outbox;
 import dev.ledgerline.messaging.outbox.OutboxRelay;
+import dev.ledgerline.tenancy.EveryTenant;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.Map;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -41,16 +43,26 @@ public class OutboxConfiguration {
         return new Outbox(jdbc, codec);
     }
 
+    /** On the jobs role: it moves every tenant's events, and nothing else may read or change them. */
     @Bean
     OutboxRelay outboxRelay(
+            ObjectProvider<EveryTenant> everyTenant,
             JdbcClient jdbc,
             PlatformTransactionManager transactionManager,
             KafkaTemplate<String, String> kafka,
             Clock clock,
             OutboxProperties properties,
             MeterRegistry meters) {
+        // Services that don't separate their roles yet use their own.
+        EveryTenant jobs = everyTenant.getIfAvailable();
         return new OutboxRelay(
-                jdbc, transactionManager, kafka::send, clock, properties.batchSize(), properties.sendTimeout(), meters);
+                jobs == null ? jdbc : jobs.jdbc(),
+                jobs == null ? transactionManager : jobs.transactionManager(),
+                kafka::send,
+                clock,
+                properties.batchSize(),
+                properties.sendTimeout(),
+                meters);
     }
 
     @Bean

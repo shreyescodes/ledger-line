@@ -1,6 +1,7 @@
 package dev.ledgerline.messaging.inbox;
 
 import dev.ledgerline.common.event.EventEnvelope;
+import dev.ledgerline.common.tenant.TenantScope;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -19,29 +20,40 @@ public final class Inbox {
 
     private final JdbcClient jdbc;
     private final TransactionTemplate transactions;
+    private final JdbcClient everyTenant;
     private final Clock clock;
 
-    public Inbox(JdbcClient jdbc, PlatformTransactionManager transactionManager, Clock clock) {
+    /**
+     * An inbox in the service's own database.
+     *
+     * @param everyTenant sees all tenants' rows; only used to delete old ones
+     */
+    public Inbox(JdbcClient jdbc, PlatformTransactionManager transactionManager, JdbcClient everyTenant, Clock clock) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.everyTenant = everyTenant;
         this.clock = clock;
     }
 
     /**
-     * Runs {@code effect} unless this consumer already handled the event. If two threads get the
-     * same event at once, the second waits on the primary key until the first is done.
+     * Runs {@code effect}, in the scope of the event's tenant, unless this consumer already handled
+     * the event. If two threads get the same event at once, the second waits on the primary key
+     * until the first is done.
      *
      * @param consumer who is asking; several consumers can each handle the same event once
      * @return false if the event was a repeat and nothing was done
      */
     public boolean once(String consumer, EventEnvelope<?> event, Runnable effect) {
-        return Boolean.TRUE.equals(transactions.execute(status -> {
-            if (!record(consumer, event)) {
-                return false;
-            }
-            effect.run();
-            return true;
-        }));
+        // The scope comes first: the transaction's connection learns its tenant when it is borrowed.
+        return TenantScope.call(
+                event.tenantId(),
+                () -> Boolean.TRUE.equals(transactions.execute(status -> {
+                    if (!record(consumer, event)) {
+                        return false;
+                    }
+                    effect.run();
+                    return true;
+                })));
     }
 
     /**
@@ -49,7 +61,8 @@ public final class Inbox {
      * be handled again, so keep them longer than Kafka keeps the messages.
      */
     public int forget(Instant cutoff, int limit) {
-        return jdbc.sql("""
+        return everyTenant
+                .sql("""
                         DELETE FROM inbox i
                         USING (SELECT consumer, event_id FROM inbox WHERE processed_at < :cutoff
                                ORDER BY processed_at LIMIT :limit FOR UPDATE SKIP LOCKED) old

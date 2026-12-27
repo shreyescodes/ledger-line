@@ -3,9 +3,11 @@ package dev.ledgerline.messaging.config;
 import dev.ledgerline.messaging.EventCodec;
 import dev.ledgerline.messaging.MalformedEventException;
 import dev.ledgerline.messaging.inbox.Inbox;
+import dev.ledgerline.tenancy.EveryTenant;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -64,8 +66,14 @@ public class InboxConfiguration extends RetryTopicConfigurationSupport {
     }
 
     @Bean
-    Inbox inbox(JdbcClient jdbc, PlatformTransactionManager transactionManager, Clock clock) {
-        return new Inbox(jdbc, transactionManager, clock);
+    Inbox inbox(
+            JdbcClient jdbc,
+            PlatformTransactionManager transactionManager,
+            ObjectProvider<EveryTenant> everyTenant,
+            Clock clock) {
+        // Services that don't separate their roles yet use their own.
+        EveryTenant jobs = everyTenant.getIfAvailable();
+        return new Inbox(jdbc, transactionManager, jobs == null ? jdbc : jobs.jdbc(), clock);
     }
 
     @Bean
