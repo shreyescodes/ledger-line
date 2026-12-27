@@ -8,6 +8,7 @@ import com.tngtech.archunit.lang.EvaluationResult;
 import dev.ledgerline.common.fixture.CommonUsingSpring;
 import dev.ledgerline.common.fixture.SharedType;
 import dev.ledgerline.fixture.adapter.FixtureAdapter;
+import dev.ledgerline.fixture.adapter.ReadsAcrossTenants;
 import dev.ledgerline.fixture.application.CallsAnotherService;
 import dev.ledgerline.fixture.application.ReadsTheSystemClock;
 import dev.ledgerline.fixture.application.UsesAnInjectedClock;
@@ -66,6 +67,13 @@ class LedgerlineArchitectureRulesTest {
     void commonLibIsFrameworkFree() {
         assertViolated(LedgerlineArchitectureRules.COMMON_IS_FRAMEWORK_FREE, CommonUsingSpring.class);
         assertHolds(LedgerlineArchitectureRules.COMMON_IS_FRAMEWORK_FREE, SharedType.class);
+    }
+
+    @Test
+    void onlyListedClassesWorkAcrossTenants() {
+        Class<?>[] classes = {ReadsAcrossTenants.class, ReadsAcrossTenants.Nested.class, FixtureAdapter.class};
+        assertViolated(LedgerlineArchitectureRules.onlyTheseWorkAcrossTenants("SomeoneElse"), classes);
+        assertHolds(LedgerlineArchitectureRules.onlyTheseWorkAcrossTenants("ReadsAcrossTenants"), classes);
     }
 
     private static void assertViolated(ArchRule rule, Class<?>... classes) {
