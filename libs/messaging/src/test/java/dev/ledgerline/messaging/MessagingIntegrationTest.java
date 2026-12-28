@@ -36,7 +36,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 @SpringBootTest(
         classes = MessagingIntegrationTest.App.class,
         properties = {"messaging.outbox.relay-enabled=false"})
-@interface MessagingIntegrationTest {
+public @interface MessagingIntegrationTest {
 
     String TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 

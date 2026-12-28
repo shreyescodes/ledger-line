@@ -6,7 +6,6 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.concurrent.atomic.AtomicLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.core.KafkaAdmin;
@@ -25,15 +24,17 @@ class OutboxJobs {
     private final KafkaAdmin admin;
     private final Clock clock;
     private final OutboxProperties properties;
-    private final AtomicLong lagMillis = new AtomicLong();
     private boolean failing;
+
+    /** NaN while we don't know. An old number would look like a good one. */
+    private volatile double lagSeconds = Double.NaN;
 
     OutboxJobs(OutboxRelay relay, KafkaAdmin admin, Clock clock, OutboxProperties properties, MeterRegistry meters) {
         this.relay = relay;
         this.admin = admin;
         this.clock = clock;
         this.properties = properties;
-        Gauge.builder("outbox.lag", lagMillis, millis -> millis.get() / 1_000.0)
+        Gauge.builder("outbox.lag", this, jobs -> jobs.lagSeconds)
                 .description("Age of the oldest event that isn't published yet")
                 .baseUnit("seconds")
                 .register(meters);
@@ -56,7 +57,12 @@ class OutboxJobs {
 
     @Scheduled(fixedDelayString = "${messaging.outbox.lag-interval:PT5S}")
     void measureLag() {
-        lagMillis.set(relay.lag().toMillis());
+        try {
+            lagSeconds = relay.lag().toMillis() / 1_000.0;
+        } catch (RuntimeException e) {
+            lagSeconds = Double.NaN;
+            throw e;
+        }
     }
 
     @Scheduled(fixedDelayString = "${messaging.outbox.cleanup-interval:PT10M}", initialDelayString = "PT30S")
