@@ -12,6 +12,9 @@ import dev.ledgerline.payment.application.AddressStore;
 import dev.ledgerline.payment.application.Backoff;
 import dev.ledgerline.payment.application.ChargebackProcessor;
 import dev.ledgerline.payment.application.ChargebackStore;
+import dev.ledgerline.payment.application.CollectEvents;
+import dev.ledgerline.payment.application.CollectService;
+import dev.ledgerline.payment.application.CollectStore;
 import dev.ledgerline.payment.application.Incidents;
 import dev.ledgerline.payment.application.Ledger;
 import dev.ledgerline.payment.application.PaymentChanges;
@@ -179,6 +182,22 @@ class PaymentConfiguration {
             AuditTrail audit,
             IdGenerator ids) {
         return new AddressService(transactions, addresses, accounts, changes, audit, ids);
+    }
+
+    @Bean
+    CollectService collectService(
+            Transactions transactions,
+            CollectStore collects,
+            RequestStore requests,
+            AddressService addresses,
+            AccountCheck accounts,
+            PaymentService payments,
+            CollectEvents events,
+            PaymentChanges changes,
+            AuditTrail audit,
+            IdGenerator ids) {
+        return new CollectService(
+                transactions, collects, requests, addresses, accounts, payments, events, changes, audit, ids);
     }
 
     @Bean

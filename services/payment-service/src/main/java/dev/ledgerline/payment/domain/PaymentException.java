@@ -68,6 +68,25 @@ public abstract sealed class PaymentException extends RuntimeException {
         }
     }
 
+    public static final class UnknownCollectRequest extends PaymentException {
+
+        private static final long serialVersionUID = 1L;
+
+        public UnknownCollectRequest(CollectId id) {
+            super("there is no collect request " + id);
+        }
+    }
+
+    /** It was approved or declined already, or it was too late. */
+    public static final class CollectRequestClosed extends PaymentException {
+
+        private static final long serialVersionUID = 1L;
+
+        public CollectRequestClosed(String message) {
+            super(message);
+        }
+    }
+
     /** All refunds together would exceed the payment (invariant I16). */
     public static final class RefundTooLarge extends PaymentException {
 

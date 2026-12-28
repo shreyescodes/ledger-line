@@ -207,11 +207,15 @@ class PaymentAddressIntegrationTest {
         var _ = shop.register(phone + "@acme", shop.bob);
         shop.awaitStatus(id(json(payTo(phone + "@acme", Shop.newKey()))), "COMPLETED");
         var _ = payTo(phone + "@nobody", Shop.newKey());
+        for (String handle : List.of("@acme", "@nobody")) {
+            var _ = shop.post("/v1/collect-requests", Shop.newKey(), """
+                    {"payeeAccountId":"%s","payerAddress":"%s","amount":1000,"currency":"INR"}""".formatted(shop.chai, phone + handle));
+        }
 
         List<String> tables = jdbc.queryForList(
                 "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'",
                 String.class);
-        assertThat(tables).contains("payment", "payment_request", "outbox", "audit_log");
+        assertThat(tables).contains("payment", "payment_request", "collect_request", "outbox", "audit_log");
         assertThat(tables.stream().filter(table -> mentions(table, phone))).containsExactly("payment_address");
     }
 

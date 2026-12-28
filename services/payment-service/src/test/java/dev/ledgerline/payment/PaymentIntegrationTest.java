@@ -28,6 +28,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
             "spring.kafka.admin.auto-create=false",
             "payment.api.patience=PT3S",
             "payment.saga.poll-interval=PT0.05S",
+            "payment.collect.poll-interval=PT0.05S",
             "payment.saga.polling.first=PT0.05S",
             "payment.saga.polling.max=PT0.2S",
             "payment.saga.retry.first=PT0.05S",

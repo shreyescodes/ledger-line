@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ledgerline:event:payment.collect.changed:1.0",
+  "title": "Collect request changed",
+  "description": "A merchant asked a customer for money (REQUESTED), or that request was approved, declined or ran out. Each request gives two events: the first is always REQUESTED, the second is final.",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "version",
+    "tenantId",
+    "key",
+    "occurredAt",
+    "data"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Identifies the event. A redelivery has the same id."
+    },
+    "type": {
+      "const": "payment.collect.changed"
+    },
+    "version": {
+      "const": 1
+    },
+    "tenantId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "key": {
+      "type": "string",
+      "description": "The collect request's id. Events of one request are published in order."
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "collectRequestId",
+        "status",
+        "payerAccountId",
+        "payeeAccountId",
+        "amount",
+        "currency",
+        "expiresAt"
+      ],
+      "properties": {
+        "collectRequestId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "enum": [
+            "REQUESTED",
+            "APPROVED",
+            "DECLINED",
+            "EXPIRED"
+          ]
+        },
+        "payerAccountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The customer's wallet in the ledger. The address that was asked is personal data and not in here."
+        },
+        "payeeAccountId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The merchant's account in the ledger."
+        },
+        "amount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "In minor units."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "ISO 4217 code."
+        },
+        "reference": {
+          "type": "string",
+          "description": "The merchant's own opaque reference."
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "From then on it is too late to approve it."
+        },
+        "paymentId": {
+          "type": "string",
+          "format": "uuid",
+          "description": "The payment that the approval started. Only when APPROVED. It can still fail; that is an event of its own."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "0199c1f2-7a10-7000-8000-000000000301",
+      "type": "payment.collect.changed",
+      "version": 1,
+      "tenantId": "0199c1f2-0000-7000-8000-000000000001",
+      "key": "0199c1f2-7a10-7000-8000-0000000000c1",
+      "occurredAt": "2026-12-28T09:30:00Z",
+      "data": {
+        "collectRequestId": "0199c1f2-7a10-7000-8000-0000000000c1",
+        "status": "REQUESTED",
+        "payerAccountId": "0199c1f2-7a10-7000-8000-00000000a11c",
+        "payeeAccountId": "0199c1f2-7a10-7000-8000-00000000c4a1",
+        "amount": 40000,
+        "currency": "INR",
+        "reference": "order-1042",
+        "expiresAt": "2026-12-28T10:00:00Z"
+      }
+    },
+    {
+      "id": "0199c1f2-7a10-7000-8000-000000000302",
+      "type": "payment.collect.changed",
+      "version": 1,
+      "tenantId": "0199c1f2-0000-7000-8000-000000000001",
+      "key": "0199c1f2-7a10-7000-8000-0000000000c1",
+      "occurredAt": "2026-12-28T09:31:10Z",
+      "data": {
+        "collectRequestId": "0199c1f2-7a10-7000-8000-0000000000c1",
+        "status": "APPROVED",
+        "payerAccountId": "0199c1f2-7a10-7000-8000-00000000a11c",
+        "payeeAccountId": "0199c1f2-7a10-7000-8000-00000000c4a1",
+        "amount": 40000,
+        "currency": "INR",
+        "reference": "order-1042",
+        "expiresAt": "2026-12-28T10:00:00Z",
+        "paymentId": "0199c1f2-7a10-7000-8000-0000000000e7"
+      }
+    }
+  ]
+}

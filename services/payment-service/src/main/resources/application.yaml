@@ -110,6 +110,10 @@ payment:
     secrets: ${PSP_WEBHOOK_SECRET:}
     tolerance: PT5M
     remember-for: P30D
+  collect:
+    # How long a customer has to answer a collect request, unless the merchant says otherwise.
+    validity: PT30M
+    poll-interval: PT1S
   # How fast one tenant may send requests (ADR-0032). All instances count together, in Redis.
   rate-limit:
     redis: redis://localhost:6379

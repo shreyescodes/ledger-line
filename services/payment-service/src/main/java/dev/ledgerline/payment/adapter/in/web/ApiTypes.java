@@ -21,10 +21,10 @@ import java.util.UUID;
 /** Request and response bodies of the public API. Amounts are integers in minor units (ADR-0002). */
 final class ApiTypes {
 
-    private static final long MAX_AMOUNT = 1_000_000_000_000L;
-    private static final String CURRENCY = "[A-Z]{3}";
+    static final long MAX_AMOUNT = 1_000_000_000_000L;
+    static final String CURRENCY = "[A-Z]{3}";
     /** Opaque ids only, so names and phone numbers can't slip in (I11). */
-    private static final String OPAQUE_REF = "[A-Za-z0-9_-]{1,64}";
+    static final String OPAQUE_REF = "[A-Za-z0-9_-]{1,64}";
 
     private ApiTypes() {}
 

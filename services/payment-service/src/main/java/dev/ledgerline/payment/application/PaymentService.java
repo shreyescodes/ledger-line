@@ -19,10 +19,13 @@ import dev.ledgerline.payment.domain.PaymentTerms;
 import dev.ledgerline.payment.domain.PaymentType;
 import dev.ledgerline.payment.domain.TenantId;
 import dev.ledgerline.payment.domain.Vpa;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** What clients can do with payments. */
@@ -111,21 +114,39 @@ public final class PaymentService {
             RequestFingerprint fingerprint,
             NewPayment request,
             Responses responses) {
-        return handle(
+        return pay(tenant, key, fingerprint, responses, _ -> request, _ -> {});
+    }
+
+    /**
+     * Creates a payment together with another change.
+     *
+     * @param request decides what to pay, at the time it is given. It runs in the payment's
+     *     transaction, so it can lock what the decision depends on, or refuse.
+     * @param alongside saves the other change in the same transaction, once the payment is saved
+     */
+    Reply pay(
+            TenantId tenant,
+            IdempotencyKey key,
+            RequestFingerprint fingerprint,
+            Responses responses,
+            Function<Instant, NewPayment> request,
+            Consumer<Payment> alongside) {
+        return handle(tenant, key, fingerprint, responses, () -> terms(tenant, request), alongside);
+    }
+
+    private PaymentTerms terms(TenantId tenant, Function<Instant, NewPayment> request) {
+        Instant now = changes.now();
+        NewPayment wanted = request.apply(now);
+        return PaymentTerms.of(
+                new PaymentId(ids.next()),
                 tenant,
-                key,
-                fingerprint,
-                responses,
-                () -> PaymentTerms.of(
-                        new PaymentId(ids.next()),
-                        tenant,
-                        request.type(),
-                        request.payer(),
-                        payee(tenant, request),
-                        request.amount(),
-                        request.reference(),
-                        feeBasisPoints,
-                        changes.now()));
+                wanted.type(),
+                wanted.payer(),
+                payee(tenant, wanted),
+                wanted.amount(),
+                wanted.reference(),
+                feeBasisPoints,
+                now);
     }
 
     /** Looked up in the payment's own transaction, so a retry doesn't depend on what the address does later. */
@@ -148,15 +169,21 @@ public final class PaymentService {
             Money amount,
             String reference,
             Responses responses) {
-        return handle(tenant, key, fingerprint, responses, () -> {
-            // Refunds of one payment take turns here. Otherwise two could both fit under the cap
-            // on their own and exceed it together (invariant I16).
-            Payment original = payments.lock(id)
-                    .filter(payment -> payment.tenant().equals(tenant))
-                    .orElseThrow(() -> new UnknownPayment(id));
-            requireRefundable(original, amount);
-            return original.terms().refund(new PaymentId(ids.next()), amount, reference, changes.now());
-        });
+        return handle(
+                tenant,
+                key,
+                fingerprint,
+                responses,
+                () -> {
+                    // Refunds of one payment take turns here. Otherwise two could both fit under the cap
+                    // on their own and exceed it together (invariant I16).
+                    Payment original = payments.lock(id)
+                            .filter(payment -> payment.tenant().equals(tenant))
+                            .orElseThrow(() -> new UnknownPayment(id));
+                    requireRefundable(original, amount);
+                    return original.terms().refund(new PaymentId(ids.next()), amount, reference, changes.now());
+                },
+                _ -> {});
     }
 
     private void requireRefundable(Payment original, Money amount) {
@@ -191,8 +218,9 @@ public final class PaymentService {
             IdempotencyKey key,
             RequestFingerprint fingerprint,
             Responses responses,
-            Supplier<PaymentTerms> terms) {
-        Begun begun = transactions.inTransaction(() -> begin(tenant, key, fingerprint, responses, terms));
+            Supplier<PaymentTerms> terms,
+            Consumer<Payment> alongside) {
+        Begun begun = transactions.inTransaction(() -> begin(tenant, key, fingerprint, responses, terms, alongside));
         if (begun.response() != null) {
             return new Reply(begun.response(), begun.replayed());
         }
@@ -206,7 +234,8 @@ public final class PaymentService {
             IdempotencyKey key,
             RequestFingerprint fingerprint,
             Responses responses,
-            Supplier<PaymentTerms> terms) {
+            Supplier<PaymentTerms> terms,
+            Consumer<Payment> alongside) {
         Optional<RequestStore.Earlier> earlier = requests.begin(tenant, key);
         if (earlier.isPresent()) {
             if (!earlier.get().fingerprint().equals(fingerprint)) {
@@ -219,6 +248,7 @@ public final class PaymentService {
             payments.insert(payment);
             audit.changed("payment " + payment.id());
             requests.insert(tenant, key, fingerprint, payment.id(), null, changes.now());
+            alongside.accept(payment);
             return new Begun(payment, payment.id(), null, false);
         } catch (PaymentException refusal) {
             // An answer like any other. A refund that is refused now mustn't succeed on a retry

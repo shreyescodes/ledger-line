@@ -3,10 +3,12 @@ package dev.ledgerline.payment.adapter.in.web;
 import dev.ledgerline.payment.domain.PaymentException;
 import dev.ledgerline.payment.domain.PaymentException.AccountNotAllowed;
 import dev.ledgerline.payment.domain.PaymentException.AddressTaken;
+import dev.ledgerline.payment.domain.PaymentException.CollectRequestClosed;
 import dev.ledgerline.payment.domain.PaymentException.InvalidPayment;
 import dev.ledgerline.payment.domain.PaymentException.NotRefundable;
 import dev.ledgerline.payment.domain.PaymentException.RefundTooLarge;
 import dev.ledgerline.payment.domain.PaymentException.UnknownAddress;
+import dev.ledgerline.payment.domain.PaymentException.UnknownCollectRequest;
 import dev.ledgerline.payment.domain.PaymentException.UnknownPayment;
 import java.net.URI;
 import org.springframework.http.HttpStatus;
@@ -27,6 +29,10 @@ final class PaymentProblems {
                 of(HttpStatus.UNPROCESSABLE_CONTENT, "account-not-allowed", "Account not allowed", e);
             case UnknownAddress e -> of(HttpStatus.NOT_FOUND, "unknown-address", "Unknown payment address", e);
             case AddressTaken e -> of(HttpStatus.CONFLICT, "address-taken", "Payment address taken", e);
+            case UnknownCollectRequest e ->
+                of(HttpStatus.NOT_FOUND, "unknown-collect-request", "Unknown collect request", e);
+            case CollectRequestClosed e ->
+                of(HttpStatus.CONFLICT, "collect-request-closed", "Collect request closed", e);
             case RefundTooLarge e -> of(HttpStatus.UNPROCESSABLE_CONTENT, "refund-too-large", "Refund too large", e);
         };
     }
