@@ -320,7 +320,8 @@ it is not a production capacity figure. Acceptance evidence so far:
   [local run](docs/results/stage-5-local-run.md)
 - Stage 6: [CI run](docs/results/stage-6-ci.md) and
   [local run](docs/results/stage-6-local-run.md)
-- Stage 7: [local run](docs/results/stage-7-local-run.md) and
+- Stage 7: [CI run](docs/results/stage-7-ci.md),
+  [local run](docs/results/stage-7-local-run.md) and
   [cost of tenant isolation](docs/results/stage-7-isolation-cost.md)
 
 ## Repository layout
