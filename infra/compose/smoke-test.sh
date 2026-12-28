@@ -6,12 +6,18 @@
 # a payment whose answer the PSP loses being completed and posted exactly once,
 # a mistake in the PSP's settlement file being found, parked and resolved,
 # Prometheus scraping all services, Grafana wired to Prometheus,
+# logs that name the payment, one trace from the request through Kafka,
+# alert rules that work, and data in every chart of the dashboards,
 # Keycloak's tokens deciding who may do what, for which tenant,
 # the audit log saying who asked, and Redis counting each tenant's requests,
 # a customer approving a merchant's collect request,
 # and webhooks that can't be sent into our own network.
 set -euo pipefail
 cd "$(dirname "$0")"
+command -v jq > /dev/null || {
+    echo "the smoke test needs jq" >&2
+    exit 1
+}
 set -a
 # shellcheck disable=SC1091
 source .env
@@ -145,6 +151,21 @@ expected="CUSTOMER_WALLET -10000, FEE_REVENUE -800, MERCHANT -39200, PSP_CLEARIN
 [[ "$balances" == "$expected" ]] || fail "expected the balances '$expected', found '$balances'"
 ok "the ledger has each payment once (debits minus credits): $balances"
 
+# The log line about that payment says whose it is, and to which trace it belongs.
+line=$(compose logs --no-log-prefix payment-service | jq -Rrc "fromjson? | select(.paymentId == \"$payment\" and (.message | contains(\"COMPLETED\")))")
+[[ "$(jq -r .tenantId <<< "$line")" == "$tenant" ]] || fail "no log line says that $payment is completed: '$line'"
+trace=$(jq -r .traceId <<< "$line")
+# The same trace is in the payment's row, in the ledger's events, and in Kafka's header.
+[[ "$(sql payment "select split_part(traceparent, '-', 2) from payment where id = '$payment'")" == "$trace" ]] ||
+    fail "the payment isn't in trace $trace"
+[[ "$(sql ledger "select count(*) > 0 from outbox where split_part(traceparent, '-', 2) = '$trace'")" == "t" ]] ||
+    fail "the ledger's events aren't in trace $trace"
+in_kafka=$(compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
+    --topic payment.events --from-beginning --timeout-ms 5000 --formatter-property print.headers=true 2> /dev/null |
+    grep "$payment" | grep -c "traceparent:00-$trace-" || true)
+[[ "$in_kafka" == "1" ]] || fail "expected the payment's event once in kafka with trace $trace, found $in_kafka"
+ok "logs name the payment, and one trace leads from it to the ledger and through kafka: $trace"
+
 # Who may see that payment? status <curl arguments...> prints only the status code.
 status() { curl -sS -o /dev/null -w '%{http_code}' "$@"; }
 own=$(CLIENT_SECRET=$CLIENT_SECRET ./token.sh "$CLIENT_ID")
@@ -239,5 +260,35 @@ curl -fsS -u "$GRAFANA_ADMIN_USER:$GRAFANA_ADMIN_PASSWORD" \
     "http://localhost:${GRAFANA_HOST_PORT:-3000}/api/datasources/uid/prometheus/health" | grep -q '"status":"OK"' ||
     fail "grafana can't reach its prometheus data source"
 ok "grafana reaches prometheus"
+
+rules=$(curl -fsS http://localhost:9090/api/v1/rules | jq -r '[.data.groups[].rules[]] |
+    "\(map(select(.type == "alerting")) | length) alerts, \(map(select(.health != "ok" and .health != "unknown")) | length) broken rules"')
+[[ "$rules" == "$(cat prometheus/rules/*.yml | grep -c -- '- alert:') alerts, 0 broken rules" ]] || fail "prometheus has $rules"
+ok "prometheus knows our rules: $rules"
+
+# Every chart has data. It takes some traffic for a while, because a rate needs two scrapes. These
+# two are empty when all is well.
+fine_if_empty="Alerts that are firing|Endpoints that failed"
+charts=$(jq -r --arg skip "$fine_if_empty" '.title as $board | .panels[] | select(.targets) |
+    select(.title | test($skip) | not) | .title as $chart | .targets[] | [$board, $chart, .expr] | join("\t")' grafana/dashboards/*.json)
+total=$(wc -l <<< "$charts" | tr -d ' ')
+charts_have_data() {
+    local board chart query answer missing=""
+    post as_tenant "$payments/v1/payments" "$(new_uuid)" "$body" > /dev/null || true
+    while IFS=$'\t' read -r board chart query; do
+        query=${query//\$__rate_interval/5m}
+        query=${query//\$__range/1h}
+        query=${query//\$application/payment-service}
+        answer=$(curl -sS -G http://localhost:9090/api/v1/query --data-urlencode "query=$query")
+        # NaN is what a share of nothing gives, so it isn't data.
+        jq -e '[.data.result[]? | select(.value[1] != "NaN")] | length > 0' <<< "$answer" > /dev/null ||
+            missing+="$board"$'\t'"$chart"$'\t'"$query"$'\n'
+    done <<< "$charts"
+    charts=${missing%$'\n'}
+    [[ -z "$charts" ]]
+}
+body="{\"type\": \"PAYMENT\", \"payerAccountId\": \"$alice\", \"payeeAccountId\": \"$shop\", \"amount\": 100, \"currency\": \"INR\"}"
+retry 120 charts_have_data || fail "charts without data:"$'\n'"$charts"
+ok "every chart has data: $total queries"
 
 echo "SMOKE TEST PASSED"
