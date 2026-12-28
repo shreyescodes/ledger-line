@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
@@ -46,6 +47,9 @@ class TenantIsolationIntegrationTest {
     @DatabaseOwner
     private JdbcTemplate owner;
 
+    @LocalServerPort
+    private int port;
+
     private TenantTables tables;
 
     @BeforeEach
@@ -54,6 +58,7 @@ class TenantIsolationIntegrationTest {
         for (UUID tenant : List.of(a, b)) {
             assertThat(inbox.once("test", event(tenant), () -> notifications.add(notification(tenant))))
                     .isTrue();
+            var _ = new Merchant(port, tenant).register("https://shop.example/hooks");
         }
     }
 
@@ -81,7 +86,14 @@ class TenantIsolationIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"UPDATE notification SET amount = 1", "DELETE FROM notification", "DELETE FROM inbox"})
+    @ValueSource(
+            strings = {
+                "UPDATE notification SET amount = 1",
+                "DELETE FROM notification",
+                "DELETE FROM inbox",
+                "UPDATE webhook_endpoint SET url = 'https://elsewhere.example/'",
+                "DELETE FROM webhook_endpoint"
+            })
     void theServiceItselfMayNot(String sql) {
         assertThatThrownBy(() -> TenantScope.run(a, () -> service.execute(sql)))
                 .rootCause()

@@ -4,6 +4,7 @@ import dev.ledgerline.messaging.EventTopics;
 import dev.ledgerline.testsupport.containers.KafkaContainerConfiguration;
 import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
+import dev.ledgerline.testsupport.token.TokenIssuerConfiguration;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -28,11 +29,15 @@ import org.springframework.kafka.config.TopicBuilder;
             "notification.retry.attempts=4",
             "notification.retry.delay=200",
             "notification.retry.multiplier=2",
-            "spring.datasource.hikari.connection-timeout=1000"
+            "spring.datasource.hikari.connection-timeout=1000",
+            "notification.webhooks.key=test-only-key-for-webhook-secrets",
+            // Receivers in tests run on this machine. PublicInternetOnlyTest checks what is allowed otherwise.
+            "notification.webhooks.allow-any-target=true"
         })
 @Import({
     PostgresWithAppRoleConfiguration.class,
     KafkaContainerConfiguration.class,
+    TokenIssuerConfiguration.class,
     NotificationIntegrationTest.LedgerTopic.class
 })
 @interface NotificationIntegrationTest {
