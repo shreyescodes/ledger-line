@@ -1,7 +1,6 @@
 package dev.ledgerline.payment.application;
 
 import dev.ledgerline.common.idempotency.IdempotencyKey;
-import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.payment.domain.Chargeback;
 import dev.ledgerline.payment.domain.Incident;
 import dev.ledgerline.payment.domain.Payment;
@@ -53,7 +52,7 @@ public final class ChargebackProcessor {
     public void runDue() {
         Instant now = changes.now();
         for (Chargeback chargeback : chargebacks.claimDue(now, now.plus(options.lease()), BATCH)) {
-            TenantScope.run(chargeback.tenant().value(), () -> tryToPost(chargeback));
+            PaymentScope.run(chargeback.tenant(), chargeback.payment(), () -> tryToPost(chargeback));
         }
     }
 

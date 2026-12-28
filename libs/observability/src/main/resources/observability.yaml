@@ -1,0 +1,21 @@
+# Shared by all services, which import it in their application.yaml. What is set here wins over the
+# service's own file, so only put things here that must be the same everywhere.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-components: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+logging:
+  level:
+    # Each Kafka client prints its 100 settings when it starts, and drowns everything else.
+    org.apache.kafka.common.config.AbstractConfig: warn
+    org.apache.kafka.common.utils.AppInfoParser: warn

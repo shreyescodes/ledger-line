@@ -1,6 +1,8 @@
 spring:
   application:
     name: reconciliation-service
+  config:
+    import: classpath:observability.yaml
   datasource:
     url: jdbc:postgresql://localhost:5432/reconciliation
     username: reconciliation_app
@@ -99,19 +101,10 @@ reconciliation:
     connect-timeout: PT1S
     read-timeout: PT60S
 
+# The rest is the same for all services, see observability.yaml.
 management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, prometheus
   endpoint:
     health:
-      probes:
-        enabled: true
-      show-components: always
       group:
         readiness:
           include: readinessState, db
-  metrics:
-    tags:
-      application: ${spring.application.name}

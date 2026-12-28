@@ -1,5 +1,6 @@
 package dev.ledgerline.common.tenant;
 
+import dev.ledgerline.common.log.LogContext;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,6 +13,8 @@ import java.util.UUID;
  * <p>It is a {@link ScopedValue}, not a {@code ThreadLocal}: the binding ends with the block, so it
  * can't leak into the next request on a pooled thread. It isn't handed on to other threads either.
  * Work given to an executor has no tenant until someone binds one, and the database refuses it.
+ *
+ * <p>All log lines written in the scope name the tenant (see {@link LogContext}).
  */
 public final class TenantScope {
 
@@ -27,13 +30,19 @@ public final class TenantScope {
      */
     public static <R, X extends Throwable> R call(UUID tenant, ScopedValue.CallableOp<? extends R, X> work) throws X {
         refuseToSwitch(tenant);
-        return ScopedValue.where(CURRENT, tenant).call(work);
+        return LogContext.call(
+                LogContext.TENANT,
+                tenant,
+                () -> ScopedValue.where(CURRENT, tenant).call(work));
     }
 
     /** Like {@link #call}, for work without a result. */
     public static void run(UUID tenant, Runnable work) {
         refuseToSwitch(tenant);
-        ScopedValue.where(CURRENT, tenant).run(work);
+        LogContext.run(
+                LogContext.TENANT,
+                tenant,
+                () -> ScopedValue.where(CURRENT, tenant).run(work));
     }
 
     /** The tenant in scope; empty outside any scope. */

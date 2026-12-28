@@ -1,6 +1,8 @@
 spring:
   application:
     name: payment-service
+  config:
+    import: classpath:observability.yaml
   datasource:
     url: jdbc:postgresql://localhost:5432/payment
     username: payment_app
@@ -134,19 +136,10 @@ messaging:
     send-timeout: PT30S
     retention: P7D
 
+# The rest is the same for all services, see observability.yaml.
 management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, prometheus
   endpoint:
     health:
-      probes:
-        enabled: true
-      show-components: always
       group:
         readiness:
           include: readinessState, db
-  metrics:
-    tags:
-      application: ${spring.application.name}

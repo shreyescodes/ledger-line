@@ -40,3 +40,4 @@ New ADRs start from [template.md](template.md).
 | [0033](0033-payment-addresses-lead-to-one-account-forever.md) | A payment address leads to one account forever, and only payment-service knows it | Accepted | 5b |
 | [0034](0034-collect-requests-are-decided-once.md) | Merchants ask, customers decide once, and approving creates the payment | Accepted | 5b |
 | [0035](0035-signed-webhooks-to-merchants.md) | Webhooks to merchants are queued with the event, signed, and sent until they arrive | Accepted | 5b |
+| [0036](0036-logs-say-what-they-are-about.md) | Containers log JSON, and every line says which tenant and payment it is about | Proposed | 8 |

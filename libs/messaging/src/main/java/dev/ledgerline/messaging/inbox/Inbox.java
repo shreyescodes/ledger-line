@@ -1,6 +1,7 @@
 package dev.ledgerline.messaging.inbox;
 
 import dev.ledgerline.common.event.EventEnvelope;
+import dev.ledgerline.common.log.LogContext;
 import dev.ledgerline.common.tenant.TenantScope;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -45,15 +46,9 @@ public final class Inbox {
      */
     public boolean once(String consumer, EventEnvelope<?> event, Runnable effect) {
         // The scope comes first: the transaction's connection learns its tenant when it is borrowed.
-        return TenantScope.call(
+        return TenantScope.<Boolean, RuntimeException>call(
                 event.tenantId(),
-                () -> Boolean.TRUE.equals(transactions.execute(status -> {
-                    if (!record(consumer, event)) {
-                        return false;
-                    }
-                    effect.run();
-                    return true;
-                })));
+                () -> LogContext.call(LogContext.EVENT, event.id(), () -> handle(consumer, event, effect)));
     }
 
     /**
@@ -71,6 +66,16 @@ public final class Inbox {
                 .param("cutoff", Timestamp.from(cutoff))
                 .param("limit", limit)
                 .update();
+    }
+
+    private boolean handle(String consumer, EventEnvelope<?> event, Runnable effect) {
+        return Boolean.TRUE.equals(transactions.execute(status -> {
+            if (!record(consumer, event)) {
+                return false;
+            }
+            effect.run();
+            return true;
+        }));
     }
 
     private boolean record(String consumer, EventEnvelope<?> event) {

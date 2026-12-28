@@ -1,6 +1,8 @@
 spring:
   application:
     name: mock-psp
+  config:
+    import: classpath:observability.yaml
   threads:
     virtual:
       # A request that is never answered would otherwise block one of a limited number of threads.
@@ -25,19 +27,10 @@ psp:
     max-attempts: 8
     first-pause: PT0.5S
 
+# The rest is the same for all services, see observability.yaml.
 management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, prometheus
   endpoint:
     health:
-      probes:
-        enabled: true
-      show-components: always
       group:
         readiness:
           include: readinessState
-  metrics:
-    tags:
-      application: ${spring.application.name}

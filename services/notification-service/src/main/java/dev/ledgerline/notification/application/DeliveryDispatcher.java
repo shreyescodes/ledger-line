@@ -1,5 +1,6 @@
 package dev.ledgerline.notification.application;
 
+import dev.ledgerline.common.log.LogContext;
 import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.common.webhook.StandardWebhook;
 import dev.ledgerline.notification.application.DeliveryStore.Due;
@@ -87,7 +88,10 @@ public final class DeliveryDispatcher {
             var _ = underWay.merge(endpoint, 1, Integer::sum);
             var _ = workers.submit(() -> {
                 try {
-                    send(due);
+                    TenantScope.run(
+                            due.delivery().tenant(),
+                            () -> LogContext.run(
+                                    LogContext.WEBHOOK, due.delivery().id(), () -> send(due)));
                 } finally {
                     var _ = underWay.computeIfPresent(endpoint, (_, count) -> count == 1 ? null : count - 1);
                 }
@@ -100,7 +104,7 @@ public final class DeliveryDispatcher {
         try {
             Answer answer = sender.send(sign(due));
             WebhookDelivery after = delivery.after(answer, clock.instant(), options.retries(), random);
-            TenantScope.run(delivery.tenant(), () -> save(delivery, answer, after));
+            save(delivery, answer, after);
             meter.attempted(answer, after);
             if (after.state() == State.DEAD) {
                 LOG.warn(

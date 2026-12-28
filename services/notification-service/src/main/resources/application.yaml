@@ -1,6 +1,8 @@
 spring:
   application:
     name: notification-service
+  config:
+    import: classpath:observability.yaml
   datasource:
     url: jdbc:postgresql://localhost:5432/notification
     username: notification_app
@@ -91,19 +93,10 @@ messaging:
   inbox:
     retention: P30D
 
+# The rest is the same for all services, see observability.yaml.
 management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, prometheus
   endpoint:
     health:
-      probes:
-        enabled: true
-      show-components: always
       group:
         readiness:
           include: readinessState, db
-  metrics:
-    tags:
-      application: ${spring.application.name}
