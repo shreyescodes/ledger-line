@@ -316,7 +316,7 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 3 | Idempotency, holds, state machine | done (`v0.3`) |
 | 4 | Events: transactional outbox, Kafka, inbox, DLQ | done (`v0.4`) |
 | 5 | Payments, mock PSP, saga, Resilience4j, webhooks | done (`v0.5`) |
-| 5b | Payment addresses and collect requests (stretch), signed webhooks to merchants | done |
+| 5b | Payment addresses and collect requests (stretch), signed webhooks to merchants | done (`v0.7.1`) |
 | 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
 | 8 | Observability and SLOs | |
@@ -364,7 +364,7 @@ it is not a production capacity figure. Acceptance evidence so far:
   [cost of the outbox](docs/results/stage-4-outbox-cost.md)
 - Stage 5: [CI run](docs/results/stage-5-ci.md) and
   [local run](docs/results/stage-5-local-run.md)
-- Stage 5b: [local run](docs/results/stage-5b-local-run.md)
+- Stage 5b: [CI run](docs/results/stage-5b-ci.md) and [local run](docs/results/stage-5b-local-run.md)
 - Stage 6: [CI run](docs/results/stage-6-ci.md) and
   [local run](docs/results/stage-6-local-run.md)
 - Stage 7: [CI run](docs/results/stage-7-ci.md),

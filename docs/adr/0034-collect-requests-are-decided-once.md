@@ -1,6 +1,6 @@
 # ADR-0034: Merchants ask, customers decide once, and approving creates the payment
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 - **Stage:** 5b
 
