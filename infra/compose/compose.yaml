@@ -222,8 +222,11 @@ services:
     image: ledgerline/notification-service:local
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification
-      SPRING_DATASOURCE_USERNAME: notification_service
-      SPRING_DATASOURCE_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
+      SPRING_DATASOURCE_USERNAME: notification_app
+      SPRING_DATASOURCE_PASSWORD: ${APP_DB_PASSWORD:?copy it from .env.example to .env}
+      SPRING_FLYWAY_USER: notification_service
+      SPRING_FLYWAY_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
+      NOTIFICATION_JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?copy it from .env.example to .env}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     ports:
       - "127.0.0.1:8085:8080"

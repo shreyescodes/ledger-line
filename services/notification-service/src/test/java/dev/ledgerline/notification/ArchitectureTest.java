@@ -4,6 +4,7 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.junit.ArchTests;
+import com.tngtech.archunit.lang.ArchRule;
 import dev.ledgerline.testsupport.architecture.LedgerlineArchitectureRules;
 
 @AnalyzeClasses(packages = "dev.ledgerline.notification", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -11,4 +12,8 @@ class ArchitectureTest {
 
     @ArchTest
     static final ArchTests LEDGERLINE_RULES = ArchTests.in(LedgerlineArchitectureRules.class);
+
+    /** Nobody here does; the inbox's cleanup is the library's. */
+    @ArchTest
+    static final ArchRule CROSS_TENANT_CODE = LedgerlineArchitectureRules.onlyTheseWorkAcrossTenants();
 }

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.reset;
 
 import dev.ledgerline.messaging.EventTopics;
 import dev.ledgerline.notification.application.NotificationStore;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import dev.ledgerline.testsupport.events.EventSchemas;
 import dev.ledgerline.testsupport.events.TopicReader;
 import java.time.Duration;
@@ -42,6 +43,7 @@ class LedgerEventsIntegrationTest {
     private KafkaContainer broker;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @Autowired

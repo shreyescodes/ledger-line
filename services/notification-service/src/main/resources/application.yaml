@@ -3,11 +3,18 @@ spring:
     name: notification-service
   datasource:
     url: jdbc:postgresql://localhost:5432/notification
-    username: notification_service
-    password: ${NOTIFICATION_DB_PASSWORD:}
+    username: notification_app
+    password: ${NOTIFICATION_APP_DB_PASSWORD:}
     hikari:
       # Notice a lost database quickly; the listener then waits for it (ADR-0019).
       connection-timeout: 5000
+  # Migrations run as the database owner, which then grants the other two roles what they need.
+  flyway:
+    user: notification_service
+    password: ${NOTIFICATION_MIGRATION_DB_PASSWORD:}
+    placeholders:
+      app_role: notification_app
+      jobs_role: notification_jobs
   kafka:
     bootstrap-servers: localhost:19092
     admin:
@@ -25,6 +32,13 @@ spring:
         # partitions; that only causes repeats, and the inbox recognises those (ADR-0019).
         session.timeout.ms: 15000
         heartbeat.interval.ms: 5000
+
+# The role for jobs that work across tenants: forgetting old events.
+tenancy:
+  every-tenant:
+    username: notification_jobs
+    password: ${NOTIFICATION_JOBS_DB_PASSWORD:}
+    pool-size: 2
 
 server:
   port: 8085

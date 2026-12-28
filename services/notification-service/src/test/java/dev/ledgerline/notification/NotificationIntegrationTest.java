@@ -2,7 +2,7 @@ package dev.ledgerline.notification;
 
 import dev.ledgerline.messaging.EventTopics;
 import dev.ledgerline.testsupport.containers.KafkaContainerConfiguration;
-import dev.ledgerline.testsupport.containers.PostgresContainerConfiguration;
+import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -31,7 +31,7 @@ import org.springframework.kafka.config.TopicBuilder;
             "spring.datasource.hikari.connection-timeout=1000"
         })
 @Import({
-    PostgresContainerConfiguration.class,
+    PostgresWithAppRoleConfiguration.class,
     KafkaContainerConfiguration.class,
     NotificationIntegrationTest.LedgerTopic.class
 })
