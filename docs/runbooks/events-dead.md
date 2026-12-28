@@ -7,7 +7,7 @@
 ## Look
 
 1. What it is, and why it failed: [dead letters](README.md#kafka). The headers have the exception.
-2. How many: **events and webhooks** → *Events given up*.
+2. How many, when, and by which consumer: **events and webhooks** → *Events given up per minute*. The alert stays for an hour, so look for new ones.
 
 ## What it can be, and what to do
 

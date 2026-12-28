@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Checks the alerts without a running stack: the rules are valid, their tests pass, and every alert
-# has a test and a runbook. Uses promtool, or the Prometheus image of the local stack.
+# Checks the alerts without a running stack: the rules are valid, their tests pass, every alert has a
+# test and a runbook, and the charts that the runbooks name exist. Needs jq, and promtool or Docker for
+# the Prometheus image of the local stack.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rules=infra/compose/prometheus/rules
@@ -36,6 +37,16 @@ for file in "$runbooks"/*.md; do
     name=$(basename "$file" .md)
     [[ $name == README ]] || grep -qx -- "$name" <<< "$wanted" || fail "no alert leads to $file"
 done
+# Charts are in *italics*, dashboards in **bold**. The beginning of a chart's name is enough.
+charts=$(jq -r '.panels[].title' infra/compose/grafana/dashboards/*.json)
+for file in "$runbooks"/*.md; do
+    [[ $file == */README.md ]] && continue
+    while read -r chart; do
+        awk -v name="$chart" 'index($0, name) == 1 { found = 1 } END { exit !found }' <<< "$charts" ||
+            fail "$file: there is no chart \"$chart\""
+    done < <(sed 's/\*\*[^*]*\*\*//g' "$file" | grep -oE '\*[^* ][^*]*\*' | tr -d '*')
+done
+
 echo "ok    $(wc -l <<< "$alerts" | tr -d ' ') alerts, each with a test, and $(wc -l <<< "$wanted" | tr -d ' ') runbooks"
 
 run_promtool check rules $rules/*.yml

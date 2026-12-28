@@ -7,7 +7,7 @@
 ## Look
 
 1. Which ones: `GET /v1/payments/unresolved` at payment-service, or [unfinished payments](README.md#database), state `PSP_UNKNOWN`.
-2. **payments** → *Calls to the PSP per second*: does the PSP answer now?
+2. **payments** → *Payments sent to the PSP, per second*: does the PSP answer now?
 
 ## What it can be, and what to do
 

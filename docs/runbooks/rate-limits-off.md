@@ -6,8 +6,9 @@
 
 ## Look
 
-1. `docker compose -f infra/compose/compose.yaml ps redis`, then its log.
-2. **overview** → *Requests per second*: does somebody use the chance?
+1. **payments** → *Requests without a rate limit*: since when, and is it every request?
+2. `docker compose -f infra/compose/compose.yaml ps redis`, then its log.
+3. **overview** → *Requests per second*: does somebody use the chance?
 
 ## What it can be, and what to do
 
@@ -19,4 +20,4 @@
 
 ## It's over when
 
-**payments** → *Requests refused* may show `too-many-requests` again.
+*Requests without a rate limit* is back at 0.

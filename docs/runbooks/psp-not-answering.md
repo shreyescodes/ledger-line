@@ -7,7 +7,7 @@
 ## Look
 
 1. **payments** → *Circuit breakers*: payments (`psp-submit`), status checks (`psp-status`), or both?
-2. **payments** → *Calls to the PSP per second* and *How long the PSP takes*: errors, or slow?
+2. **payments** → *Payments sent to the PSP, per second* and *How long the PSP takes*: errors, or slow?
 3. **overview** → *Calls that fail*: only to the PSP, or do calls to everyone fail? Then it's our network.
 
 ## What it can be, and what to do

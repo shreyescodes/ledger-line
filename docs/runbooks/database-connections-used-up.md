@@ -7,7 +7,7 @@
 ## Look
 
 1. **one service** → *Database connections*. All in use, or none?
-2. **overview**: only one service, or all? They have databases of their own, but one Postgres.
+2. **overview** → *Threads waiting for the database*: only one service, or all? They have databases of their own, but one Postgres.
 3. What the connections do: [slow queries and locks](README.md#database).
 
 ## What it can be, and what to do

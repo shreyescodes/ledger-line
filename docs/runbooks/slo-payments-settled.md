@@ -7,7 +7,7 @@
 ## Look
 
 1. **payments** → *Unfinished payments, waiting …* says for what.
-2. **payments** → *Circuit breakers*, *Calls to the PSP per second* and *How long the PSP takes*.
+2. **payments** → *Circuit breakers*, *Payments sent to the PSP, per second* and *How long the PSP takes*.
 3. **payments** → *How long the ledger takes*.
 
 ## What it can be, and what to do

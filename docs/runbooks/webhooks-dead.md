@@ -6,7 +6,7 @@
 
 ## Look
 
-1. **events and webhooks** → *Webhook attempts per minute, by the merchant's answer*: one merchant, or do all refuse?
+1. **events and webhooks** → *Webhook attempts per minute, by answer*: one merchant, or do all refuse?
 2. Which ones: [webhooks that were given up](README.md#database). `last_answer` says what the server said.
 
 ## What it can be, and what to do
