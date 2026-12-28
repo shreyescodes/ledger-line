@@ -39,3 +39,4 @@ New ADRs start from [template.md](template.md).
 | [0032](0032-rate-limits-in-redis.md) | Each tenant has a token bucket in Redis, and payments go on without it | Accepted | 7 |
 | [0033](0033-payment-addresses-lead-to-one-account-forever.md) | A payment address leads to one account forever, and only payment-service knows it | Proposed | 5b |
 | [0034](0034-collect-requests-are-decided-once.md) | Merchants ask, customers decide once, and approving creates the payment | Proposed | 5b |
+| [0035](0035-signed-webhooks-to-merchants.md) | Webhooks to merchants are queued with the event, signed, and sent until they arrive | Proposed | 5b |

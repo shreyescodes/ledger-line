@@ -60,5 +60,5 @@ A customer has 30 minutes, or what the merchant sets, from one minute to 30 days
 - Nothing limits how many requests one merchant sends to one customer, except the rate
   limit for the whole tenant.
 - Proven by `CollectRequestIntegrationTest`. Its race has 40 rounds in which 8
-  approvals, 8 declines and the end of the time arrive together. It fails if the row
-  lock is removed.
+  approvals, 8 declines and the expiry job arrive together, and in 26 of them the time
+  runs out as well. It fails if the row lock is removed.
