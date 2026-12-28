@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ledgerline.payment.application.RequestStore;
 import dev.ledgerline.payment.application.WebhookEvents;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.net.http.HttpResponse;
@@ -52,6 +53,7 @@ class PaymentApiIntegrationTest {
     private WebhookEvents webhooks;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @LocalServerPort
@@ -163,7 +165,7 @@ class PaymentApiIntegrationTest {
     void oldKeysAndEventsAreForgotten() {
         shop.pay("P2P", shop.alice, shop.bob, 1_000);
         UUID event = UUID.randomUUID();
-        String webhook = PspWebhooks.updated(event, UUID.randomUUID(), "PROCESSING", 1);
+        String webhook = PspWebhooks.updated(event, UUID.randomUUID(), "DECLINED", 1);
         assertThat(shop.webhook(PspWebhooks.sign(webhook, clock), webhook)).isEqualTo(204);
 
         assertThat(requests.deleteOlderThan(clock.instant().minus(Duration.ofDays(3650)), 10))

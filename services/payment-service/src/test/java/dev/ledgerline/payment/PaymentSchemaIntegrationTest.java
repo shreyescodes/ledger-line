@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.ledgerline.payment.domain.PaymentState;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.util.Arrays;
@@ -34,6 +35,7 @@ class PaymentSchemaIntegrationTest {
     private CircuitBreakerRegistry breakers;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @LocalServerPort

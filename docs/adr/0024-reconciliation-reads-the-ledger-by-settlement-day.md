@@ -1,6 +1,6 @@
 # ADR-0024: Reconciliation reads the ledger over HTTP, by the day it recorded
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 - **Stage:** 6
 

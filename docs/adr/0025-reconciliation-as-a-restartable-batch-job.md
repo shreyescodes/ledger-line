@@ -1,6 +1,6 @@
 # ADR-0025: Reconciliation is one restartable batch job per tenant and day
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 - **Stage:** 6
 

@@ -2,6 +2,7 @@ package dev.ledgerline.e2e;
 
 import dev.ledgerline.testsupport.containers.ContainerImages;
 import dev.ledgerline.testsupport.containers.KafkaContainerConfiguration;
+import dev.ledgerline.testsupport.token.TokenIssuer;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
@@ -22,6 +23,8 @@ final class Infrastructure implements AutoCloseable {
             .withDatabaseName("postgres")
             .withUsername("postgres")
             .withEnv("SERVICE_DB_PASSWORD", PASSWORD)
+            .withEnv("APP_DB_PASSWORD", PASSWORD)
+            .withEnv("JOBS_DB_PASSWORD", PASSWORD)
             .withCopyFileToContainer(
                     MountableFile.forHostPath(System.getProperty("e2e.databases"), 0755),
                     "/docker-entrypoint-initdb.d/01-service-databases.sh");
@@ -47,14 +50,13 @@ final class Infrastructure implements AutoCloseable {
 
     /** A service with its own database, not started yet. */
     ServiceProcess service(String name, String database) throws IOException {
-        return service(name)
-                .with("spring.datasource.url", url(database))
+        ServiceProcess service = service(name);
+        TokenIssuer.shared().properties().forEach(service::with);
+        return service.with("spring.datasource.url", url(database))
                 .with("spring.datasource.password", PASSWORD)
+                .with("spring.flyway.password", PASSWORD)
+                .with("tenancy.every-tenant.password", PASSWORD)
                 .with("spring.kafka.bootstrap-servers", kafka());
-    }
-
-    ServiceProcess ledger() throws IOException {
-        return service("ledger-service", "ledger").with("spring.flyway.password", PASSWORD);
     }
 
     String kafka() {

@@ -32,13 +32,16 @@ final class PaymentStack implements AutoCloseable {
     PaymentStack(Class<?> test) throws IOException {
         infrastructure = new Infrastructure(test);
         infrastructure.start();
-        ledger = infrastructure.ledger();
+        ledger = infrastructure.service("ledger-service", "ledger");
         psp = infrastructure.service("mock-psp");
         payments = infrastructure.service("payment-service", "payment");
         psp.with("psp.webhook.url", payments.url("/psp/webhooks")).with("psp.webhook.secret", WEBHOOK_SECRET);
         payments.with("payment.ledger.url", ledger.url(""))
                 .with("payment.psp.url", psp.url(""))
-                .with("payment.webhooks.secrets", WEBHOOK_SECRET);
+                .with("payment.webhooks.secrets", WEBHOOK_SECRET)
+                // One tenant sends everything here. No Redis: each process counts on its own.
+                .with("payment.rate-limit.redis", "redis://localhost:1")
+                .with("payment.rate-limit.burst", "100000");
         reconciliation = infrastructure
                 .service("reconciliation-service", "reconciliation")
                 .with("reconciliation.ledger.url", ledger.url(""))
@@ -105,7 +108,7 @@ final class PaymentStack implements AutoCloseable {
     }
 
     ApiClient psp() {
-        return new ApiClient(psp, http, new UUID(0, 0));
+        return new ApiClient(psp, http, null);
     }
 
     JdbcTemplate paymentDb() {

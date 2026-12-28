@@ -3,6 +3,7 @@ package dev.ledgerline.messaging.config;
 import dev.ledgerline.messaging.EventCodec;
 import dev.ledgerline.messaging.outbox.Outbox;
 import dev.ledgerline.messaging.outbox.OutboxRelay;
+import dev.ledgerline.tenancy.EveryTenant;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.Map;
@@ -14,11 +15,9 @@ import org.springframework.boot.kafka.autoconfigure.DefaultKafkaProducerFactoryC
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * For services that publish events: {@code @Import} it, and create the {@code outbox} table in a
@@ -41,16 +40,22 @@ public class OutboxConfiguration {
         return new Outbox(jdbc, codec);
     }
 
+    /** On the jobs role: it moves every tenant's events, and nothing else may read or change them. */
     @Bean
     OutboxRelay outboxRelay(
-            JdbcClient jdbc,
-            PlatformTransactionManager transactionManager,
+            EveryTenant everyTenant,
             KafkaTemplate<String, String> kafka,
             Clock clock,
             OutboxProperties properties,
             MeterRegistry meters) {
         return new OutboxRelay(
-                jdbc, transactionManager, kafka::send, clock, properties.batchSize(), properties.sendTimeout(), meters);
+                everyTenant.jdbc(),
+                everyTenant.transactionManager(),
+                kafka::send,
+                clock,
+                properties.batchSize(),
+                properties.sendTimeout(),
+                meters);
     }
 
     @Bean

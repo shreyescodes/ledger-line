@@ -1,6 +1,6 @@
 # ADR-0026: Breaks are parked in suspense at once, and resolved by people
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 - **Stage:** 6
 
@@ -53,7 +53,8 @@ matter of time. And two sides of one payment can be days apart.
 
 - One mistake of the PSP usually causes two adjustments: into suspense, and out.
 - `MISSING_IN_PSP` is reported two days late, by design.
-- The operator's name comes from an `X-Operator` header, which anyone can fill in.
-  Stage 7 replaces it with the user from a verified token.
+- The operator's name came from an `X-Operator` header, which anyone could fill in.
+  Since Stage 7 it is the user from a verified token
+  ([ADR-0030](0030-tokens-name-the-tenant.md)).
 - Nobody has to approve a resolution a second time. A real company would want
   that above some amount.

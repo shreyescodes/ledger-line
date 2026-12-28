@@ -2,6 +2,8 @@ package dev.ledgerline.ledger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.ledgerline.common.tenant.TenantScope;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.Collections;
@@ -30,6 +32,7 @@ class IdempotentApiIntegrationTest {
     private int port;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -38,13 +41,14 @@ class IdempotentApiIntegrationTest {
     @Autowired
     private JsonMapper json;
 
-    private final UUID tenant = UUID.randomUUID();
+    private UUID tenant;
     private RestClient http;
     private String alice;
     private String bob;
 
     @BeforeEach
     void setUp() {
+        tenant = TenantScope.current().orElseThrow();
         http = RestClient.builder()
                 .baseUrl("http://localhost:" + port)
                 .defaultStatusHandler(HttpStatusCode::isError, (request, response) -> {})
@@ -250,7 +254,7 @@ class IdempotentApiIntegrationTest {
     private JsonNode account(String id) {
         return json.readTree(http.get()
                 .uri("/v1/accounts/" + id)
-                .header("X-Tenant-Id", tenant.toString())
+                .header("Authorization", LedgerTokens.of(tenant))
                 .retrieve()
                 .body(String.class));
     }
@@ -258,7 +262,7 @@ class IdempotentApiIntegrationTest {
     private void assertInvariants() {
         JsonNode report = json.readTree(http.get()
                 .uri("/v1/invariants")
-                .header("X-Tenant-Id", tenant.toString())
+                .header("Authorization", LedgerTokens.of(tenant))
                 .retrieve()
                 .body(String.class));
         assertThat(report.get("ok").asBoolean()).as("invariants: %s", report).isTrue();
@@ -268,7 +272,7 @@ class IdempotentApiIntegrationTest {
         return http.post()
                 .uri(path)
                 .headers(headers -> {
-                    headers.set("X-Tenant-Id", tenant.toString());
+                    headers.set("Authorization", LedgerTokens.of(tenant));
                     if (key != null) {
                         headers.set("Idempotency-Key", key);
                     }

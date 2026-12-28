@@ -1,7 +1,11 @@
 package dev.ledgerline.reconciliation;
 
-import dev.ledgerline.testsupport.containers.PostgresContainerConfiguration;
+import dev.ledgerline.reconciliation.application.BreakService;
+import dev.ledgerline.reconciliation.application.DayStore;
+import dev.ledgerline.reconciliation.application.ReportStore;
+import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
+import dev.ledgerline.testsupport.token.TokenIssuerConfiguration;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -33,7 +37,11 @@ import org.springframework.context.annotation.Primary;
             "reconciliation.chunk-size=3",
             "reconciliation.inquiries=2"
         })
-@Import({PostgresContainerConfiguration.class, ReconciliationIntegrationTest.Fakes.class})
+@Import({
+    PostgresWithAppRoleConfiguration.class,
+    TokenIssuerConfiguration.class,
+    ReconciliationIntegrationTest.Fakes.class
+})
 @interface ReconciliationIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -43,6 +51,21 @@ import org.springframework.context.annotation.Primary;
         @Primary
         Clock morningOfNovemberTenth() {
             return Clock.fixed(Instant.parse("2026-11-10T06:00:00Z"), ZoneOffset.UTC);
+        }
+
+        @Bean
+        InScope.Days daysInScope(DayStore days) {
+            return new InScope.Days(days);
+        }
+
+        @Bean
+        InScope.Reports reportsInScope(ReportStore reports) {
+            return new InScope.Reports(reports);
+        }
+
+        @Bean
+        InScope.Breaks breaksInScope(BreakService breaks) {
+            return new InScope.Breaks(breaks);
         }
 
         @Bean

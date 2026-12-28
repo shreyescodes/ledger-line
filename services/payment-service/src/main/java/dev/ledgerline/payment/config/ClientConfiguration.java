@@ -3,7 +3,10 @@ package dev.ledgerline.payment.config;
 import dev.ledgerline.payment.adapter.out.ledger.HttpLedger;
 import dev.ledgerline.payment.adapter.out.psp.PspClient;
 import dev.ledgerline.payment.adapter.out.psp.ResilientPspGateway;
+import dev.ledgerline.payment.adapter.out.redis.RedisRateLimiter;
 import dev.ledgerline.payment.application.PaymentDispatcher;
+import dev.ledgerline.security.ServiceTokens;
+import dev.ledgerline.security.config.ServiceTokenConfiguration;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.URI;
@@ -15,19 +18,23 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The HTTP clients for the ledger and the PSP. */
+/** The HTTP clients for the ledger and the PSP, and the connection to Redis. */
 @Configuration(proxyBeanMethods = false)
+@Import(ServiceTokenConfiguration.class)
 class ClientConfiguration {
 
     @Bean
-    HttpLedger ledger(PaymentProperties properties, JsonMapper json) {
+    HttpLedger ledger(PaymentProperties properties, JsonMapper json, ServiceTokens tokens) {
         PaymentProperties.LedgerClient ledger = properties.ledger();
-        return new HttpLedger(client(ledger.url(), ledger.connectTimeout(), ledger.readTimeout(), json));
+        return new HttpLedger(client(ledger.url(), ledger.connectTimeout(), ledger.readTimeout(), json)
+                .requestInterceptor(tokens.to("ledger"))
+                .build());
     }
 
     @Bean
@@ -44,8 +51,14 @@ class ClientConfiguration {
             JsonMapper json) {
         PaymentProperties.Psp psp = properties.psp();
         PspClient client = new PspClient(
-                client(psp.url(), psp.connectTimeout(), psp.resilience().timeLimit(), json));
+                client(psp.url(), psp.connectTimeout(), psp.resilience().timeLimit(), json)
+                        .build());
         return new ResilientPspGateway(client, workers, psp.resilience(), breakers, meters);
+    }
+
+    @Bean
+    RedisRateLimiter rateLimiter(PaymentProperties properties, MeterRegistry meters) {
+        return new RedisRateLimiter(properties.rateLimit(), meters);
     }
 
     /** Queued payments go out as soon as the breaker lets them, not only at the next poll. */
@@ -58,7 +71,7 @@ class ClientConfiguration {
     }
 
     /** Reads JSON like our own API does: an amount with a fraction is an error and isn't cut off. */
-    private static RestClient client(URI url, Duration connectTimeout, Duration readTimeout, JsonMapper json) {
+    private static RestClient.Builder client(URI url, Duration connectTimeout, Duration readTimeout, JsonMapper json) {
         // HTTP/1.1: over plain http the JDK client would otherwise ask for an upgrade to HTTP/2.
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -70,7 +83,6 @@ class ClientConfiguration {
                 .baseUrl(url.toString())
                 .requestFactory(factory)
                 .configureMessageConverters(
-                        converters -> converters.withJsonConverter(new JacksonJsonHttpMessageConverter(json)))
-                .build();
+                        converters -> converters.withJsonConverter(new JacksonJsonHttpMessageConverter(json)));
     }
 }

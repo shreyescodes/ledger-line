@@ -1,7 +1,5 @@
 package dev.ledgerline.reconciliation.adapter.in.web;
 
-import static dev.ledgerline.reconciliation.adapter.in.web.ReconciliationController.TENANT_HEADER;
-
 import dev.ledgerline.reconciliation.adapter.in.web.ApiTypes.BreakResponse;
 import dev.ledgerline.reconciliation.adapter.in.web.ApiTypes.BreaksResponse;
 import dev.ledgerline.reconciliation.adapter.in.web.ApiTypes.NoteRequest;
@@ -11,8 +9,9 @@ import dev.ledgerline.reconciliation.application.BreakStore;
 import dev.ledgerline.reconciliation.domain.Reason;
 import dev.ledgerline.reconciliation.domain.SettlementBreak;
 import dev.ledgerline.reconciliation.domain.TenantId;
+import dev.ledgerline.security.Caller;
+import dev.ledgerline.security.CurrentTenant;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -23,21 +22,17 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Breaks, and what people do about them. Every change names its operator in {@code X-Operator};
- * Stage 7 replaces that with the user from a verified token.
+ * Breaks, and what people do about them. The audit trail names the person from the verified token.
  */
 @RestController
 @RequestMapping("/v1/breaks")
 class BreakController {
 
-    private static final String OPERATOR_HEADER = "X-Operator";
-    private static final String OPERATOR = "[A-Za-z0-9._@-]{1,100}";
     private static final int MAX_PAGE = 200;
 
     private final BreakService breaks;
@@ -49,7 +44,7 @@ class BreakController {
     /** Oldest first. Pass {@code nextCursor} as {@code after} for more. */
     @GetMapping
     BreaksResponse list(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
+            @CurrentTenant UUID tenant,
             @RequestParam(required = false) SettlementBreak.State status,
             @RequestParam(required = false) Reason reason,
             @RequestParam(required = false) LocalDate date,
@@ -66,19 +61,19 @@ class BreakController {
     }
 
     @GetMapping("/{breakId}")
-    BreakResponse find(@RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable UUID breakId) {
+    BreakResponse find(@CurrentTenant UUID tenant, @PathVariable UUID breakId) {
         return withHistory(breaks.find(new TenantId(tenant), breakId));
     }
 
     /** Repeating it writes the note again, which does no harm in an audit trail. */
     @PostMapping("/{breakId}/notes")
     ResponseEntity<BreakResponse> addNote(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
-            @RequestHeader(OPERATOR_HEADER) @Pattern(regexp = OPERATOR) String operator,
+            @CurrentTenant UUID tenant,
+            Caller caller,
             @PathVariable UUID breakId,
             @Valid @RequestBody NoteRequest request) {
         TenantId tenantId = new TenantId(tenant);
-        breaks.addNote(tenantId, breakId, person(operator), request.note());
+        breaks.addNote(tenantId, breakId, person(caller), request.note());
         return ResponseEntity.status(HttpStatus.CREATED).body(withHistory(breaks.find(tenantId, breakId)));
     }
 
@@ -88,22 +83,22 @@ class BreakController {
      */
     @PutMapping("/{breakId}/resolution")
     ResponseEntity<BreakResponse> resolve(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
-            @RequestHeader(OPERATOR_HEADER) @Pattern(regexp = OPERATOR) String operator,
+            @CurrentTenant UUID tenant,
+            Caller caller,
             @PathVariable UUID breakId,
             @Valid @RequestBody ResolutionRequest request) {
         SettlementBreak resolved =
-                breaks.resolve(new TenantId(tenant), breakId, request.toResolution(), person(operator), request.note());
+                breaks.resolve(new TenantId(tenant), breakId, request.toResolution(), person(caller), request.note());
         return ResponseEntity.status(
                         resolved.state() == SettlementBreak.State.RESOLVED ? HttpStatus.OK : HttpStatus.ACCEPTED)
                 .body(withHistory(resolved));
     }
 
-    private static String person(String operator) {
-        if (operator.equals(SettlementBreak.JOB)) {
-            throw new IllegalArgumentException("'" + operator + "' is what the audit trail calls the job itself");
+    private static String person(Caller caller) {
+        if (caller.name().equals(SettlementBreak.JOB)) {
+            throw new IllegalArgumentException("'" + caller.name() + "' is what the audit trail calls the job itself");
         }
-        return operator;
+        return caller.name();
     }
 
     private BreakResponse withHistory(SettlementBreak found) {

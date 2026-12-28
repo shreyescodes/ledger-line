@@ -1,7 +1,5 @@
 package dev.ledgerline.ledger.adapter.in.web;
 
-import static dev.ledgerline.ledger.adapter.in.web.LedgerController.TENANT_HEADER;
-
 import dev.ledgerline.common.money.Money;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.AuthorizeHoldRequest;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.CaptureResponse;
@@ -13,6 +11,7 @@ import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.Hold;
 import dev.ledgerline.ledger.domain.HoldId;
 import dev.ledgerline.ledger.domain.TenantId;
+import dev.ledgerline.security.CurrentTenant;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -21,7 +20,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -40,9 +38,7 @@ class HoldController {
 
     @PostMapping
     ResponseEntity<byte[]> authorize(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
-            @Valid @RequestBody AuthorizeHoldRequest request,
-            HttpServletRequest http) {
+            @CurrentTenant UUID tenant, @Valid @RequestBody AuthorizeHoldRequest request, HttpServletRequest http) {
         TenantId tenantId = new TenantId(tenant);
         return idempotent.handle(http, tenantId, request, () -> {
             Hold hold = holds.authorize(
@@ -51,19 +47,19 @@ class HoldController {
                     Money.of(request.amount(), request.currency()),
                     request.reference(),
                     request.expiresAt());
-            return Result.created("/v1/holds/" + hold.id(), HoldResponse.of(hold));
+            return Result.created(target(hold.id()), "/v1/holds/" + hold.id(), HoldResponse.of(hold));
         });
     }
 
     @GetMapping("/{holdId}")
-    HoldResponse hold(@RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable UUID holdId) {
+    HoldResponse hold(@CurrentTenant UUID tenant, @PathVariable UUID holdId) {
         return HoldResponse.of(holds.hold(new TenantId(tenant), new HoldId(holdId)));
     }
 
     /** Posts the transaction in the body and releases the hold, together or not at all. */
     @PostMapping("/{holdId}/capture")
     ResponseEntity<byte[]> capture(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
+            @CurrentTenant UUID tenant,
             @PathVariable UUID holdId,
             @Valid @RequestBody PostTransactionRequest request,
             HttpServletRequest http) {
@@ -72,14 +68,23 @@ class HoldController {
                 http,
                 tenantId,
                 request,
-                () -> Result.created(CaptureResponse.of(holds.capture(new HoldId(holdId), request.toDraft(tenantId)))));
+                () -> Result.created(
+                        target(new HoldId(holdId)),
+                        CaptureResponse.of(holds.capture(new HoldId(holdId), request.toDraft(tenantId)))));
     }
 
     @PostMapping("/{holdId}/void")
-    ResponseEntity<byte[]> voidHold(
-            @RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable UUID holdId, HttpServletRequest http) {
+    ResponseEntity<byte[]> voidHold(@CurrentTenant UUID tenant, @PathVariable UUID holdId, HttpServletRequest http) {
         TenantId tenantId = new TenantId(tenant);
         return idempotent.handle(
-                http, tenantId, null, () -> Result.ok(HoldResponse.of(holds.voidHold(tenantId, new HoldId(holdId)))));
+                http,
+                tenantId,
+                null,
+                () -> Result.ok(
+                        target(new HoldId(holdId)), HoldResponse.of(holds.voidHold(tenantId, new HoldId(holdId)))));
+    }
+
+    private static String target(HoldId hold) {
+        return "hold " + hold;
     }
 }

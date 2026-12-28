@@ -5,6 +5,7 @@ import dev.ledgerline.common.id.TimeOrderedIdGenerator;
 import dev.ledgerline.messaging.config.InboxConfiguration;
 import dev.ledgerline.notification.application.NotificationService;
 import dev.ledgerline.notification.application.NotificationStore;
+import dev.ledgerline.tenancy.config.TenancyConfiguration;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,7 +13,7 @@ import org.springframework.context.annotation.Import;
 
 /** Wires the plain-Java application layer to its adapters. */
 @Configuration(proxyBeanMethods = false)
-@Import(InboxConfiguration.class)
+@Import({TenancyConfiguration.class, InboxConfiguration.class})
 class NotificationConfiguration {
 
     @Bean

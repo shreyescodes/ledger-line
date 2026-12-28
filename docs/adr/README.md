@@ -28,7 +28,12 @@ New ADRs start from [template.md](template.md).
 | [0021](0021-calling-an-unreliable-psp.md) | Calls to the PSP go through a bulkhead, retries, a breaker and a time limit | Accepted | 5 |
 | [0022](0022-psp-webhooks-and-chargebacks.md) | Webhooks are checked, saved once, and worked on afterwards | Accepted | 5 |
 | [0023](0023-payment-api-idempotency.md) | The payment API saves the key with the payment and the response later | Accepted | 5 |
-| [0024](0024-reconciliation-reads-the-ledger-by-settlement-day.md) | Reconciliation reads the ledger over HTTP, by the day it recorded | Proposed | 6 |
-| [0025](0025-reconciliation-as-a-restartable-batch-job.md) | Reconciliation is one restartable batch job per tenant and day | Proposed | 6 |
-| [0026](0026-breaks-are-parked-and-resolved-by-people.md) | Breaks are parked in suspense at once, and resolved by people | Proposed | 6 |
-| [0027](0027-settlement-files-settle-unknown-payments.md) | The settlement file decides about payments without an outcome | Proposed | 6 |
+| [0024](0024-reconciliation-reads-the-ledger-by-settlement-day.md) | Reconciliation reads the ledger over HTTP, by the day it recorded | Accepted | 6 |
+| [0025](0025-reconciliation-as-a-restartable-batch-job.md) | Reconciliation is one restartable batch job per tenant and day | Accepted | 6 |
+| [0026](0026-breaks-are-parked-and-resolved-by-people.md) | Breaks are parked in suspense at once, and resolved by people | Accepted | 6 |
+| [0027](0027-settlement-files-settle-unknown-payments.md) | The settlement file decides about payments without an outcome | Accepted | 6 |
+| [0028](0028-postgres-keeps-tenants-apart.md) | Postgres keeps tenants apart with row-level security | Accepted | 7 |
+| [0029](0029-three-database-roles-per-service.md) | Three database roles per service | Accepted | 7 |
+| [0030](0030-tokens-name-the-tenant.md) | Access tokens say who calls, what they may do, and for which tenant | Accepted | 7 |
+| [0031](0031-append-only-audit-log.md) | Every change through an API leaves an entry in an append-only audit log | Accepted | 7 |
+| [0032](0032-rate-limits-in-redis.md) | Each tenant has a token bucket in Redis, and payments go on without it | Accepted | 7 |

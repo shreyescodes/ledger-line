@@ -1,7 +1,8 @@
 package dev.ledgerline.payment;
 
-import dev.ledgerline.testsupport.containers.PostgresContainerConfiguration;
+import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
+import dev.ledgerline.testsupport.token.TokenIssuerConfiguration;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -34,9 +35,13 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
             "payment.psp.resilience.time-limit=PT0.4S",
             "payment.psp.resilience.first-pause=PT0.01S",
             "payment.psp.resilience.breaker.open-for=PT0.5S",
+            // Nobody there, and more than any test sends. RateLimitIntegrationTest has a real Redis.
+            "payment.rate-limit.redis=redis://localhost:1",
+            "payment.rate-limit.burst=100000",
+            "payment.rate-limit.refill=100000",
             "payment.webhooks.secrets=" + PspWebhooks.SECRET + "," + PspWebhooks.OLD_SECRET
         })
-@Import({PostgresContainerConfiguration.class, PaymentIntegrationTest.Fakes.class})
+@Import({PostgresWithAppRoleConfiguration.class, TokenIssuerConfiguration.class, PaymentIntegrationTest.Fakes.class})
 @interface PaymentIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)

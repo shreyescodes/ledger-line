@@ -7,12 +7,10 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 import dev.ledgerline.common.money.CurrencyCode;
 import dev.ledgerline.reconciliation.Company.Line;
-import dev.ledgerline.reconciliation.application.BreakService;
 import dev.ledgerline.reconciliation.application.BreakStore.Filter;
 import dev.ledgerline.reconciliation.application.DayStore;
 import dev.ledgerline.reconciliation.application.Payments.Status;
 import dev.ledgerline.reconciliation.application.ReconciliationService;
-import dev.ledgerline.reconciliation.application.ReportStore;
 import dev.ledgerline.reconciliation.application.ReportStore.Total;
 import dev.ledgerline.reconciliation.domain.AccountRef;
 import dev.ledgerline.reconciliation.domain.BreakEvent;
@@ -45,13 +43,13 @@ class WorkedExampleIntegrationTest {
     private ReconciliationService reconciliation;
 
     @Autowired
-    private DayStore days;
+    private InScope.Days days;
 
     @Autowired
-    private ReportStore reports;
+    private InScope.Reports reports;
 
     @Autowired
-    private BreakService breaks;
+    private InScope.Breaks breaks;
 
     @Test
     void dayOneOfAcme() {

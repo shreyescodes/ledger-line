@@ -5,6 +5,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.junit.ArchTest;
@@ -19,6 +20,7 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Architecture rules every service must follow (ADR-0008). A service applies all of them with:
@@ -36,7 +38,8 @@ import java.util.Set;
 public final class LedgerlineArchitectureRules {
 
     private static final String BASE_PACKAGE = "dev.ledgerline";
-    private static final Set<String> SHARED_MODULES = Set.of("common", "messaging", "testsupport");
+    private static final Set<String> SHARED_MODULES =
+            Set.of("common", "tenancy", "security", "messaging", "testsupport");
 
     /** Services never call each other's code; they talk over HTTP or Kafka. */
     @ArchTest
@@ -140,6 +143,33 @@ public final class LedgerlineArchitectureRules {
             .allowEmptyShould(true);
 
     private LedgerlineArchitectureRules() {}
+
+    /**
+     * Each service lists the classes that may work across tenants (ADR-0029). It isn't one of the
+     * rules above because every service has its own list, and each name on it is a decision.
+     *
+     * @param classes simple names, nested classes and lambdas included
+     */
+    public static ArchRule onlyTheseWorkAcrossTenants(String... classes) {
+        Set<String> allowed = Set.of(classes);
+        return noClasses()
+                .that(new DescribedPredicate<>("aren't one of " + new TreeSet<>(allowed)) {
+                    @Override
+                    public boolean test(JavaClass type) {
+                        return !allowed.contains(outermost(type).getSimpleName());
+                    }
+                })
+                .should()
+                .dependOnClassesThat()
+                .haveFullyQualifiedName(BASE_PACKAGE + ".tenancy.EveryTenant")
+                .because("code for one tenant must not see the others (invariant I9)");
+    }
+
+    private static JavaClass outermost(JavaClass type) {
+        return type.getEnclosingClass()
+                .map(LedgerlineArchitectureRules::outermost)
+                .orElse(type);
+    }
 
     private static ArchCondition<JavaClass> onlyDependOnTheirOwnModuleOrSharedLibs() {
         return new ArchCondition<>("only depend on their own service or the shared libs") {

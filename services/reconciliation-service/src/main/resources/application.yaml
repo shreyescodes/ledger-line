@@ -3,8 +3,15 @@ spring:
     name: reconciliation-service
   datasource:
     url: jdbc:postgresql://localhost:5432/reconciliation
-    username: reconciliation_service
-    password: ${RECONCILIATION_DB_PASSWORD:}
+    username: reconciliation_app
+    password: ${RECONCILIATION_APP_DB_PASSWORD:}
+  # Migrations run as the database owner, which then grants the other two roles what they need.
+  flyway:
+    user: reconciliation_service
+    password: ${RECONCILIATION_MIGRATION_DB_PASSWORD:}
+    placeholders:
+      app_role: reconciliation_app
+      jobs_role: reconciliation_jobs
   threads:
     virtual:
       # Runs and requests mostly wait for the ledger, payment-service and the PSP.
@@ -19,6 +26,32 @@ spring:
       # The default is serializable. Our advisory lock and Batch's unique key already keep two runs of
       # a day apart, and runs of different tenants must not fail each other.
       isolation-level-for-create: read-committed
+  # Requests need a token of our identity provider that is meant for this service (ADR-0030).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/ledgerline
+          jwk-set-uri: http://localhost:8180/realms/ledgerline/protocol/openid-connect/certs
+          audiences: reconciliation-service
+      # Its own tokens, one for each service it calls.
+      client:
+        provider:
+          ledgerline:
+            token-uri: http://localhost:8180/realms/ledgerline/protocol/openid-connect/token
+        registration:
+          ledger:
+            provider: ledgerline
+            client-id: reconciliation-service
+            client-secret: ${RECONCILIATION_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+            scope: ledger:read, ledger:write, tenants:act
+          payments:
+            provider: ledgerline
+            client-id: reconciliation-service
+            client-secret: ${RECONCILIATION_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+            scope: payments:read, payments:settle, tenants:act
   jackson:
     deserialization:
       # Amounts are whole numbers of minor units (I1). Jackson would quietly turn 10.5 into 10.
@@ -26,6 +59,13 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+
+# The role for jobs that work across tenants: finding resolutions that were interrupted.
+tenancy:
+  every-tenant:
+    username: reconciliation_jobs
+    password: ${RECONCILIATION_JOBS_DB_PASSWORD:}
+    pool-size: 2
 
 server:
   port: 8084

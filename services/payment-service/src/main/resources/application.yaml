@@ -3,12 +3,39 @@ spring:
     name: payment-service
   datasource:
     url: jdbc:postgresql://localhost:5432/payment
-    username: payment_service
-    password: ${PAYMENT_DB_PASSWORD:}
+    username: payment_app
+    password: ${PAYMENT_APP_DB_PASSWORD:}
+  # Migrations run as the database owner, which then grants the other two roles what they need.
+  flyway:
+    user: payment_service
+    password: ${PAYMENT_MIGRATION_DB_PASSWORD:}
+    placeholders:
+      app_role: payment_app
+      jobs_role: payment_jobs
   threads:
     virtual:
       # A request waits for the ledger and the PSP. Virtual threads make that waiting cheap.
       enabled: true
+  # Requests need a token of our identity provider that is meant for this service (ADR-0030).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/ledgerline
+          jwk-set-uri: http://localhost:8180/realms/ledgerline/protocol/openid-connect/certs
+          audiences: payment-service
+      # Its own tokens, one for each service it calls.
+      client:
+        provider:
+          ledgerline:
+            token-uri: http://localhost:8180/realms/ledgerline/protocol/openid-connect/token
+        registration:
+          ledger:
+            provider: ledgerline
+            client-id: payment-service
+            client-secret: ${PAYMENT_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+            scope: ledger:read, ledger:write, tenants:act
   jackson:
     deserialization:
       # Amounts are whole numbers of minor units (I1). Jackson would quietly turn 10.5 into 10.
@@ -26,6 +53,13 @@ spring:
     scheduling:
       pool:
         size: 6
+
+# The role for jobs that work across tenants: finding payments that are due, the relay, cleanup.
+tenancy:
+  every-tenant:
+    username: payment_jobs
+    password: ${PAYMENT_JOBS_DB_PASSWORD:}
+    pool-size: 6
 
 server:
   port: 8082
@@ -76,6 +110,14 @@ payment:
     secrets: ${PSP_WEBHOOK_SECRET:}
     tolerance: PT5M
     remember-for: P30D
+  # How fast one tenant may send requests (ADR-0032). All instances count together, in Redis.
+  rate-limit:
+    redis: redis://localhost:6379
+    burst: 100
+    refill: 50
+    per: PT1S
+    timeout: PT0.1S
+    pause: PT1S
   events:
     partitions: 6
     replicas: 1

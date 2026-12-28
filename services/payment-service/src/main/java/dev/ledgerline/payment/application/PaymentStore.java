@@ -14,6 +14,12 @@ public interface PaymentStore {
 
     Optional<Payment> find(PaymentId id);
 
+    /**
+     * Whose payment this is, looking at every tenant's. Only for callers that can't know, such as a
+     * webhook from the PSP.
+     */
+    Optional<TenantId> tenantOf(PaymentId id);
+
     Optional<Payment> find(TenantId tenant, PaymentId id);
 
     /** Payments the PSP knows under this reference. It should be one, but that is up to the PSP. */

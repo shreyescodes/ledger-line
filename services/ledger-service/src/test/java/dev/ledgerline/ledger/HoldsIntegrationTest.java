@@ -22,6 +22,7 @@ import dev.ledgerline.ledger.domain.Hold;
 import dev.ledgerline.ledger.domain.HoldNotActiveException;
 import dev.ledgerline.ledger.domain.HoldStatus;
 import dev.ledgerline.ledger.domain.InsufficientFundsException;
+import dev.ledgerline.testsupport.tenant.Unscoped;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -143,7 +144,8 @@ class HoldsIntegrationTest {
         Hold notDue = holds.authorize(books.tenant, alice.id(), inr(2_000), "queued", soon.plus(Duration.ofDays(9)));
         Hold submitted = holds.authorize(books.tenant, alice.id(), inr(4_000), "sent_to_psp", null);
 
-        holds(strategy, Clock.offset(clock, Duration.ofHours(2))).expireDue(100);
+        HoldService later = holds(strategy, Clock.offset(clock, Duration.ofHours(2)));
+        Unscoped.run(() -> later.expireDue(100));
 
         assertThat(holds.hold(books.tenant, due.id()).status()).isEqualTo(HoldStatus.EXPIRED);
         assertThat(holds.hold(books.tenant, notDue.id()).status()).isEqualTo(HoldStatus.ACTIVE);
@@ -164,7 +166,7 @@ class HoldsIntegrationTest {
         setHeld(alice, 0); // the projection lost track of the hold, so it can't be released
 
         HoldService later = holds(strategy, Clock.offset(clock, Duration.ofHours(2)));
-        assertThatThrownBy(() -> later.expireDue(100))
+        assertThatThrownBy(() -> Unscoped.call(() -> later.expireDue(100)))
                 .hasMessageContaining(broken.id().toString());
 
         assertThat(holds.hold(books.tenant, healthy.id()).status()).isEqualTo(HoldStatus.EXPIRED);
@@ -173,7 +175,7 @@ class HoldsIntegrationTest {
                 .as("the verifier notices the broken projection")
                 .containsEntry(InvariantReport.HELD_MATCHES_ACTIVE_HOLDS, 1L);
         setHeld(alice, 1_000);
-        assertThat(later.expireDue(100)).isEqualTo(1);
+        assertThat(Unscoped.call(() -> later.expireDue(100))).isEqualTo(1);
         assertInvariants();
     }
 
@@ -281,7 +283,7 @@ class HoldsIntegrationTest {
     private static Callable<Outcome> expiry(HoldService holds) {
         return () -> {
             try {
-                return holds.expireDue(100) > 0 ? Outcome.DONE : Outcome.ALREADY_RESOLVED;
+                return Unscoped.call(() -> holds.expireDue(100)) > 0 ? Outcome.DONE : Outcome.ALREADY_RESOLVED;
             } catch (IllegalStateException e) {
                 assertThat(e).hasCauseInstanceOf(PostingContentionException.class);
                 return Outcome.GAVE_UP;

@@ -3,6 +3,8 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":libs:security"))
+    implementation(project(":libs:tenancy"))
     implementation("org.springframework.boot:spring-boot-starter-batch-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")

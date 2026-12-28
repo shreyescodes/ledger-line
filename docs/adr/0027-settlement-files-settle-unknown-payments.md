@@ -1,6 +1,6 @@
 # ADR-0027: The settlement file decides about payments without an outcome
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-26
 - **Stage:** 6
 

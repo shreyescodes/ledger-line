@@ -3,6 +3,7 @@ package dev.ledgerline.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.ledgerline.common.money.Money;
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.ledger.PostingScenarios.AccountSpec;
 import dev.ledgerline.ledger.PostingScenarios.Model;
 import dev.ledgerline.ledger.PostingScenarios.Op;
@@ -18,6 +19,7 @@ import dev.ledgerline.ledger.domain.InsufficientFundsException;
 import dev.ledgerline.ledger.domain.TransactionDraft;
 import dev.ledgerline.ledger.domain.TransactionType;
 import dev.ledgerline.testsupport.property.PropertyCheck;
+import dev.ledgerline.testsupport.tenant.WithoutTenant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -48,11 +50,12 @@ class LedgerPropertiesIntegrationTest {
     private JdbcClient jdbc;
 
     @Test
+    @WithoutTenant // every scenario gets its own
     void anySequenceOfPostingsKeepsTheStoredBooksBalanced() {
         PropertyCheck.forAll(PostingScenarios::generate)
                 .tries(60)
                 .shrinkWith(PostingScenarios.shrinker())
-                .check(scenario -> {
+                .check(scenario -> TenantScope.run(UUID.randomUUID(), () -> {
                     PostingStrategy strategy = strategies.stream()
                             .filter(candidate -> candidate.name() == scenario.strategy())
                             .findFirst()
@@ -126,6 +129,6 @@ class LedgerPropertiesIntegrationTest {
                     assertThat(report.ok())
                             .as("invariants: %s", report.violations())
                             .isTrue();
-                });
+                }));
     }
 }

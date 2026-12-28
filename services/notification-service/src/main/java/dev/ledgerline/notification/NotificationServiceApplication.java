@@ -3,7 +3,7 @@ package dev.ledgerline.notification;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/** Queues a notification for every movement of money. Stage 5 sends them as signed webhooks. */
+/** Queues a notification for every movement of money. Nothing sends them yet. */
 @SpringBootApplication
 public class NotificationServiceApplication {
 

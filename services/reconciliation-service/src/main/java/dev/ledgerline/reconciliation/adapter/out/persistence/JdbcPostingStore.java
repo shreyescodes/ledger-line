@@ -12,6 +12,7 @@ import dev.ledgerline.reconciliation.domain.Posting.Purpose;
 import dev.ledgerline.reconciliation.domain.Side;
 import dev.ledgerline.reconciliation.domain.SystemAccount;
 import dev.ledgerline.reconciliation.domain.TenantId;
+import dev.ledgerline.tenancy.EveryTenant;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -28,9 +29,11 @@ class JdbcPostingStore implements PostingStore {
     private static final UUID LOWEST = new UUID(0, 0);
 
     private final JdbcClient jdbc;
+    private final EveryTenant everyTenant;
 
-    JdbcPostingStore(JdbcClient jdbc) {
+    JdbcPostingStore(JdbcClient jdbc, EveryTenant everyTenant) {
         this.jdbc = jdbc;
+        this.everyTenant = everyTenant;
     }
 
     @Override
@@ -72,25 +75,24 @@ class JdbcPostingStore implements PostingStore {
 
     @Override
     public List<Posting> pendingForRun(TenantId tenant, LocalDate day, UUID after, int limit) {
-        return query(jdbc.sql("""
+        return query(
+                jdbc,
+                """
                         SELECT * FROM ledger_posting
                         WHERE tenant_id = :tenant AND day = :day AND state = 'PENDING' AND purpose <> 'RESOLUTION'
                           AND id > :after
                         ORDER BY id LIMIT :limit
-                        """)
-                .param("tenant", tenant.value())
-                .param("day", day)
-                .param("after", after == null ? LOWEST : after)
-                .param("limit", limit));
+                        """,
+                Map.of("tenant", tenant.value(), "day", day, "after", after == null ? LOWEST : after, "limit", limit));
     }
 
     @Override
     public List<Posting> pendingResolutions(Instant createdBefore, int limit) {
-        return query(jdbc.sql("""
+        return query(everyTenant.jdbc(), """
                         SELECT * FROM ledger_posting
                         WHERE state = 'PENDING' AND purpose = 'RESOLUTION' AND created_at <= :before
                         ORDER BY id LIMIT :limit
-                        """).param("before", timestamp(createdBefore)).param("limit", limit));
+                        """, Map.of("before", timestamp(createdBefore), "limit", limit));
     }
 
     @Override
@@ -120,14 +122,17 @@ class JdbcPostingStore implements PostingStore {
                 == 1;
     }
 
-    private List<Posting> query(JdbcClient.StatementSpec statement) {
-        List<Posting> withoutEntries =
-                statement.query(JdbcPostingStore::posting).list();
+    /** Whoever {@code database} is also reads the entries. */
+    private static List<Posting> query(JdbcClient database, String sql, Map<String, ?> values) {
+        List<Posting> withoutEntries = database.sql(sql)
+                .params(values)
+                .query(JdbcPostingStore::posting)
+                .list();
         if (withoutEntries.isEmpty()) {
             return List.of();
         }
         record Of(UUID posting, Entry entry) {}
-        Map<UUID, List<Of>> entries = jdbc
+        Map<UUID, List<Of>> entries = database
                 .sql("SELECT * FROM ledger_posting_entry WHERE posting_id IN (:ids) ORDER BY posting_id, position")
                 .param("ids", withoutEntries.stream().map(Posting::id).toList())
                 .query((rs, _) -> new Of(Columns.uuid(rs, "posting_id"), entry(rs)))

@@ -60,7 +60,7 @@ class RelayCrashTest {
         infrastructure.start();
         ledgerDb = infrastructure.database("ledger");
         notificationDb = infrastructure.database("notification");
-        ledger = infrastructure.ledger();
+        ledger = infrastructure.service("ledger-service", "ledger");
         notifications = infrastructure.service("notification-service", "notification");
         // The consumer first, on purpose: it has to cope with a topic that doesn't exist yet.
         notifications.start();

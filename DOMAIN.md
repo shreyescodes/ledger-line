@@ -430,7 +430,7 @@ the stage whose automated tests demonstrate the invariant.
 | I6 | Idempotency | same key + same payload → same response, one effect; same key + different payload → 422; concurrent duplicates → one runs, the others wait or get 409 | idempotency table | 3 |
 | I7 | Postgres decides idempotency | Redis, if used, is only a cache | design + tests that flush Redis | 3 |
 | I8 | Outbox and idempotent consumers | events leave through the transactional outbox; delivery is at-least-once; consumers dedupe with an inbox table; never claim exactly-once | outbox relay + inbox table | 4 |
-| I9 | Tenant isolation | `tenant_id` on every table; Postgres row-level security; all accounts in a transaction share one tenant | RLS policies + composite keys that include `tenant_id` | 7 |
+| I9 | Tenant isolation | `tenant_id` on every table; a caller's tenant comes from its access token; Postgres row-level security; all accounts in a transaction share one tenant | token check + RLS policies + composite keys that include `tenant_id` | 7 |
 | I10 | IDs and time | UUIDv7 ids from a library; UTC `Instant`; time comes from an injected `Clock` | shared lib + an ArchUnit rule against `Instant.now()` | 1, 2 |
 | I11 | No PII in the ledger | opaque references only | schema review + ArchUnit and naming rules | 2 |
 | I12 | Zero sum | per tenant and currency, raw balances sum to 0 | follows from I2; the verifier checks it | 2 (jqwik) |

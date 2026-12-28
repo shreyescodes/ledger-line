@@ -1,6 +1,7 @@
 package dev.ledgerline.ledger.adapter.in.web;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.idempotency.IdempotencyKey;
 import dev.ledgerline.common.idempotency.RequestFingerprint;
 import dev.ledgerline.ledger.application.IdempotentRequests;
@@ -32,11 +33,13 @@ class IdempotentEndpoint {
     static final String REPLAYED_HEADER = "Idempotency-Replayed";
 
     private final IdempotentRequests requests;
+    private final AuditTrail audit;
     private final JsonMapper json;
     private final JsonMapper canonical;
 
-    IdempotentEndpoint(IdempotentRequests requests, JsonMapper json) {
+    IdempotentEndpoint(IdempotentRequests requests, AuditTrail audit, JsonMapper json) {
         this.requests = requests;
+        this.audit = audit;
         this.json = json.rebuild()
                 .addMixIn(ProblemDetail.class, ProblemDetailJacksonMixin.class)
                 .build();
@@ -62,7 +65,7 @@ class IdempotentEndpoint {
                 http.getMethod() + " " + path, body == null ? new byte[0] : canonical.writeValueAsBytes(body));
 
         IdempotentRequests.Reply reply =
-                requests.handle(tenant, key, fingerprint, () -> stored(work.get()), refusal -> stored(refusal, path));
+                requests.handle(tenant, key, fingerprint, () -> done(work), refusal -> stored(refusal, path));
 
         StoredResponse response = reply.response();
         HttpStatus status = HttpStatus.valueOf(response.status());
@@ -77,7 +80,10 @@ class IdempotentEndpoint {
         return builder.body(response.body().getBytes(StandardCharsets.UTF_8));
     }
 
-    private StoredResponse stored(Result result) {
+    /** Runs in the transaction of the work, so a change and its audit entry are saved together. */
+    private StoredResponse done(Supplier<Result> work) {
+        Result result = work.get();
+        audit.changed(result.target());
         return new StoredResponse(result.status().value(), result.location(), json.writeValueAsString(result.body()));
     }
 
@@ -105,20 +111,21 @@ class IdempotentEndpoint {
     /**
      * What an endpoint's work produced.
      *
+     * @param target what was changed, for the audit log
      * @param location path of the created resource; null if there is none
      */
-    record Result(HttpStatus status, String location, Object body) {
+    record Result(HttpStatus status, String target, String location, Object body) {
 
-        static Result ok(Object body) {
-            return new Result(HttpStatus.OK, null, body);
+        static Result ok(String target, Object body) {
+            return new Result(HttpStatus.OK, target, null, body);
         }
 
-        static Result created(Object body) {
-            return new Result(HttpStatus.CREATED, null, body);
+        static Result created(String target, Object body) {
+            return new Result(HttpStatus.CREATED, target, null, body);
         }
 
-        static Result created(String location, Object body) {
-            return new Result(HttpStatus.CREATED, location, body);
+        static Result created(String target, String location, Object body) {
+            return new Result(HttpStatus.CREATED, target, location, body);
         }
     }
 }

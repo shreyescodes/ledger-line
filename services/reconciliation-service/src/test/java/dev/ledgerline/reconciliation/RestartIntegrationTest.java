@@ -7,11 +7,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.ledgerline.reconciliation.Company.Line;
 import dev.ledgerline.reconciliation.Faults.Fault;
-import dev.ledgerline.reconciliation.application.BreakService;
 import dev.ledgerline.reconciliation.application.BreakStore.Filter;
 import dev.ledgerline.reconciliation.application.ReconciliationService;
 import dev.ledgerline.reconciliation.application.ReportStore;
 import dev.ledgerline.reconciliation.domain.LedgerTransaction;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -55,12 +55,13 @@ class RestartIntegrationTest {
     private ReconciliationService reconciliation;
 
     @Autowired
-    private ReportStore reports;
+    private InScope.Reports reports;
 
     @Autowired
-    private BreakService breaks;
+    private InScope.Breaks breaks;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @BeforeEach

@@ -8,6 +8,7 @@ import dev.ledgerline.payment.domain.AccountKind;
 import dev.ledgerline.payment.domain.Posting;
 import dev.ledgerline.payment.domain.SystemAccount;
 import dev.ledgerline.payment.domain.TenantId;
+import dev.ledgerline.security.Caller;
 import java.io.IOException;
 import java.util.List;
 import java.util.Set;
@@ -25,10 +26,11 @@ import org.springframework.web.client.RestClientException;
 public final class HttpLedger implements Ledger {
 
     private static final Logger LOG = LoggerFactory.getLogger(HttpLedger.class);
-    private static final String TENANT_HEADER = "X-Tenant-Id";
     private static final String PROBLEM = "urn:ledgerline:problem:";
     /** Problems that say "not now" and not "no". */
     private static final Set<String> TEMPORARY = Set.of("posting-contention", "idempotency-key-in-use");
+    /** Refusals of our access. They say nothing about the payment, which must not fail because of them. */
+    private static final Set<Integer> NO_ACCESS = Set.of(401, 403, 429);
 
     private final RestClient http;
     /** The tenant's own accounts never change, so each is looked up once. */
@@ -124,7 +126,8 @@ public final class HttpLedger implements Ledger {
 
     private <T> T call(
             HttpMethod method, String path, TenantId tenant, IdempotencyKey key, Object body, Class<T> answer) {
-        RestClient.RequestBodySpec request = http.method(method).uri(path).header(TENANT_HEADER, tenant.toString());
+        RestClient.RequestBodySpec request =
+                http.method(method).uri(path).header(Caller.TENANT_HEADER, tenant.toString());
         if (key != null) {
             request.header(IdempotencyKey.HEADER, key.value());
         }
@@ -147,7 +150,9 @@ public final class HttpLedger implements Ledger {
             }
             return answer;
         }
-        if (status < 500) {
+        if (NO_ACCESS.contains(status)) {
+            LOG.warn("The ledger refused us access to {} with status {}", what, status);
+        } else if (status < 500) {
             Problem problem = response.bodyTo(Problem.class);
             // Only the ledger's own refusals count. A 404 from a wrong address must not fail payments.
             if (problem != null && problem.type() != null && problem.type().startsWith(PROBLEM)) {

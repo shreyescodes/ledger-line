@@ -6,12 +6,21 @@ spring:
     url: jdbc:postgresql://localhost:5432/ledger
     username: ledger_app
     password: ${LEDGER_APP_DB_PASSWORD:}
-  # Migrations run as the database owner, which then grants the app role what it needs.
+  # Migrations run as the database owner, which then grants the other two roles what they need.
   flyway:
     user: ledger_service
     password: ${LEDGER_MIGRATION_DB_PASSWORD:}
     placeholders:
       app_role: ledger_app
+      jobs_role: ledger_jobs
+  # Requests need a token of our identity provider that is meant for this service (ADR-0030).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/ledgerline
+          jwk-set-uri: http://localhost:8180/realms/ledgerline/protocol/openid-connect/certs
+          audiences: ledger-service
   jackson:
     deserialization:
       # Amounts are whole numbers of minor units (I1). Jackson would quietly turn 10.5 into 10.
@@ -30,6 +39,12 @@ spring:
     scheduling:
       pool:
         size: 4
+
+# The role for jobs that work across tenants: the outbox relay, hold expiry, the verifier, cleanup.
+tenancy:
+  every-tenant:
+    username: ledger_jobs
+    password: ${LEDGER_JOBS_DB_PASSWORD:}
 
 server:
   port: 8081

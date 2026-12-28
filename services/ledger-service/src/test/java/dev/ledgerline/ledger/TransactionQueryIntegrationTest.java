@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import dev.ledgerline.common.money.Money;
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.application.RecordedTransaction;
 import dev.ledgerline.ledger.application.RecordedTransaction.Entry;
@@ -15,12 +16,14 @@ import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.Side;
 import dev.ledgerline.ledger.domain.TenantId;
 import dev.ledgerline.ledger.domain.TransactionId;
+import dev.ledgerline.testsupport.tenant.Unscoped;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -121,7 +124,7 @@ class TransactionQueryIntegrationTest {
                 .extracting(RecordedTransaction::reference)
                 .isEqualTo(reference);
         assertThat(query.withReference(books.tenant, "something-else")).isEmpty();
-        assertThat(query.withReference(new TenantId(UUID.randomUUID()), reference))
+        assertThat(forAnotherTenant(other -> query.withReference(other, reference)))
                 .as("another tenant")
                 .isEmpty();
     }
@@ -130,9 +133,8 @@ class TransactionQueryIntegrationTest {
     void anotherTenantFindsNothing() {
         books.fund(alice, 100);
 
-        TenantId other = new TenantId(UUID.randomUUID());
-
-        assertThat(query.recorded(other, Instant.EPOCH, tomorrow(), null, 10).transactions())
+        assertThat(forAnotherTenant(other -> query.recorded(other, Instant.EPOCH, tomorrow(), null, 10)
+                        .transactions()))
                 .isEmpty();
     }
 
@@ -152,7 +154,7 @@ class TransactionQueryIntegrationTest {
         books.fund(alice, 200);
         RestClient http = RestClient.builder()
                 .baseUrl("http://localhost:" + port)
-                .defaultHeader("X-Tenant-Id", books.tenant.toString())
+                .defaultHeader("Authorization", LedgerTokens.of(books.tenant.value()))
                 .defaultStatusHandler(HttpStatusCode::isError, (_, _) -> {})
                 .build();
         String period = "/v1/transactions?recordedFrom=2020-01-01T00:00:00Z&recordedBefore=" + tomorrow();
@@ -187,6 +189,11 @@ class TransactionQueryIntegrationTest {
                         .getStatusCode()
                         .value())
                 .isEqualTo(422);
+    }
+
+    private static List<RecordedTransaction> forAnotherTenant(Function<TenantId, List<RecordedTransaction>> work) {
+        UUID other = UUID.randomUUID();
+        return Unscoped.call(() -> TenantScope.call(other, () -> work.apply(new TenantId(other))));
     }
 
     private List<RecordedTransaction> all() {

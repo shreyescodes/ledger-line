@@ -1,5 +1,6 @@
 package dev.ledgerline.payment.config;
 
+import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.id.TimeOrderedIdGenerator;
 import dev.ledgerline.messaging.EventTopics;
@@ -23,8 +24,10 @@ import dev.ledgerline.payment.application.RiskCheck;
 import dev.ledgerline.payment.application.SagaOptions;
 import dev.ledgerline.payment.application.SettlementService;
 import dev.ledgerline.payment.application.Transactions;
+import dev.ledgerline.payment.application.UnknownPayments;
 import dev.ledgerline.payment.application.WebhookEvents;
 import dev.ledgerline.payment.application.WebhookService;
+import dev.ledgerline.tenancy.config.TenancyConfiguration;
 import java.time.Clock;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,7 +48,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 /** Wires the plain-Java application layer to its adapters. */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
-@Import(OutboxConfiguration.class)
+@Import({TenancyConfiguration.class, OutboxConfiguration.class})
 @EnableConfigurationProperties(PaymentProperties.class)
 class PaymentConfiguration {
 
@@ -141,6 +144,7 @@ class PaymentConfiguration {
             PaymentSaga saga,
             PaymentChanges changes,
             PaymentWatch watch,
+            AuditTrail audit,
             IdGenerator ids,
             PaymentProperties properties) {
         return new PaymentService(
@@ -151,6 +155,7 @@ class PaymentConfiguration {
                 saga,
                 changes,
                 watch,
+                audit,
                 ids,
                 properties.merchantFeeBasisPoints());
     }
@@ -167,8 +172,9 @@ class PaymentConfiguration {
             PaymentChanges changes,
             PaymentSaga saga,
             PaymentDispatcher dispatcher,
-            PaymentWatch watch) {
-        return new SettlementService(transactions, payments, changes, saga, dispatcher, watch);
+            PaymentWatch watch,
+            AuditTrail audit) {
+        return new SettlementService(transactions, payments, changes, saga, dispatcher, watch, audit);
     }
 
     @Bean
@@ -178,8 +184,9 @@ class PaymentConfiguration {
             PaymentStore payments,
             ChargebackStore chargebacks,
             PaymentChanges changes,
-            PaymentDispatcher dispatcher) {
-        return new WebhookService(transactions, events, payments, chargebacks, changes, dispatcher);
+            PaymentDispatcher dispatcher,
+            UnknownPayments unknown) {
+        return new WebhookService(transactions, events, payments, chargebacks, changes, dispatcher, unknown);
     }
 
     @Bean

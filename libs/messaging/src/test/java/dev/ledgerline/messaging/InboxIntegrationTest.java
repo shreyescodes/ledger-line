@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.ledgerline.common.event.EventEnvelope;
 import dev.ledgerline.messaging.inbox.Inbox;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -26,7 +27,11 @@ class InboxIntegrationTest {
     private Inbox inbox;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate service;
+
+    @Autowired
+    @DatabaseOwner
+    private JdbcTemplate owner;
 
     private final EventEnvelope<Map<String, String>> event = new EventEnvelope<>(
             UUID.randomUUID(), "test.happened", 1, UUID.randomUUID(), "key", Instant.now(), Map.of());
@@ -91,10 +96,10 @@ class InboxIntegrationTest {
     }
 
     private void effect() {
-        jdbc.update("INSERT INTO effect VALUES (?)", event.id());
+        service.update("INSERT INTO effect VALUES (?)", event.id());
     }
 
     private long effects() {
-        return jdbc.queryForObject("SELECT count(*) FROM effect WHERE event_id = ?", Long.class, event.id());
+        return owner.queryForObject("SELECT count(*) FROM effect WHERE event_id = ?", Long.class, event.id());
     }
 }

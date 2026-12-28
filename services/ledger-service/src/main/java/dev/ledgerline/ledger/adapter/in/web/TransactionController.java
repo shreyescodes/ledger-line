@@ -5,11 +5,11 @@ import dev.ledgerline.ledger.application.TransactionPage;
 import dev.ledgerline.ledger.application.TransactionQuery;
 import dev.ledgerline.ledger.domain.TenantId;
 import dev.ledgerline.ledger.domain.TransactionId;
+import dev.ledgerline.security.CurrentTenant;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,7 +28,7 @@ class TransactionController {
     /** What was recorded from {@code recordedFrom} up to, but not including, {@code recordedBefore}. */
     @GetMapping(params = {"recordedFrom", "recordedBefore"})
     TransactionsResponse recorded(
-            @RequestHeader(LedgerController.TENANT_HEADER) UUID tenant,
+            @CurrentTenant UUID tenant,
             @RequestParam Instant recordedFrom,
             @RequestParam Instant recordedBefore,
             @RequestParam(required = false) UUID after,
@@ -43,8 +43,7 @@ class TransactionController {
     }
 
     @GetMapping(params = "reference")
-    TransactionsResponse withReference(
-            @RequestHeader(LedgerController.TENANT_HEADER) UUID tenant, @RequestParam String reference) {
+    TransactionsResponse withReference(@CurrentTenant UUID tenant, @RequestParam String reference) {
         return TransactionsResponse.of(
                 new TransactionPage(transactions.withReference(new TenantId(tenant), reference), Optional.empty()));
     }

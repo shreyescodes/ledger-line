@@ -7,6 +7,8 @@ import static dev.ledgerline.payment.Shop.status;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import dev.ledgerline.testsupport.audit.AuditLogTable;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import java.net.http.HttpResponse;
@@ -45,6 +47,7 @@ class SettlementIntegrationTest {
     private CircuitBreakerRegistry breakers;
 
     @Autowired
+    @DatabaseOwner
     private JdbcTemplate jdbc;
 
     @LocalServerPort
@@ -95,6 +98,19 @@ class SettlementIntegrationTest {
         assertThat(again.get("ledgerTransactionId").asString()).isEqualTo(transaction);
         assertThat(ledger.postings(payment.toString())).hasSize(1);
         assertThat(incidents(payment)).isEmpty();
+    }
+
+    @Test
+    void settlingIsAuditedOnce() {
+        UUID payment = escalated();
+
+        for (int i = 0; i < 2; i++) {
+            assertThat(shop.finding(payment, settled(AMOUNT)).statusCode()).isEqualTo(200);
+        }
+
+        assertThat(new AuditLogTable(jdbc).of(shop.tenant.value()))
+                .extracting(AuditLogTable.Entry::action)
+                .containsExactly("POST /v1/payments", "PUT /v1/payments/{paymentId}/settlement");
     }
 
     @Test

@@ -1,5 +1,6 @@
 package dev.ledgerline.reconciliation.application;
 
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.reconciliation.application.DayStore.Day;
 import dev.ledgerline.reconciliation.application.DayStore.State;
 import dev.ledgerline.reconciliation.domain.ReconciliationException.DayNotOver;
@@ -77,12 +78,14 @@ public final class ReconciliationService {
      * @throws RuntimeException if it had to stop. The day is FAILED then, and can be tried again
      */
     public boolean reconcile(TenantId tenant, LocalDate day) {
-        return lock.whileHeld(tenant, () -> {
-            // Checked under the lock, because somebody else may just have done it.
-            if (isDue(tenant, day)) {
-                start(tenant, day);
-            }
-        });
+        return TenantScope.call(
+                tenant.value(),
+                () -> lock.whileHeld(tenant, () -> {
+                    // Checked under the lock, because somebody else may just have done it.
+                    if (isDue(tenant, day)) {
+                        start(tenant, day);
+                    }
+                }));
     }
 
     private void start(TenantId tenant, LocalDate day) {
@@ -100,14 +103,18 @@ public final class ReconciliationService {
         LocalDate yesterday = today().minusDays(1);
         for (TenantId tenant : psp.accounts(yesterday)) {
             try {
-                LocalDate day = next(tenant).orElse(yesterday);
-                while (!day.isAfter(yesterday) && reconcile(tenant, day)) {
-                    day = day.plusDays(1);
-                }
+                TenantScope.run(tenant.value(), () -> catchUp(tenant, yesterday));
             } catch (RuntimeException e) {
                 // One tenant's bad file mustn't hold up the others.
                 LOG.error("Reconciling tenant {} stopped, trying again at the next run", tenant, e);
             }
+        }
+    }
+
+    private void catchUp(TenantId tenant, LocalDate yesterday) {
+        LocalDate day = next(tenant).orElse(yesterday);
+        while (!day.isAfter(yesterday) && reconcile(tenant, day)) {
+            day = day.plusDays(1);
         }
     }
 

@@ -209,16 +209,6 @@ class LedgerApiIntegrationTest {
 
     @Test
     void badRequestsAreRejectedBeforeTheLedger() {
-        assertThat(http.post()
-                        .uri("/v1/accounts")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(Map.of("type", "CUSTOMER_WALLET", "currency", "INR"))
-                        .retrieve()
-                        .toEntity(JsonNode.class)
-                        .getStatusCode()
-                        .value())
-                .as("missing tenant header")
-                .isEqualTo(400);
         String alice = open("CUSTOMER_WALLET");
         String bob = open("CUSTOMER_WALLET");
         assertThat(post(
@@ -339,7 +329,7 @@ class LedgerApiIntegrationTest {
     private ResponseEntity<JsonNode> post(UUID tenantId, String path, Object body) {
         return http.post()
                 .uri(path)
-                .header("X-Tenant-Id", tenantId.toString())
+                .header("Authorization", LedgerTokens.of(tenantId))
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(body)
@@ -351,7 +341,7 @@ class LedgerApiIntegrationTest {
     private ResponseEntity<JsonNode> put(UUID tenantId, String path) {
         return http.put()
                 .uri(path)
-                .header("X-Tenant-Id", tenantId.toString())
+                .header("Authorization", LedgerTokens.of(tenantId))
                 .retrieve()
                 .toEntity(JsonNode.class);
     }
@@ -359,7 +349,7 @@ class LedgerApiIntegrationTest {
     private ResponseEntity<JsonNode> get(UUID tenantId, String path) {
         return http.get()
                 .uri(path)
-                .header("X-Tenant-Id", tenantId.toString())
+                .header("Authorization", LedgerTokens.of(tenantId))
                 .retrieve()
                 .toEntity(JsonNode.class);
     }

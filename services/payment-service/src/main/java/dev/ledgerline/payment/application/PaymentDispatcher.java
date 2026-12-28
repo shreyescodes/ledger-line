@@ -1,7 +1,9 @@
 package dev.ledgerline.payment.application;
 
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentId;
+import dev.ledgerline.payment.domain.TenantId;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -56,14 +58,14 @@ public final class PaymentDispatcher {
     }
 
     /** Works on a payment now if it is due and nobody else has it. */
-    public void wake(PaymentId id) {
-        var _ = workers.submit(() -> {
+    public void wake(TenantId tenant, PaymentId id) {
+        var _ = workers.submit(() -> TenantScope.run(tenant.value(), () -> {
             try {
                 payments.claim(id, changes.now(), saga.leaseEnd()).ifPresent(this::run);
             } catch (RuntimeException e) {
                 LOG.warn("Couldn't take payment {}; it stays due", id, e);
             }
-        });
+        }));
     }
 
     /** Takes up payments whose time has come: retries, status checks, and what a crash left behind. */
@@ -103,9 +105,10 @@ public final class PaymentDispatcher {
         }
     }
 
+    /** Every payment is worked on in its own tenant's scope, whichever thread or claim it came from. */
     private void run(Payment claimed) {
         try {
-            saga.run(claimed);
+            TenantScope.run(claimed.tenant().value(), () -> saga.run(claimed));
         } catch (RuntimeException e) {
             // Nothing is lost: the lease runs out and somebody takes it up again.
             LOG.error("Payment {} got stuck in {}, it is retried later", claimed.id(), claimed.state(), e);

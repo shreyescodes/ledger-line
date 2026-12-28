@@ -9,11 +9,9 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 import dev.ledgerline.common.money.Money;
 import dev.ledgerline.reconciliation.Company.Line;
-import dev.ledgerline.reconciliation.application.BreakService;
 import dev.ledgerline.reconciliation.application.BreakStore.Filter;
 import dev.ledgerline.reconciliation.application.Payments.Status;
 import dev.ledgerline.reconciliation.application.ReconciliationService;
-import dev.ledgerline.reconciliation.application.ReportStore;
 import dev.ledgerline.reconciliation.application.ReportStore.Total;
 import dev.ledgerline.reconciliation.domain.BreakEvent;
 import dev.ledgerline.reconciliation.domain.BreakEvent.Kind;
@@ -46,10 +44,10 @@ class MismatchIntegrationTest {
     private ReconciliationService reconciliation;
 
     @Autowired
-    private ReportStore reports;
+    private InScope.Reports reports;
 
     @Autowired
-    private BreakService breaks;
+    private InScope.Breaks breaks;
 
     private Company acme;
 

@@ -11,6 +11,7 @@ import dev.ledgerline.payment.domain.PaymentState;
 import dev.ledgerline.payment.domain.PaymentTerms;
 import dev.ledgerline.payment.domain.PaymentType;
 import dev.ledgerline.payment.domain.TenantId;
+import dev.ledgerline.tenancy.EveryTenant;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -38,9 +39,11 @@ class JdbcPaymentStore implements PaymentStore {
             """;
 
     private final JdbcClient jdbc;
+    private final EveryTenant everyTenant;
 
-    JdbcPaymentStore(JdbcClient jdbc) {
+    JdbcPaymentStore(JdbcClient jdbc, EveryTenant everyTenant) {
         this.jdbc = jdbc;
+        this.everyTenant = everyTenant;
     }
 
     @Override
@@ -80,6 +83,16 @@ class JdbcPaymentStore implements PaymentStore {
         return jdbc.sql("SELECT * FROM payment WHERE id = :id")
                 .param("id", id.value())
                 .query(JdbcPaymentStore::payment)
+                .optional();
+    }
+
+    @Override
+    public Optional<TenantId> tenantOf(PaymentId id) {
+        return everyTenant
+                .jdbc()
+                .sql("SELECT tenant_id FROM payment WHERE id = :id")
+                .param("id", id.value())
+                .query((rs, _) -> new TenantId(rs.getObject("tenant_id", UUID.class)))
                 .optional();
     }
 
@@ -201,19 +214,24 @@ class JdbcPaymentStore implements PaymentStore {
 
     @Override
     public List<Payment> claimDue(Instant now, Instant leaseUntil, int limit) {
-        return claim(jdbc.sql(CLAIM.formatted("state <> 'PENDING_PSP'", "next_attempt_at")), now, leaseUntil, limit);
+        return claim(
+                everyTenant.jdbc().sql(CLAIM.formatted("state <> 'PENDING_PSP'", "next_attempt_at")),
+                now,
+                leaseUntil,
+                limit);
     }
 
     @Override
     public List<Payment> claimQueued(Instant now, Instant leaseUntil, int limit) {
-        return claim(jdbc.sql(CLAIM.formatted("state = 'PENDING_PSP'", "created_at")), now, leaseUntil, limit);
+        return claim(
+                everyTenant.jdbc().sql(CLAIM.formatted("state = 'PENDING_PSP'", "created_at")), now, leaseUntil, limit);
     }
 
     @Override
     public List<Payment> claimExpired(Instant now, Instant cutoff, Instant leaseUntil, int limit) {
         String expired = "state = 'PENDING_PSP' AND created_at <= :cutoff";
         return claim(
-                jdbc.sql(CLAIM.formatted(expired, "created_at")).param("cutoff", timestamp(cutoff)),
+                everyTenant.jdbc().sql(CLAIM.formatted(expired, "created_at")).param("cutoff", timestamp(cutoff)),
                 now,
                 leaseUntil,
                 limit);

@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.ledgerline.common.event.EventEnvelope;
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.messaging.inbox.Inbox;
 import dev.ledgerline.messaging.outbox.EventPublisher;
 import dev.ledgerline.messaging.outbox.Outbox;
 import dev.ledgerline.messaging.outbox.OutboxPublishException;
 import dev.ledgerline.messaging.outbox.OutboxRelay;
+import dev.ledgerline.tenancy.EveryTenant;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import dev.ledgerline.testsupport.events.TopicReader;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -25,16 +28,17 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.kafka.KafkaContainer;
 
@@ -56,10 +60,14 @@ class OutboxRelayIntegrationTest {
     private EventCodec codec;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate service;
 
     @Autowired
-    private JdbcClient client;
+    @DatabaseOwner
+    private JdbcTemplate owner;
+
+    @Autowired
+    private EveryTenant everyTenant;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -78,7 +86,7 @@ class OutboxRelayIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.execute("TRUNCATE outbox, inbox, effect, subject");
+        owner.execute("TRUNCATE outbox, inbox, effect, subject");
         transactions = new TransactionTemplate(transactionManager);
         topic = "test-" + UUID.randomUUID();
         admin.createOrModifyTopics(TopicBuilder.name(topic).partitions(3).build());
@@ -104,7 +112,7 @@ class OutboxRelayIntegrationTest {
 
     @Test
     void anEventExistsOnlyIfItsChangeCommitted() {
-        transactions.executeWithoutResult(status -> {
+        inTransaction(status -> {
             outbox.append(topic, List.of(event("a", 1)));
             status.setRollbackOnly();
         });
@@ -150,14 +158,14 @@ class OutboxRelayIntegrationTest {
         CountDownLatch appended = new CountDownLatch(1);
         CountDownLatch commit = new CountDownLatch(1);
         EventEnvelope<Step> slow = event("slow", 1);
-        CompletableFuture<Void> slowly = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+        CompletableFuture<Void> slowly = CompletableFuture.runAsync(() -> inTransaction(status -> {
             outbox.append(topic, List.of(slow));
             appended.countDown();
             await(commit);
         }));
         await(appended);
         EventEnvelope<Step> fast = event("fast", 1);
-        transactions.executeWithoutResult(status -> outbox.append(topic, List.of(fast)));
+        inTransaction(status -> outbox.append(topic, List.of(fast)));
 
         assertThat(relay(kafka::send).publishAll()).as("only the fast one").isEqualTo(1);
         commit.countDown();
@@ -217,7 +225,7 @@ class OutboxRelayIntegrationTest {
     @Test
     void aKeysEventsKeepTheOrderOfTheTransactionsThatMadeThem() throws Exception {
         for (String key : List.of("a", "b", "c")) {
-            jdbc.update("INSERT INTO subject VALUES (?, 0)", key);
+            owner.update("INSERT INTO subject VALUES (?, 0)", key);
         }
         OutboxRelay relay = relay(kafka::send);
         List<CompletableFuture<Void>> writers = new ArrayList<>();
@@ -225,8 +233,8 @@ class OutboxRelayIntegrationTest {
             String key = List.of("a", "b", "c").get(writer % 3);
             writers.add(CompletableFuture.runAsync(() -> {
                 for (int i = 0; i < 50; i++) {
-                    transactions.executeWithoutResult(status -> {
-                        Long version = jdbc.queryForObject(
+                    inTransaction(status -> {
+                        Long version = service.queryForObject(
                                 "UPDATE subject SET version = version + 1 WHERE id = ? RETURNING version",
                                 Long.class,
                                 key);
@@ -266,7 +274,7 @@ class OutboxRelayIntegrationTest {
     void lagIsTheAgeOfTheOldestWaitingEvent() {
         Instant tenMinutesAgo = Instant.now().minus(Duration.ofMinutes(10));
         assertThat(relay(kafka::send).lag()).isZero();
-        transactions.executeWithoutResult(status -> outbox.append(
+        inTransaction(status -> outbox.append(
                 topic,
                 List.of(new EventEnvelope<>(
                         UUID.randomUUID(), "test.step", 1, TENANT, "a", tenMinutesAgo, new Step(1)))));
@@ -279,8 +287,8 @@ class OutboxRelayIntegrationTest {
 
     private OutboxRelay relay(EventPublisher publisher) {
         return new OutboxRelay(
-                client,
-                transactionManager,
+                everyTenant.jdbc(),
+                everyTenant.transactionManager(),
                 publisher,
                 Clock.systemUTC(),
                 100,
@@ -294,8 +302,13 @@ class OutboxRelayIntegrationTest {
         for (int i = 0; i < count; i++) {
             events.add(event("key-" + i % keys, i / keys + 1));
         }
-        transactions.executeWithoutResult(status -> outbox.append(topic, events));
+        inTransaction(status -> outbox.append(topic, events));
         return events;
+    }
+
+    /** Like a request: in a tenant's scope, as the service's own role. */
+    private void inTransaction(Consumer<TransactionStatus> work) {
+        TenantScope.run(TENANT, () -> transactions.executeWithoutResult(work));
     }
 
     private static EventEnvelope<Step> event(String key, long number) {
@@ -303,20 +316,20 @@ class OutboxRelayIntegrationTest {
     }
 
     private void consume(EventEnvelope<?> event) {
-        inbox.once("test", event, () -> jdbc.update("INSERT INTO effect VALUES (?)", event.id()));
+        inbox.once("test", event, () -> service.update("INSERT INTO effect VALUES (?)", event.id()));
     }
 
     private List<UUID> effects() {
-        return jdbc.queryForList("SELECT event_id FROM effect", UUID.class);
+        return owner.queryForList("SELECT event_id FROM effect", UUID.class);
     }
 
     private long waiting() {
-        return jdbc.queryForObject("SELECT count(*) FROM outbox WHERE published_at IS NULL", Long.class);
+        return owner.queryForObject("SELECT count(*) FROM outbox WHERE published_at IS NULL", Long.class);
     }
 
     /** Ends the database session that holds the relay's lock, as a crash of its process would. */
     private void killTheRelaysConnection() {
-        assertThat(jdbc.queryForList(
+        assertThat(owner.queryForList(
                         "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted",
                         Boolean.class))
                 .containsExactly(true);

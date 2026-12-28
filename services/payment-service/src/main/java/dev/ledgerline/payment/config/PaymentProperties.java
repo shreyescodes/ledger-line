@@ -1,6 +1,7 @@
 package dev.ledgerline.payment.config;
 
 import dev.ledgerline.payment.adapter.out.psp.ResilientPspGateway;
+import dev.ledgerline.payment.adapter.out.redis.RedisRateLimiter;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -11,6 +12,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * {@code payment.*} settings. The defaults are the business policies of DOMAIN.md §10.
  *
  * @param merchantFeeBasisPoints what a merchant pays on a payment
+ * @param rateLimit how fast one tenant may send requests
  */
 @ConfigurationProperties("payment")
 public record PaymentProperties(
@@ -20,6 +22,7 @@ public record PaymentProperties(
         LedgerClient ledger,
         Psp psp,
         Webhooks webhooks,
+        RedisRateLimiter.Settings rateLimit,
         Events events) {
 
     /**

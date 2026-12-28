@@ -3,6 +3,7 @@ package dev.ledgerline.messaging.config;
 import dev.ledgerline.messaging.EventCodec;
 import dev.ledgerline.messaging.MalformedEventException;
 import dev.ledgerline.messaging.inbox.Inbox;
+import dev.ledgerline.tenancy.EveryTenant;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
@@ -64,8 +65,8 @@ public class InboxConfiguration extends RetryTopicConfigurationSupport {
     }
 
     @Bean
-    Inbox inbox(JdbcClient jdbc, PlatformTransactionManager transactionManager, Clock clock) {
-        return new Inbox(jdbc, transactionManager, clock);
+    Inbox inbox(JdbcClient jdbc, PlatformTransactionManager transactionManager, EveryTenant everyTenant, Clock clock) {
+        return new Inbox(jdbc, transactionManager, everyTenant.jdbc(), clock);
     }
 
     @Bean

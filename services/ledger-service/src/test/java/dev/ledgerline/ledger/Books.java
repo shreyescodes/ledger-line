@@ -2,6 +2,7 @@ package dev.ledgerline.ledger;
 
 import dev.ledgerline.common.money.CurrencyCode;
 import dev.ledgerline.common.money.Money;
+import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountType;
@@ -12,12 +13,11 @@ import dev.ledgerline.ledger.domain.TransactionType;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
-/** A fresh tenant's books for one test, so tests never share accounts or need cleanup. */
+/** The books of the tenant in scope: a fresh one per test, so tests never share accounts or need cleanup. */
 final class Books {
 
-    final TenantId tenant = new TenantId(UUID.randomUUID());
+    final TenantId tenant = new TenantId(TenantScope.current().orElseThrow());
     private final LedgerService ledger;
     private final Map<CurrencyCode, Account> clearing = new HashMap<>();
 

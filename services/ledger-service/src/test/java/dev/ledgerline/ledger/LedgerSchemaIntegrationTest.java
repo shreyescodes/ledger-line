@@ -10,17 +10,18 @@ import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.HoldId;
 import dev.ledgerline.ledger.domain.PostedTransaction;
+import dev.ledgerline.tenancy.EveryTenant;
+import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
  * The database enforces the ledger's invariants on its own (ADR-0013), so even a buggy or
@@ -44,17 +45,18 @@ class LedgerSchemaIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private PostgreSQLContainer postgres;
-
+    @DatabaseOwner
     private JdbcTemplate owner;
+
+    @Autowired
+    private EveryTenant everyTenant;
+
     private Books books;
     private Account alice;
     private Account bob;
 
     @BeforeEach
     void setUp() {
-        owner = new JdbcTemplate(
-                new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword()));
         books = new Books(ledger);
         alice = books.open(AccountType.CUSTOMER_WALLET, "INR");
         bob = books.open(AccountType.CUSTOMER_WALLET, "INR");
@@ -78,6 +80,14 @@ class LedgerSchemaIntegrationTest {
                     insertEntry(tx, alice, "DEBIT", 100, "INR", 1001);
                 }))
                 .hasStackTraceContaining("at least 2 are required");
+    }
+
+    @Test
+    void theAppRoleCanOnlyAddToTheAuditLog() {
+        for (String sql :
+                List.of("SELECT * FROM audit_log", "UPDATE audit_log SET actor = 'x'", "DELETE FROM audit_log")) {
+            assertThatThrownBy(() -> app.execute(sql)).as(sql).hasStackTraceContaining("permission denied");
+        }
     }
 
     @Test
@@ -175,14 +185,33 @@ class LedgerSchemaIntegrationTest {
         ledger.post(books.transfer(alice, bob, 500));
         UUID tenant = books.tenant.value();
 
-        assertThatThrownBy(() -> app.update("UPDATE outbox SET payload = '{}' WHERE tenant_id = ?", tenant))
+        for (String change : List.of(
+                "UPDATE outbox SET payload = '{}'", "UPDATE outbox SET published_at = now()", "DELETE FROM outbox")) {
+            assertThatThrownBy(() -> app.update(change))
+                    .as("a request only adds events: %s", change)
+                    .hasStackTraceContaining("permission denied");
+        }
+        assertThatThrownBy(() -> jobs("UPDATE outbox SET payload = '{}' WHERE tenant_id = ?", tenant))
                 .hasStackTraceContaining("permission denied");
-        assertThatThrownBy(() -> app.update("DELETE FROM outbox WHERE tenant_id = ?", tenant))
+        assertThatThrownBy(() -> jobs("DELETE FROM outbox WHERE tenant_id = ?", tenant))
                 .hasStackTraceContaining("has not been published yet");
         assertThatThrownBy(() -> owner.execute("TRUNCATE outbox")).hasStackTraceContaining("append-only");
 
-        app.update("UPDATE outbox SET published_at = now() WHERE tenant_id = ?", tenant);
-        assertThat(app.update("DELETE FROM outbox WHERE tenant_id = ?", tenant)).isPositive();
+        jobs("UPDATE outbox SET published_at = now() WHERE tenant_id = ?", tenant);
+        assertThat(jobs("DELETE FROM outbox WHERE tenant_id = ?", tenant)).isPositive();
+    }
+
+    /** It sees everyone's books, so it must not be able to change them. */
+    @Test
+    void theJobsRoleCanNotTouchTheBooks() {
+        for (String change : List.of(
+                "UPDATE account_balance SET raw_balance = 0",
+                "UPDATE hold SET status = 'VOIDED'",
+                "DELETE FROM entry",
+                "INSERT INTO ledger_transaction DEFAULT VALUES",
+                "UPDATE idempotency_key SET response_body = 'mine'")) {
+            assertThatThrownBy(() -> jobs(change)).as(change).hasStackTraceContaining("permission denied");
+        }
     }
 
     @Test
@@ -192,6 +221,10 @@ class LedgerSchemaIntegrationTest {
         assertThat(posted.entries()).hasSize(2);
         assertThat(ledger.account(books.tenant, bob.id()).balance().ledger().amount())
                 .isEqualTo(500);
+    }
+
+    private int jobs(String sql, Object... params) {
+        return everyTenant.jdbc().sql(sql).params(params).update();
     }
 
     private void inOneTransaction(Runnable work) {
