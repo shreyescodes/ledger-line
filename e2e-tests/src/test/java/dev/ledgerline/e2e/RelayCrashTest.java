@@ -61,7 +61,9 @@ class RelayCrashTest {
         ledgerDb = infrastructure.database("ledger");
         notificationDb = infrastructure.database("notification");
         ledger = infrastructure.service("ledger-service", "ledger");
-        notifications = infrastructure.service("notification-service", "notification");
+        notifications = infrastructure
+                .service("notification-service", "notification")
+                .with("notification.webhooks.key", "e2e-only-key-for-webhook-secrets");
         // The consumer first, on purpose: it has to cope with a topic that doesn't exist yet.
         notifications.start();
         ledger.start();

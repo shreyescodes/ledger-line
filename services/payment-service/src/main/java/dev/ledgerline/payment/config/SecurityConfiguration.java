@@ -25,9 +25,24 @@ class SecurityConfiguration {
                 .access(hasScope("payments:settle"))
                 .requestMatchers(HttpMethod.GET, "/v1/payments", "/v1/payments/unresolved")
                 .access(hasScope("payments:settle"))
-                .requestMatchers(HttpMethod.GET, "/v1/payments/{id}")
+                .requestMatchers(
+                        HttpMethod.GET,
+                        "/v1/payments/{id}",
+                        "/v1/payment-addresses",
+                        "/v1/payment-addresses/{id}",
+                        "/v1/collect-requests",
+                        "/v1/collect-requests/{id}")
                 .access(hasScope("payments:read"))
-                .requestMatchers(HttpMethod.POST, "/v1/payments", "/v1/payments/{id}/refunds")
+                .requestMatchers(
+                        HttpMethod.POST,
+                        "/v1/payments",
+                        "/v1/payments/{id}/refunds",
+                        "/v1/payment-addresses",
+                        "/v1/collect-requests",
+                        "/v1/collect-requests/{id}/approve",
+                        "/v1/collect-requests/{id}/decline")
+                .access(hasScope("payments:write"))
+                .requestMatchers(HttpMethod.DELETE, "/v1/payment-addresses/{id}")
                 .access(hasScope("payments:write"));
     }
 }

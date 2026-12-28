@@ -121,6 +121,11 @@ class TenantIsolationIntegrationTest {
                 "UPDATE payment_transition SET cause = 'nothing happened'",
                 "DELETE FROM payment_transition",
                 "DELETE FROM incident",
+                "UPDATE payment_address SET account_id = gen_random_uuid()",
+                "UPDATE payment_address SET address = 'mine@acme'",
+                "DELETE FROM payment_address",
+                "UPDATE collect_request SET amount = amount + 1",
+                "DELETE FROM collect_request",
                 "UPDATE payment_state_rule SET to_state = 'COMPLETED'",
                 "SELECT * FROM outbox",
                 "SELECT * FROM audit_log",
@@ -139,6 +144,8 @@ class TenantIsolationIntegrationTest {
             strings = {
                 "UPDATE payment SET state = 'COMPLETED'",
                 "UPDATE chargeback SET state = 'POSTED'",
+                "UPDATE collect_request SET state = 'EXPIRED'",
+                "SELECT * FROM payment_address",
                 "DELETE FROM payment",
                 "DELETE FROM incident",
                 "UPDATE outbox SET payload = '{}'",
@@ -152,6 +159,11 @@ class TenantIsolationIntegrationTest {
 
     /** Leaves a row in every table: the refund and the chargeback together are worth an incident (ADR-0022). */
     private UUID refundedAndChargedBack(Shop shop) {
+        assertThat(shop.register("alice@acme", shop.alice).statusCode()).isEqualTo(201);
+        assertThat(shop.post("/v1/collect-requests", Shop.newKey(), """
+                {"payeeAccountId":"%s","payerAddress":"alice@acme","amount":1000,"currency":"INR"}""".formatted(shop.chai))
+                        .statusCode())
+                .isEqualTo(201);
         UUID payment = id(shop.pay("PAYMENT", null, shop.chai, 1_000));
         shop.awaitStatus(payment, "COMPLETED");
         assertThat(shop.refund(payment, Shop.newKey(), 1_000).statusCode()).isIn(201, 202);

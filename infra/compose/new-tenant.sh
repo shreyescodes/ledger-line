@@ -37,7 +37,7 @@ curl -fsS "$keycloak/admin/realms/ledgerline/clients" \
   "standardFlowEnabled": false,
   "directAccessGrantsEnabled": false,
   "fullScopeAllowed": false,
-  "defaultClientScopes": ["caller", "payments:read", "payments:write"],
+  "defaultClientScopes": ["caller", "payments:read", "payments:write", "webhooks:read", "webhooks:write"],
   "optionalClientScopes": [],
   "protocolMappers": [
     {

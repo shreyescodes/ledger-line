@@ -7,7 +7,9 @@
 # a mistake in the PSP's settlement file being found, parked and resolved,
 # Prometheus scraping all services, Grafana wired to Prometheus,
 # Keycloak's tokens deciding who may do what, for which tenant,
-# the audit log saying who asked, and Redis counting each tenant's requests.
+# the audit log saying who asked, and Redis counting each tenant's requests,
+# a customer approving a merchant's collect request,
+# and webhooks that can't be sent into our own network.
 set -euo pipefail
 cd "$(dirname "$0")"
 set -a
@@ -60,6 +62,7 @@ ledger=http://localhost:8081
 payments=http://localhost:8082
 psp=http://localhost:8083
 reconciliation=http://localhost:8084
+webhooks=http://localhost:8085
 # Our own scripts say for which tenant they work. A tenant's application can't: its token says it.
 as_operations() { curl -fsS -H "Authorization: Bearer $(./token.sh operations)" -H "X-Tenant-Id: $tenant" "$@"; }
 as_tenant() { curl -fsS -H "Authorization: Bearer $(CLIENT_SECRET=$CLIENT_SECRET ./token.sh "$CLIENT_ID")" "$@"; }
@@ -162,6 +165,33 @@ audited=$(sql payment "select string_agg(action, ', ' order by id) from audit_lo
     where tenant_id = '$tenant' and client = '$CLIENT_ID'")
 [[ "$audited" == "POST /v1/payments, POST /v1/payments" ]] || fail "expected both payments in the audit log, found '$audited'"
 ok "the audit log has each payment once, asked for by $CLIENT_ID"
+
+# The merchant asks for 25.00 at the customer's address, and the customer approves (ADR-0034).
+body="{\"address\": \"alice@acme\", \"accountId\": \"$alice\"}"
+as_tenant "$payments/v1/payment-addresses" -H "Content-Type: application/json" -d "$body" > /dev/null ||
+    fail "payment-service registered no payment address"
+body="{\"payeeAccountId\": \"$shop\", \"payerAddress\": \"alice@acme\", \"amount\": 2500, \"currency\": \"INR\"}"
+response=$(post as_tenant "$payments/v1/collect-requests" "$(new_uuid)" "$body") || fail "payment-service refused the collect request"
+collect=$(id_of "$response")
+response=$(post as_tenant "$payments/v1/collect-requests/$collect/approve" "$(new_uuid)" "") || fail "the approval was refused"
+collected=$(id_of "$response")
+retry 60 completed "$collected" || fail "the collected payment is $(status_of "$collected")"
+outcome=$(sql payment "select state || ', payment ' || (payment_id = '$collected') from collect_request where id = '$collect'")
+[[ "$outcome" == "APPROVED, payment true" ]] || fail "the collect request is '$outcome'"
+ok "a customer approves a collect request, which pays it"
+
+# Merchants choose where webhooks go, but not into our own network (ADR-0035).
+endpoints="$webhooks/v1/webhook-endpoints"
+refused=""
+for target in http://ledger-service:8080/v1/accounts https://ledger-service/ https://169.254.169.254/ https://localhost/; do
+    body="{\"accountId\": \"$shop\", \"url\": \"$target\"}"
+    refused+="$(status "$endpoints" -H "Authorization: Bearer $own" -H "Content-Type: application/json" -d "$body") "
+done
+[[ "$refused" == "422 422 422 422 " ]] || fail "expected four times 422 for webhooks into our own network, found '$refused'"
+[[ "$(status "$endpoints?accountId=$shop")" == "401" ]] || fail "webhook endpoints can be seen without a token"
+[[ "$(sql notification "select count(*) from webhook_endpoint where tenant_id = '$tenant'")" == "0" ]] ||
+    fail "a refused webhook endpoint was saved"
+ok "webhooks can't be sent into our own network"
 
 # 300 requests at once are more than the limit of 100 and 50 a second (ADR-0032).
 answers=$(curl -sS --parallel --parallel-max 50 -o /dev/null -w '%{http_code}\n' \

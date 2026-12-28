@@ -253,13 +253,16 @@ services:
         SERVICE: notification-service
     image: ledgerline/notification-service:local
     environment:
-      <<: *service-settings
+      <<: *token-settings
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Set it to true in .env to send webhooks to your own machine (host.docker.internal).
+      NOTIFICATION_WEBHOOKS_ALLOWANYTARGET: ${WEBHOOKS_TO_ANY_TARGET:-false}
     secrets:
       - {source: app-db-password, target: NOTIFICATION_APP_DB_PASSWORD}
       - {source: jobs-db-password, target: NOTIFICATION_JOBS_DB_PASSWORD}
       - {source: service-db-password, target: NOTIFICATION_MIGRATION_DB_PASSWORD}
+      - {source: webhook-key, target: WEBHOOK_KEY}
     ports:
       - "127.0.0.1:8085:8080"
     depends_on:
@@ -276,6 +279,7 @@ secrets:
   payment-client-secret: {environment: PAYMENT_CLIENT_SECRET}
   reconciliation-client-secret: {environment: RECONCILIATION_CLIENT_SECRET}
   psp-webhook-secret: {environment: PSP_WEBHOOK_SECRET}
+  webhook-key: {environment: WEBHOOK_KEY}
   grafana-admin-password: {environment: GRAFANA_ADMIN_PASSWORD}
 
 volumes:

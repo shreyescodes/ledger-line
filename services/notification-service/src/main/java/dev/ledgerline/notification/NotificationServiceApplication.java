@@ -3,7 +3,7 @@ package dev.ledgerline.notification;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/** Queues a notification for every movement of money. Nothing sends them yet. */
+/** Tells merchants about their payments through webhooks, and notes every movement of money. */
 @SpringBootApplication
 public class NotificationServiceApplication {
 

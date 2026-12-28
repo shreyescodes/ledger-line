@@ -4,15 +4,18 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 7, security and multi-tenancy (`v0.7`). The ledger posts double-entry transactions with
+**Status:** Stage 5b, collect requests and webhooks to merchants, built after
+Stage 7 (`v0.7`). The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
-misbehave, and its books match the PSP's afterwards. reconciliation-service
-compares the ledger with the PSP's daily settlement files, parks what it can't
-explain, and lets people resolve it. notification-service turns ledger events
-into notifications. Every call needs an access token, and Postgres itself keeps
-the tenants apart, even if a query forgets to.
+misbehave, and its books match the PSP's afterwards. Merchants can ask customers
+for money at an address like `alice@acme`. reconciliation-service compares the
+ledger with the PSP's daily settlement files, parks what it can't explain, and
+lets people resolve it. notification-service tells merchants about their payments
+through signed webhooks, and keeps trying until they arrive. Every call needs an
+access token, and Postgres itself keeps the tenants apart, even if a query
+forgets to.
 
 ## Start here
 
@@ -70,7 +73,8 @@ curl localhost:8081/v1/accounts -H "Authorization: Bearer $ops" -H "X-Tenant-Id:
 
 | Scope | Allows |
 |---|---|
-| `payments:read`, `payments:write` | paying and refunding. A tenant's application has these two and no others |
+| `payments:read`, `payments:write` | paying, refunding, payment addresses and collect requests; for a tenant's application |
+| `webhooks:read`, `webhooks:write` | saying where webhooks go; for a tenant's application |
 | `payments:settle` | telling payment-service what a settlement file says; for reconciliation-service |
 | `ledger:read`, `ledger:write` | the ledger API; for our own services and operators |
 | `reconciliation:read`, `reconciliation:run`, `reconciliation:resolve` | the reconciliation API; for operators |
@@ -118,22 +122,27 @@ Keys are remembered for at least 7 days.
 ## Payment API (payment-service, port 8082)
 
 A tenant's application calls it with its own token, and doesn't need `X-Tenant-Id`.
-Every `POST` needs an `Idempotency-Key`. A tenant may send 50 requests a second, and
-100 at once after a quiet time. After that the answer is `429` with `Retry-After`
-([ADR-0032](docs/adr/0032-rate-limits-in-redis.md)).
+Every `POST` needs an `Idempotency-Key`, unless the table says otherwise. A tenant
+may send 50 requests a second, and 100 at once after a quiet time. After that the
+answer is `429` with `Retry-After` ([ADR-0032](docs/adr/0032-rate-limits-in-redis.md)).
 
 | Call | What it does |
 |---|---|
 | `POST /v1/payments` | pay: `{"type": "PAYMENT", "payerAccountId": "...", "payeeAccountId": "...", "amount": 40000, "currency": "INR"}` |
 | `GET /v1/payments/{id}` | a payment with its history, and how much of it was refunded or charged back |
 | `POST /v1/payments/{id}/refunds` | give back all or part of a merchant payment: `{"amount": 15000, "currency": "INR"}` |
-| `POST /psp/webhooks` | news from the PSP; signed instead of a token |
-| `PUT /v1/payments/{id}/settlement`, `GET /v1/payments/unresolved`, `GET /v1/payments?pspRef=...` | what the settlement files say about payments, for reconciliation-service only |
-| `PUT /v1/payments/{id}/settlement` | for reconciliation-service: what the settlement files say about a payment without an outcome ([ADR-0027](docs/adr/0027-settlement-files-settle-unknown-payments.md)) |
+| `POST /v1/payment-addresses` | give an account an address: `{"address": "alice@acme", "accountId": "..."}`. No key needed ([ADR-0033](docs/adr/0033-payment-addresses-lead-to-one-account-forever.md)) |
+| `GET /v1/payment-addresses/{id}`, `GET /v1/payment-addresses?accountId=...`, `DELETE /v1/payment-addresses/{id}` | look addresses up, or give one up |
+| `POST /v1/collect-requests` | a merchant asks a customer: `{"payeeAccountId": "...", "payerAddress": "alice@acme", "amount": 40000, "currency": "INR"}`, optionally with `reference` and `validForSeconds` ([ADR-0034](docs/adr/0034-collect-requests-are-decided-once.md)) |
+| `GET /v1/collect-requests/{id}`, `GET /v1/collect-requests?payerAccountId=...` | a request, or all that a customer still has to answer |
+| `POST /v1/collect-requests/{id}/approve` | the customer pays; the answer is the same as for `POST /v1/payments` |
+| `POST /v1/collect-requests/{id}/decline` | the customer doesn't. No key needed |
+| `PUT /v1/payments/{id}/settlement`, `GET /v1/payments/unresolved`, `GET /v1/payments?pspRef=...` | what the settlement files say about payments, for reconciliation-service only ([ADR-0027](docs/adr/0027-settlement-files-settle-unknown-payments.md)) |
 | `POST /psp/webhooks` | for the PSP only; needs a valid signature ([ADR-0022](docs/adr/0022-psp-webhooks-and-chargebacks.md)) |
 
 Types are `TOP_UP`, `P2P`, `PAYMENT` and `PAYOUT`. Leave out the payer if the
-money comes from outside, and the payee if it goes there.
+money comes from outside, and the payee if it goes there. `payeeAddress` can take
+the place of `payeeAccountId`.
 
 - **`201`: finished.** Look at `status`: `COMPLETED`, or `FAILED` or
   `COMPENSATED` with a `failureCode`.
@@ -206,6 +215,40 @@ curl -X PUT localhost:8084/v1/reconciliations/<today> -H "Authorization: Bearer 
 curl 'localhost:8084/v1/breaks?status=OPEN' -H "Authorization: Bearer $ops" -H 'X-Tenant-Id: <tenant id>'
 ```
 
+## Webhooks to merchants (notification-service, port 8085)
+
+A tenant's application says where an account wants to hear about its payments. The
+webhooks follow [Standard Webhooks](https://www.standardwebhooks.com), so there are
+libraries that check the signature
+([ADR-0035](docs/adr/0035-signed-webhooks-to-merchants.md)).
+
+| Call | What it does |
+|---|---|
+| `POST /v1/webhook-endpoints` | register one: `{"accountId": "...", "url": "https://..."}`. The answer has the `secret`, which is never shown again |
+| `GET /v1/webhook-endpoints/{id}`, `GET /v1/webhook-endpoints?accountId=...`, `DELETE /v1/webhook-endpoints/{id}` | look endpoints up, or remove one |
+| `POST /v1/webhook-endpoints/{id}/secret` | a new secret. For a day, webhooks are signed with the old one too |
+| `POST /v1/webhook-endpoints/{id}/enable` | go on after the receiver answered `410 Gone` |
+| `GET /v1/webhook-endpoints/{id}/deliveries?status=DEAD` | what was sent (`PENDING`, `DELIVERED` or `DEAD`) and what came back |
+| `POST /v1/webhook-endpoints/{id}/deliveries/{id}/send-again` | send one again |
+
+A webhook looks like this. Its headers are `webhook-id`, `webhook-timestamp` and
+`webhook-signature`:
+
+```json
+{"type": "payment.completed", "timestamp": "2026-12-28T09:30:00Z",
+ "data": {"accountId": "...", "role": "PAYEE", "paymentId": "...", "paymentType": "PAYMENT",
+          "amount": 40000, "currency": "INR", "reference": "order_1042"}}
+```
+
+- The types are `payment.completed`, `payment.failed` and `payment.collect.changed`.
+- **Answer with any 2xx within 15 seconds.** After anything else it comes again: ten
+  attempts in all, in a little more than three days.
+- **The same webhook can come twice, and in any order.** Remember the `webhook-id`s
+  you have seen.
+- URLs need HTTPS and a public address. To try webhooks out with a server on your own
+  machine, set `WEBHOOKS_TO_ANY_TARGET=true` in `infra/compose/.env`, run `make up`,
+  and use `http://host.docker.internal:<port>/`.
+
 ## Events
 
 Every change in the ledger is announced on the Kafka topic `ledger.events`, as
@@ -218,7 +261,8 @@ JSON with the account id as the key:
 | `ledger.hold.changed` | a hold was created, captured, voided or expired |
 
 payment-service announces results on `payment.events`, with the payment id as the
-key: `payment.completed` or `payment.failed`, once per payment.
+key: `payment.completed` or `payment.failed`, once per payment. Collect requests
+give two `payment.collect.changed`, one when the merchant asks and one for the outcome.
 
 - **Nothing gets lost.** An event is written to an `outbox` table in the same
   database transaction as the change, and a relay sends it to Kafka
@@ -233,8 +277,8 @@ key: `payment.completed` or `payment.failed`, once per payment.
   schema never changes; CI checks that
   ([ADR-0018](docs/adr/0018-versioned-event-schemas-in-the-repository.md)).
 - **Messages a consumer can't handle** end up in
-  `ledger.events-notification-dlt`. Alert on `events_dead_total`, and on
-  `outbox_lag_seconds` for events that wait too long.
+  `ledger.events-notification-dlt` or `payment.events-notification-dlt`. Alert on
+  `events_dead_total`, and on `outbox_lag_seconds` for events that wait too long.
 
 ## Build and test
 
@@ -272,7 +316,7 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 3 | Idempotency, holds, state machine | done (`v0.3`) |
 | 4 | Events: transactional outbox, Kafka, inbox, DLQ | done (`v0.4`) |
 | 5 | Payments, mock PSP, saga, Resilience4j, webhooks | done (`v0.5`) |
-| 5b | UPI-style VPAs and collect requests (stretch) | |
+| 5b | Payment addresses and collect requests (stretch), signed webhooks to merchants | done |
 | 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
 | 8 | Observability and SLOs | |
@@ -301,6 +345,8 @@ it ran on.
 | reconciliation-service killed 8 times with `SIGKILL`, 600 payments with 240 mistakes | 240 found and resolved; 37 postings were in the ledger but not saved at the kills, 0 doubled | [local run](docs/results/stage-6-local-run.md) |
 | Every table of the four services with tenant data or Spring Batch's records (34), queried without a tenant condition | never another tenant's rows; writes to them refused or without effect | [local run](docs/results/stage-7-local-run.md) |
 | One tenant sends 300 requests at once | 113 answered, 187 refused with `429` | [local run](docs/results/stage-7-local-run.md) |
+| 8 approvals, 8 declines and the expiry job hit one collect request at once, 40 times; in 26 of them its time also runs out | exactly one outcome each time (4 approved, 16 declined, 20 expired), a payment only when approved | [local run](docs/results/stage-5b-local-run.md) |
+| notification-service killed 4 times with `SIGKILL` while merchants' servers fail | 240 payments, every one reached its merchant; 11 webhooks came twice, with the same id and body | [local run](docs/results/stage-5b-local-run.md) |
 | Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 | Posting throughput after adding tenant isolation | probably 15 to 20% lower; a first hint from a series cut short, on a warm laptop | [benchmark](docs/results/stage-7-isolation-cost.md) |
 
@@ -318,9 +364,11 @@ it is not a production capacity figure. Acceptance evidence so far:
   [cost of the outbox](docs/results/stage-4-outbox-cost.md)
 - Stage 5: [CI run](docs/results/stage-5-ci.md) and
   [local run](docs/results/stage-5-local-run.md)
+- Stage 5b: [local run](docs/results/stage-5b-local-run.md)
 - Stage 6: [CI run](docs/results/stage-6-ci.md) and
   [local run](docs/results/stage-6-local-run.md)
-- Stage 7: [local run](docs/results/stage-7-local-run.md) and
+- Stage 7: [CI run](docs/results/stage-7-ci.md),
+  [local run](docs/results/stage-7-local-run.md) and
   [cost of tenant isolation](docs/results/stage-7-isolation-cost.md)
 
 ## Repository layout
@@ -329,7 +377,7 @@ it is not a production capacity figure. Acceptance evidence so far:
 build-logic/   shared Gradle convention plugins
 libs/          common (plain Java, shared), messaging (outbox, inbox, event schemas),
                tenancy (row-level security), security (tokens, audit log),
-               test-support (Testcontainers, ArchUnit rules, a token issuer)
+               test-support (Testcontainers, ArchUnit rules, a token issuer, a webhook receiver)
 services/      ledger-service, payment-service, mock-psp,
                reconciliation-service, notification-service
 e2e-tests/     failure and crash tests against the real service jars

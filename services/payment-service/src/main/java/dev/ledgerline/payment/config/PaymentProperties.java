@@ -22,6 +22,7 @@ public record PaymentProperties(
         LedgerClient ledger,
         Psp psp,
         Webhooks webhooks,
+        Collect collect,
         RedisRateLimiter.Settings rateLimit,
         Events events) {
 
@@ -92,6 +93,16 @@ public record PaymentProperties(
             return "Webhooks[" + secrets.size() + " secrets]";
         }
     }
+
+    /**
+     * Collect requests.
+     *
+     * @param validity how long a customer has to decide, unless the merchant says otherwise
+     * @param pollInterval pause between looks for requests whose time is up
+     */
+    public record Collect(
+            @DefaultValue("PT30M") Duration validity,
+            @DefaultValue("PT1S") Duration pollInterval) {}
 
     /**
      * The topic payment events go to.

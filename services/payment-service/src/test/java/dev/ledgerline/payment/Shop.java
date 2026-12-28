@@ -106,6 +106,16 @@ final class Shop {
         return send(request.build());
     }
 
+    /** Lets an address lead to this account. */
+    HttpResponse<String> register(String address, UUID account) {
+        return post("/v1/payment-addresses", null, """
+                {"address":"%s","accountId":"%s"}""".formatted(address, account));
+    }
+
+    int delete(String path) {
+        return send(request(path).DELETE().build()).statusCode();
+    }
+
     int webhook(String signature, String body) {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + "/psp/webhooks"))
                 .header("Content-Type", "application/json")

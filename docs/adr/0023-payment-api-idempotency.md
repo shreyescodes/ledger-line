@@ -44,8 +44,8 @@ hears nothing repeats its request, and that must not make a second payment.
 
 ## Consequences
 
-- A client that got `202` has to follow up with `GET`. Outbound webhooks to
-  merchants aren't built yet.
+- A client that got `202` has to follow up with `GET`, or register for webhooks
+  ([ADR-0035](0035-signed-webhooks-to-merchants.md), since Stage 5b).
 - Keys are kept for 7 days, like in the ledger.
 - Proven by `PaymentApiIntegrationTest` and `PaymentCrashTest`, where clients
   repeat their requests against a process that keeps dying.

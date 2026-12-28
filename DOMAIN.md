@@ -167,6 +167,11 @@ Ledger tables hold opaque references only (`holder_ref = cus_01J…`). They neve
 hold names, phone numbers, VPAs or bank details. This document says "Alice"
 only for readability.
 
+payment-service knows which **payment address** (VPA) leads to which account,
+because somebody has to. An address leads to one account forever. After it is
+given up, only the same account can take it back
+([ADR-0033](docs/adr/0033-payment-addresses-lead-to-one-account-forever.md)).
+
 ## 5. Transactions and entries
 
 A **transaction** is an atomic, balanced set of entries. Its fields are `id`
@@ -270,6 +275,13 @@ a state machine that stores every transition with its time and cause.
 A **chargeback** isn't a payment. The PSP reports, through a signed webhook,
 that a payer's bank reversed a payment funded from outside, and Acme records a
 forced debit of the merchant (E5).
+
+A **collect request** isn't a payment either. A merchant asks a customer for
+money, and the customer decides once: `REQUESTED → APPROVED`, `DECLINED` or
+`EXPIRED`. Approving creates an ordinary merchant payment in the same database
+transaction. If that payment fails, the request stays APPROVED, and the merchant
+has to ask again
+([ADR-0034](docs/adr/0034-collect-requests-are-decided-once.md)).
 
 ### 7.2 States
 
@@ -417,7 +429,7 @@ becomes a **break** with a reason code
 
 ## 9. Invariants
 
-I1–I11 restate the brief. I12–I18 follow from this document. "Proven in" names
+I1–I11 restate the brief. I12–I19 follow from this document. "Proven in" names
 the stage whose automated tests demonstrate the invariant.
 
 | # | Invariant | Precisely | Enforced by | Proven in |
@@ -440,6 +452,7 @@ the stage whose automated tests demonstrate the invariant.
 | I16 | Refund cap | Σ refunds of a payment, in-flight ones included, ≤ the original amount | payment-service, locking the payment row | 5 |
 | I17 | Exact fee split | fee + net = gross; the fee is computed once | fee calculator + property tests | 2, 5 |
 | I18 | Clearing returns to zero | once a settlement day is reconciled, PSP clearing holds nothing from that day, except items that wait for their other side as TIMING_DIFF, for two days at most; anything unexplained sits in SUSPENSE with an open break | reconciliation job + a database check on each day's sums | 6 |
+| I19 | One decision | a collect request is approved, declined or expired exactly once, never approved after its time, and approved only together with its payment | row lock + trigger + constraints | 5b |
 
 ## 10. Business policies (defaults)
 
@@ -455,6 +468,8 @@ the stage whose automated tests demonstrate the invariant.
 | Hold expiry | none for payments (§6, rule 4); other holds expire when their creator says so |
 | Idempotency key lifetime | at least 7 days; longer than any automatic retry in this table |
 | PENDING_PSP queue | a queued payment expires after 24 hours and its hold is voided (safe, because the PSP never saw it) |
+| Collect requests | the customer has 30 minutes, or what the merchant sets, from 1 minute to 30 days |
+| Webhooks to merchants | 10 attempts in a little more than 3 days, then set aside; kept for 30 days |
 | Unknown-outcome polling | exponential backoff with jitter for 30 minutes, then escalation to reconciliation |
 
 These are starting values, not measurements. Later stages may tune them.
@@ -929,7 +944,7 @@ which is ₹450.00 to Alice, ₹550.00 to Bob and ₹116.00 to Chai Co, plus the
 | Chart of accounts | The account types and accounts of a tenant (§4). |
 | Clearing account | An account for money in transit between two parties. Here, PSP_CLEARING. |
 | Collect path | The saga path for payments whose payer is outside Acme. It skips FUNDS_HELD (§7.1). |
-| Collect request | A payee's request that a payer approve a payment (UPI-style; Stage 5b). |
+| Collect request | A merchant's request that a customer approve a payment (UPI-style; §7.1). |
 | Compensation | A saga undoing earlier steps after a definitive failure, e.g. voiding a hold. |
 | Debit / credit | The two sides of an entry. A debit increases asset and expense accounts and decreases the others. A credit does the opposite (§2). |
 | Dispute fee | The PSP's fee per chargeback, passed through to the merchant. |
@@ -965,7 +980,8 @@ which is ₹450.00 to Alice, ₹550.00 to Bob and ₹116.00 to Chai Co, plus the
 | Trial balance | A list of every account's balance, in which total debits equal total credits. |
 | Unknown outcome | A PSP call whose result we don't know. Its state is PSP_UNKNOWN (§7.3). |
 | Void | Release a hold without moving money. |
-| VPA | Virtual payment address, an alias like `alice@acme` (Stage 5b). |
+| VPA | Virtual payment address, an alias like `alice@acme` that leads to one account (§4.3). |
+| Webhook | An HTTP request that tells another system what happened. The PSP sends them to us, and we send them to merchants, both signed. |
 
 ## 13. Open questions
 

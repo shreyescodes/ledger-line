@@ -15,6 +15,22 @@ spring:
     placeholders:
       app_role: notification_app
       jobs_role: notification_jobs
+  # Requests need a token of our identity provider that is meant for this service (ADR-0030).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/ledgerline
+          jwk-set-uri: http://localhost:8180/realms/ledgerline/protocol/openid-connect/certs
+          audiences: notification-service
+  mvc:
+    problemdetails:
+      enabled: true
+  task:
+    scheduling:
+      pool:
+        # So that a long cleanup doesn't hold up webhooks.
+        size: 3
   kafka:
     bootstrap-servers: localhost:19092
     admin:
@@ -33,7 +49,7 @@ spring:
         session.timeout.ms: 15000
         heartbeat.interval.ms: 5000
 
-# The role for jobs that work across tenants: forgetting old events.
+# The role for jobs that work across tenants: finding webhooks that are due, forgetting old events.
 tenancy:
   every-tenant:
     username: notification_jobs
@@ -52,6 +68,24 @@ notification:
     max-delay: 60000
     topic-partitions: 3
     topic-replicas: 1
+  # Signed webhooks to merchants (ADR-0035).
+  webhooks:
+    # All signing secrets are derived from this key. At least 32 characters, or the service won't start.
+    key: ${WEBHOOK_KEY:}
+    endpoints-per-account: 5
+    # Also plain HTTP and our own network. Only for tests and for trying things out.
+    allow-any-target: false
+    secret-overlap: P1D
+    poll-interval: PT0.2S
+    connect-timeout: PT5S
+    timeout: PT15S
+    # Longer than the slowest attempt.
+    lease: PT1M
+    at-once: 100
+    per-endpoint: 10
+    # Ten attempts in a little more than three days, as Standard Webhooks suggests.
+    retries: PT5S, PT5M, PT30M, PT2H, PT5H, PT10H, PT14H, PT20H, PT24H
+    keep: P30D
 
 messaging:
   inbox:
