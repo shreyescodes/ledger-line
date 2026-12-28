@@ -53,7 +53,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 @Tag("benchmark")
 @RequiresDocker
 @SpringBootTest(
-        webEnvironment = SpringBootTest.WebEnvironment.NONE,
+        webEnvironment = SpringBootTest.WebEnvironment.MOCK,
         properties = {
             "ledger.verifier.enabled=false",
             // Postings write their events, but there is no Kafka here to send them to.
