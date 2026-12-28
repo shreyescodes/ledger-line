@@ -4,14 +4,15 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 6, reconciliation (`v0.6`). The ledger posts double-entry transactions with
+**Status:** Stage 7, security and multi-tenancy (`v0.7`). The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
 misbehave, and its books match the PSP's afterwards. reconciliation-service
 compares the ledger with the PSP's daily settlement files, parks what it can't
 explain, and lets people resolve it. notification-service turns ledger events
-into notifications.
+into notifications. Every call needs an access token, and Postgres itself keeps
+the tenants apart, even if a query forgets to.
 
 ## Start here
 
@@ -19,6 +20,8 @@ into notifications.
 - [DOMAIN.md](DOMAIN.md): the money model, covering accounts, holds, the
   payment saga, reconciliation, invariants and worked examples.
 - [docs/adr/](docs/adr/README.md): architecture decision records.
+- [docs/security.md](docs/security.md): who may do what, what enforces it, and the
+  OWASP API Security Top 10.
 
 ## Run it locally
 
@@ -41,14 +44,45 @@ make down     # stop (make clean also deletes the database volume)
 | Kafka | `localhost:19092` |
 | Redis | `localhost:6379` |
 
-`make up` copies `infra/compose/.env.example` to `infra/compose/.env` on first
-run. Those are throwaway local credentials; real secrets never go in the repo.
+`make up` creates `infra/compose/.env` from `.env.example`, and adds settings that
+an older one lacks. Those are throwaway local credentials; real secrets never go in
+the repo.
+
+## Access tokens
+
+Every call needs a token from Keycloak
+([ADR-0030](docs/adr/0030-tokens-name-the-tenant.md)). It says who calls, what they
+may do and, for a tenant's application, which tenant they are. Tokens are valid for
+five minutes.
+
+```sh
+# A tenant's application. Prints TENANT_ID, CLIENT_ID and CLIENT_SECRET.
+eval "$(infra/compose/new-tenant.sh my-shop)"
+shop=$(CLIENT_SECRET=$CLIENT_SECRET infra/compose/token.sh "$CLIENT_ID")
+
+# Our own scripts and people. They may act for any tenant, and say for which.
+ops=$(infra/compose/token.sh operations)
+
+curl localhost:8081/v1/accounts -H "Authorization: Bearer $ops" -H "X-Tenant-Id: $TENANT_ID" \
+  -H "Idempotency-Key: $(uuidgen)" -H 'Content-Type: application/json' \
+  -d '{"type": "MERCHANT", "currency": "INR"}'
+```
+
+| Scope | Allows |
+|---|---|
+| `payments:read`, `payments:write` | paying and refunding. A tenant's application has these two and no others |
+| `payments:settle` | telling payment-service what a settlement file says; for reconciliation-service |
+| `ledger:read`, `ledger:write` | the ledger API; for our own services and operators |
+| `reconciliation:read`, `reconciliation:run`, `reconciliation:resolve` | the reconciliation API; for operators |
+| `tenants:act` | naming the tenant in `X-Tenant-Id`; for our own services and operators |
+
+[docs/security.md](docs/security.md) says what protects what, and what doesn't.
 
 ## Ledger API (ledger-service, port 8081)
 
-Every call names its tenant in an `X-Tenant-Id` header (Stage 7 replaces it with
-a JWT). Every `POST` also needs an `Idempotency-Key` header. Amounts are
-integers in minor units, so `100000` is ₹1,000.00.
+Tenants don't call the ledger themselves, so every call has an `X-Tenant-Id` header
+and a token with `tenants:act`. Every `POST` also needs an `Idempotency-Key` header.
+Amounts are integers in minor units, so `100000` is ₹1,000.00.
 
 | Call | What it does |
 |---|---|
@@ -63,6 +97,7 @@ integers in minor units, so `100000` is ₹1,000.00.
 | `POST /v1/holds/{id}/void` | release the hold without moving money |
 | `GET /v1/transactions?recordedFrom=...&recordedBefore=...` | transactions with their entries, page by page; or `?reference=...` ([ADR-0024](docs/adr/0024-reconciliation-reads-the-ledger-by-settlement-day.md)) |
 | `GET /v1/invariants` | run the invariant checks on this tenant's books now |
+| `PUT /v1/system-accounts/{type}/{currency}` | the tenant's own account of a type, such as `PSP_CLEARING`; opened if there is none. For our services |
 
 Refusals come back as RFC 9457 problem responses (`insufficient-funds`,
 `invalid-transaction`, `invalid-hold`, `hold-not-active`, `currency-mismatch`,
@@ -82,13 +117,18 @@ Keys are remembered for at least 7 days.
 
 ## Payment API (payment-service, port 8082)
 
-The same `X-Tenant-Id` and `Idempotency-Key` headers as above.
+A tenant's application calls it with its own token, and doesn't need `X-Tenant-Id`.
+Every `POST` needs an `Idempotency-Key`. A tenant may send 50 requests a second, and
+100 at once after a quiet time. After that the answer is `429` with `Retry-After`
+([ADR-0032](docs/adr/0032-rate-limits-in-redis.md)).
 
 | Call | What it does |
 |---|---|
 | `POST /v1/payments` | pay: `{"type": "PAYMENT", "payerAccountId": "...", "payeeAccountId": "...", "amount": 40000, "currency": "INR"}` |
 | `GET /v1/payments/{id}` | a payment with its history, and how much of it was refunded or charged back |
 | `POST /v1/payments/{id}/refunds` | give back all or part of a merchant payment: `{"amount": 15000, "currency": "INR"}` |
+| `POST /psp/webhooks` | news from the PSP; signed instead of a token |
+| `PUT /v1/payments/{id}/settlement`, `GET /v1/payments/unresolved`, `GET /v1/payments?pspRef=...` | what the settlement files say about payments, for reconciliation-service only |
 | `PUT /v1/payments/{id}/settlement` | for reconciliation-service: what the settlement files say about a payment without an outcome ([ADR-0027](docs/adr/0027-settlement-files-settle-unknown-payments.md)) |
 | `POST /psp/webhooks` | for the PSP only; needs a valid signature ([ADR-0022](docs/adr/0022-psp-webhooks-and-chargebacks.md)) |
 
@@ -129,9 +169,9 @@ The simulator keeps its payments in memory, so a restart forgets them.
 ## Reconciliation API (reconciliation-service, port 8084)
 
 Every 10 minutes from 06:00 UTC it reconciles all finished days that are missing,
-for every tenant with a settlement file. All calls need `X-Tenant-Id`. Changes
-also need an `X-Operator` header with the name for the audit trail (Stage 7 takes
-it from a token). `PUT` calls can be repeated safely, so there are no keys here.
+for every tenant with a settlement file. The API is for operators, so all calls need
+`X-Tenant-Id` and a token with `tenants:act`. The user in the token goes into the
+history of a break. `PUT` calls can be repeated safely, so there are no keys here.
 
 | Call | What it does |
 |---|---|
@@ -162,8 +202,8 @@ into it. The local stack also lets you reconcile a day that isn't over:
 curl localhost:8083/control/settlements -H 'Content-Type: application/json' \
   -d '{"account": "<tenant id>", "date": "<today, UTC>",
        "discrepancies": [{"reason": "AMOUNT_MISMATCH"}, {"reason": "DUPLICATE_IN_PSP"}]}'
-curl -X PUT localhost:8084/v1/reconciliations/<today> -H 'X-Tenant-Id: <tenant id>'
-curl 'localhost:8084/v1/breaks?status=OPEN' -H 'X-Tenant-Id: <tenant id>'
+curl -X PUT localhost:8084/v1/reconciliations/<today> -H "Authorization: Bearer $ops" -H 'X-Tenant-Id: <tenant id>'
+curl 'localhost:8084/v1/breaks?status=OPEN' -H "Authorization: Bearer $ops" -H 'X-Tenant-Id: <tenant id>'
 ```
 
 ## Events
@@ -234,7 +274,7 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 5 | Payments, mock PSP, saga, Resilience4j, webhooks | done (`v0.5`) |
 | 5b | UPI-style VPAs and collect requests (stretch) | |
 | 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
-| 7 | Security and multi-tenancy (OAuth2, RLS) | |
+| 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
 | 8 | Observability and SLOs | |
 | 9 | Ops dashboard (React + TypeScript) | |
 | 10 | Performance (k6, hot-account fix) | |
@@ -283,7 +323,8 @@ it is not a production capacity figure. Acceptance evidence so far:
 ```text
 build-logic/   shared Gradle convention plugins
 libs/          common (plain Java, shared), messaging (outbox, inbox, event schemas),
-               test-support (Testcontainers, ArchUnit rules)
+               tenancy (row-level security), security (tokens, audit log),
+               test-support (Testcontainers, ArchUnit rules, a token issuer)
 services/      ledger-service, payment-service, mock-psp,
                reconciliation-service, notification-service
 e2e-tests/     failure and crash tests against the real service jars
