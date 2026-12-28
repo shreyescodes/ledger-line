@@ -7,7 +7,6 @@ import dev.ledgerline.tenancy.EveryTenant;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -66,14 +65,8 @@ public class InboxConfiguration extends RetryTopicConfigurationSupport {
     }
 
     @Bean
-    Inbox inbox(
-            JdbcClient jdbc,
-            PlatformTransactionManager transactionManager,
-            ObjectProvider<EveryTenant> everyTenant,
-            Clock clock) {
-        // Services that don't separate their roles yet use their own.
-        EveryTenant jobs = everyTenant.getIfAvailable();
-        return new Inbox(jdbc, transactionManager, jobs == null ? jdbc : jobs.jdbc(), clock);
+    Inbox inbox(JdbcClient jdbc, PlatformTransactionManager transactionManager, EveryTenant everyTenant, Clock clock) {
+        return new Inbox(jdbc, transactionManager, everyTenant.jdbc(), clock);
     }
 
     @Bean

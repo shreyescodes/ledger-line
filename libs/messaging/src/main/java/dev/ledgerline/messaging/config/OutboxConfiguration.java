@@ -8,7 +8,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.util.Map;
 import org.apache.kafka.clients.producer.ProducerConfig;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -16,11 +15,9 @@ import org.springframework.boot.kafka.autoconfigure.DefaultKafkaProducerFactoryC
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
-import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * For services that publish events: {@code @Import} it, and create the {@code outbox} table in a
@@ -46,18 +43,14 @@ public class OutboxConfiguration {
     /** On the jobs role: it moves every tenant's events, and nothing else may read or change them. */
     @Bean
     OutboxRelay outboxRelay(
-            ObjectProvider<EveryTenant> everyTenant,
-            JdbcClient jdbc,
-            PlatformTransactionManager transactionManager,
+            EveryTenant everyTenant,
             KafkaTemplate<String, String> kafka,
             Clock clock,
             OutboxProperties properties,
             MeterRegistry meters) {
-        // Services that don't separate their roles yet use their own.
-        EveryTenant jobs = everyTenant.getIfAvailable();
         return new OutboxRelay(
-                jobs == null ? jdbc : jobs.jdbc(),
-                jobs == null ? transactionManager : jobs.transactionManager(),
+                everyTenant.jdbc(),
+                everyTenant.transactionManager(),
                 kafka::send,
                 clock,
                 properties.batchSize(),
