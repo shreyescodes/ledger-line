@@ -32,3 +32,6 @@ New ADRs start from [template.md](template.md).
 | [0025](0025-reconciliation-as-a-restartable-batch-job.md) | Reconciliation is one restartable batch job per tenant and day | Accepted | 6 |
 | [0026](0026-breaks-are-parked-and-resolved-by-people.md) | Breaks are parked in suspense at once, and resolved by people | Accepted | 6 |
 | [0027](0027-settlement-files-settle-unknown-payments.md) | The settlement file decides about payments without an outcome | Accepted | 6 |
+| [0028](0028-postgres-keeps-tenants-apart.md) | Postgres keeps tenants apart with row-level security | Accepted | 7 |
+| [0029](0029-three-database-roles-per-service.md) | Three database roles per service | Accepted | 7 |
+| [0030](0030-tokens-name-the-tenant.md) | Access tokens say who calls, what they may do, and for which tenant | Accepted | 7 |
