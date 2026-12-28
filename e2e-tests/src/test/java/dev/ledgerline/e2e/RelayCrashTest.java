@@ -95,14 +95,16 @@ class RelayCrashTest {
             Load load = new Load();
             List<Future<List<String>>> clients = new ArrayList<>();
             for (int i = 0; i < CLIENTS; i++) {
-                int offset = i;
-                clients.add(pool.submit(() -> load.run(client, wallets, offset)));
+                int number = i;
+                clients.add(pool.submit(() -> load.run(client, wallets, number)));
             }
 
             List<Long> waitingAtKill = new ArrayList<>();
             try (TopicReader watcher = new TopicReader(infrastructure.kafka(), EventTopics.LEDGER)) {
                 for (int kill = 1; kill <= LEDGER_KILLS; kill++) {
+                    int[] before = load.answers.soFar();
                     Thread.sleep(500); // let some load through between kills
+                    load.answers.awaitOneMoreForEveryone(before, clients);
                     watcher.toTheEnd();
                     while (watcher.next().isEmpty()) {
                         // wait for the first message of the next batch...
@@ -234,14 +236,16 @@ class RelayCrashTest {
     /** Transfers between random-looking pairs of wallets until told to stop. */
     private static final class Load {
 
+        final Answers answers = new Answers(CLIENTS);
         volatile boolean stop;
 
-        List<String> run(LedgerClient client, List<String> wallets, int offset) throws InterruptedException {
+        List<String> run(LedgerClient client, List<String> wallets, int number) throws InterruptedException {
             List<String> transfers = new ArrayList<>();
-            for (int i = offset; !stop; i++) {
+            for (int i = number; !stop; i++) {
                 String from = wallets.get(i % wallets.size());
-                String to = wallets.get((i + 1 + offset % (wallets.size() - 1)) % wallets.size());
+                String to = wallets.get((i + 1 + number % (wallets.size() - 1)) % wallets.size());
                 transfers.add(client.transfer(from, to, 1 + i % 50));
+                answers.add(number);
             }
             return transfers;
         }

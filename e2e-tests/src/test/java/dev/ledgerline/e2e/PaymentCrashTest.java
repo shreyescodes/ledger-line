@@ -40,6 +40,7 @@ class PaymentCrashTest {
             {"latencyMillis":60,"outcome":"DECLINE","webhooks":"LOST"}""", """
             {"latencyMillis":60,"outcome":"PROCESS_THEN_SUCCEED","processingMillis":200,"webhooks":"DUPLICATED"}""");
 
+    private final Answers answers = new Answers(CLIENTS);
     private PaymentStack stack;
     private volatile boolean stop;
 
@@ -66,13 +67,15 @@ class PaymentCrashTest {
         try (ExecutorService pool = Executors.newFixedThreadPool(CLIENTS)) {
             List<Future<List<UUID>>> clients = new ArrayList<>();
             for (int i = 0; i < CLIENTS; i++) {
-                int offset = i;
-                clients.add(pool.submit(() -> payWithoutPause(tenant, refundable, offset)));
+                int client = i;
+                clients.add(pool.submit(() -> payWithoutPause(tenant, refundable, client)));
             }
             try {
                 for (int round = 0; round < ROUNDS.size(); round++) {
                     stack.pspBehaves(ROUNDS.get(round));
+                    int[] before = answers.soFar();
                     Thread.sleep(1_500); // let some load through between kills
+                    answers.awaitOneMoreForEveryone(before, clients);
                     stack.payments.kill();
                     openAtKill.add(openByState(tenant));
                     stack.payments.launch();
@@ -107,10 +110,11 @@ class PaymentCrashTest {
                 .isPositive();
     }
 
-    private List<UUID> payWithoutPause(PaymentTenant tenant, UUID refundable, int offset) throws InterruptedException {
+    private List<UUID> payWithoutPause(PaymentTenant tenant, UUID refundable, int client) throws InterruptedException {
         List<UUID> sent = new ArrayList<>();
-        for (int i = offset; !stop; i++) {
+        for (int i = client; !stop; i++) {
             sent.add(tenant.payment(i, refundable));
+            answers.add(client);
         }
         return sent;
     }
