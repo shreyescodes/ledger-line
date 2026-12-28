@@ -3,6 +3,7 @@ package dev.ledgerline.payment.config;
 import dev.ledgerline.payment.adapter.out.ledger.HttpLedger;
 import dev.ledgerline.payment.adapter.out.psp.PspClient;
 import dev.ledgerline.payment.adapter.out.psp.ResilientPspGateway;
+import dev.ledgerline.payment.adapter.out.redis.RedisRateLimiter;
 import dev.ledgerline.payment.application.PaymentDispatcher;
 import dev.ledgerline.security.ServiceTokens;
 import dev.ledgerline.security.config.ServiceTokenConfiguration;
@@ -23,7 +24,7 @@ import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The HTTP clients for the ledger and the PSP. */
+/** The HTTP clients for the ledger and the PSP, and the connection to Redis. */
 @Configuration(proxyBeanMethods = false)
 @Import(ServiceTokenConfiguration.class)
 class ClientConfiguration {
@@ -53,6 +54,11 @@ class ClientConfiguration {
                 client(psp.url(), psp.connectTimeout(), psp.resilience().timeLimit(), json)
                         .build());
         return new ResilientPspGateway(client, workers, psp.resilience(), breakers, meters);
+    }
+
+    @Bean
+    RedisRateLimiter rateLimiter(PaymentProperties properties, MeterRegistry meters) {
+        return new RedisRateLimiter(properties.rateLimit(), meters);
     }
 
     /** Queued payments go out as soon as the breaker lets them, not only at the next poll. */

@@ -13,5 +13,9 @@ dependencies {
     // The core modules, not the Spring Boot starter: the saga has to ask the breaker for permission
     // before it saves that it is about to call the PSP (ADR-0021).
     implementation(libs.bundles.resilience4j)
+    // Not Spring Data Redis: it would add a health check, and payments must go on without Redis (ADR-0032).
+    implementation(libs.bucket4j.core)
+    implementation(libs.bucket4j.lettuce)
+    implementation("io.lettuce:lettuce-core")
     runtimeOnly("org.postgresql:postgresql")
 }

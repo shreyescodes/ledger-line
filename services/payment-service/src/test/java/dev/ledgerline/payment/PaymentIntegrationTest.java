@@ -35,6 +35,10 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
             "payment.psp.resilience.time-limit=PT0.4S",
             "payment.psp.resilience.first-pause=PT0.01S",
             "payment.psp.resilience.breaker.open-for=PT0.5S",
+            // Nobody there, and more than any test sends. RateLimitIntegrationTest has a real Redis.
+            "payment.rate-limit.redis=redis://localhost:1",
+            "payment.rate-limit.burst=100000",
+            "payment.rate-limit.refill=100000",
             "payment.webhooks.secrets=" + PspWebhooks.SECRET + "," + PspWebhooks.OLD_SECRET
         })
 @Import({PostgresWithAppRoleConfiguration.class, TokenIssuerConfiguration.class, PaymentIntegrationTest.Fakes.class})

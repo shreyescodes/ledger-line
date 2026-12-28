@@ -36,3 +36,4 @@ New ADRs start from [template.md](template.md).
 | [0029](0029-three-database-roles-per-service.md) | Three database roles per service | Accepted | 7 |
 | [0030](0030-tokens-name-the-tenant.md) | Access tokens say who calls, what they may do, and for which tenant | Accepted | 7 |
 | [0031](0031-append-only-audit-log.md) | Every change through an API leaves an entry in an append-only audit log | Accepted | 7 |
+| [0032](0032-rate-limits-in-redis.md) | Each tenant has a token bucket in Redis, and payments go on without it | Accepted | 7 |

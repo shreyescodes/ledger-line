@@ -58,7 +58,7 @@ public final class CallerFilter extends OncePerRequestFilter {
             refuse(request, response, "Say in " + Caller.TENANT_HEADER + " for which tenant this is.");
             return;
         }
-        request.setAttribute(CALLER, caller(token.getToken(), tenant));
+        request.setAttribute(CALLER, caller(token.getToken(), tenant, own != null));
         inScopeOf(tenant, request, response, chain);
     }
 
@@ -84,14 +84,15 @@ public final class CallerFilter extends OncePerRequestFilter {
                 .anyMatch(authority -> ("SCOPE_" + Caller.ANY_TENANT).equals(authority.getAuthority()));
     }
 
-    private static Caller caller(Jwt token, UUID tenant) {
+    private static Caller caller(Jwt token, UUID tenant, boolean ownTenant) {
         String name = token.getClaimAsString("preferred_username");
         String client = token.getClaimAsString("azp");
         return new Caller(
                 token.getSubject(),
                 name == null ? token.getSubject() : name,
                 client == null ? "unknown" : client,
-                tenant);
+                tenant,
+                ownTenant);
     }
 
     private static void inScopeOf(

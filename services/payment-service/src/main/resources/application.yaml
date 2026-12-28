@@ -110,6 +110,14 @@ payment:
     secrets: ${PSP_WEBHOOK_SECRET:}
     tolerance: PT5M
     remember-for: P30D
+  # How fast one tenant may send requests (ADR-0032). All instances count together, in Redis.
+  rate-limit:
+    redis: redis://localhost:6379
+    burst: 100
+    refill: 50
+    per: PT1S
+    timeout: PT0.1S
+    pause: PT1S
   events:
     partitions: 6
     replicas: 1
