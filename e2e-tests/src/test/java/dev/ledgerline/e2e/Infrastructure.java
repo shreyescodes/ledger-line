@@ -2,6 +2,7 @@ package dev.ledgerline.e2e;
 
 import dev.ledgerline.testsupport.containers.ContainerImages;
 import dev.ledgerline.testsupport.containers.KafkaContainerConfiguration;
+import dev.ledgerline.testsupport.token.TokenIssuer;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
@@ -49,8 +50,9 @@ final class Infrastructure implements AutoCloseable {
 
     /** A service with its own database, not started yet. */
     ServiceProcess service(String name, String database) throws IOException {
-        return service(name)
-                .with("spring.datasource.url", url(database))
+        ServiceProcess service = service(name);
+        TokenIssuer.shared().properties().forEach(service::with);
+        return service.with("spring.datasource.url", url(database))
                 .with("spring.datasource.password", PASSWORD)
                 .with("spring.flyway.password", PASSWORD)
                 .with("tenancy.every-tenant.password", PASSWORD)

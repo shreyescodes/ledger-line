@@ -26,7 +26,6 @@ import dev.ledgerline.payment.application.Transactions;
 import dev.ledgerline.payment.application.UnknownPayments;
 import dev.ledgerline.payment.application.WebhookEvents;
 import dev.ledgerline.payment.application.WebhookService;
-import dev.ledgerline.security.TenantHeaderFilter;
 import dev.ledgerline.tenancy.config.TenancyConfiguration;
 import java.time.Clock;
 import java.util.concurrent.ExecutorService;
@@ -53,11 +52,6 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 class PaymentConfiguration {
 
     static final String WORKERS = "paymentWorkers";
-
-    @Bean
-    TenantHeaderFilter tenantHeaderFilter() {
-        return new TenantHeaderFilter();
-    }
 
     @Bean
     IdGenerator idGenerator(Clock clock) {

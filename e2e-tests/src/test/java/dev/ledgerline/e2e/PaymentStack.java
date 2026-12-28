@@ -105,7 +105,7 @@ final class PaymentStack implements AutoCloseable {
     }
 
     ApiClient psp() {
-        return new ApiClient(psp, http, new UUID(0, 0));
+        return new ApiClient(psp, http, null);
     }
 
     JdbcTemplate paymentDb() {

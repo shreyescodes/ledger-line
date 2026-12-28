@@ -8,6 +8,7 @@ import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentId;
 import dev.ledgerline.payment.domain.PaymentState;
 import dev.ledgerline.payment.domain.TenantId;
+import dev.ledgerline.security.CurrentTenant;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -19,7 +20,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,7 +29,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/v1/payments")
 class SettlementController {
 
-    private static final String TENANT_HEADER = "X-Tenant-Id";
     private static final int MAX_PAGE = 500;
 
     private final SettlementService settlements;
@@ -79,15 +78,13 @@ class SettlementController {
     /** Idempotent, so it needs no key: the same finding again changes nothing. */
     @PutMapping("/{paymentId}/settlement")
     Standing settlement(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
-            @PathVariable UUID paymentId,
-            @Valid @RequestBody FindingRequest request) {
+            @CurrentTenant UUID tenant, @PathVariable UUID paymentId, @Valid @RequestBody FindingRequest request) {
         Outcome outcome = settlements.apply(new TenantId(tenant), new PaymentId(paymentId), request.toFinding());
         return Standing.of(outcome.payment(), outcome.changed());
     }
 
     @GetMapping(params = "pspRef")
-    Items<Standing> withPspRef(@RequestHeader(TENANT_HEADER) UUID tenant, @RequestParam String pspRef) {
+    Items<Standing> withPspRef(@CurrentTenant UUID tenant, @RequestParam String pspRef) {
         return new Items<>(settlements.withPspRef(new TenantId(tenant), pspRef).stream()
                 .map(payment -> Standing.of(payment, false))
                 .toList());
@@ -96,7 +93,7 @@ class SettlementController {
     /** Payments the PSP never told us about, by id. Pass the last id as {@code after} for more. */
     @GetMapping("/unresolved")
     Items<Unresolved> unresolved(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
+            @CurrentTenant UUID tenant,
             @RequestParam(required = false) UUID after,
             @RequestParam(defaultValue = "100") int limit) {
         PaymentId cursor = after == null ? null : new PaymentId(after);

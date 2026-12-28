@@ -154,7 +154,7 @@ class TransactionQueryIntegrationTest {
         books.fund(alice, 200);
         RestClient http = RestClient.builder()
                 .baseUrl("http://localhost:" + port)
-                .defaultHeader("X-Tenant-Id", books.tenant.toString())
+                .defaultHeader("Authorization", LedgerTokens.of(books.tenant.value()))
                 .defaultStatusHandler(HttpStatusCode::isError, (_, _) -> {})
                 .build();
         String period = "/v1/transactions?recordedFrom=2020-01-01T00:00:00Z&recordedBefore=" + tomorrow();

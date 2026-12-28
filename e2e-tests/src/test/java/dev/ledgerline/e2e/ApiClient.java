@@ -1,5 +1,6 @@
 package dev.ledgerline.e2e;
 
+import dev.ledgerline.testsupport.token.TokenIssuer;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -25,15 +26,16 @@ final class ApiClient {
     private final UUID tenant;
     private final String operator;
 
+    /**
+     * For a tenant's own application.
+     *
+     * @param tenant null for the PSP simulator, which knows no tenants and asks for no token
+     */
     ApiClient(ServiceProcess service, HttpClient http, UUID tenant) {
-        this(service, http, tenant, "nobody");
+        this(service, http, tenant, null);
     }
 
-    /**
-     * For a client that says who it is.
-     *
-     * @param operator only reconciliation-service asks for it
-     */
+    /** For one of our own people, who say in a header for which tenant they work. */
     ApiClient(ServiceProcess service, HttpClient http, UUID tenant, String operator) {
         this.service = service;
         this.http = http;
@@ -56,11 +58,35 @@ final class ApiClient {
     }
 
     private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(service.url(path))
+        HttpRequest.Builder request = HttpRequest.newBuilder(service.url(path))
                 .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/json")
-                .header("X-Tenant-Id", tenant.toString())
-                .header("X-Operator", operator);
+                .header("Content-Type", "application/json");
+        if (tenant != null) {
+            request.header("Authorization", token());
+        }
+        if (operator != null) {
+            request.header("X-Tenant-Id", tenant.toString());
+        }
+        return request;
+    }
+
+    private String token() {
+        TokenIssuer.Token token = TokenIssuer.shared().token(service.name());
+        String[] scopes = {
+            "ledger:read",
+            "ledger:write",
+            "payments:read",
+            "payments:write",
+            "reconciliation:read",
+            "reconciliation:run",
+            "reconciliation:resolve"
+        };
+        if (operator == null) {
+            return token.tenant(tenant).scopes(scopes).bearer();
+        }
+        return token.name(operator)
+                .scopes(String.join(" ", scopes), "tenants:act")
+                .bearer();
     }
 
     private JsonNode send(HttpRequest.Builder builder) throws InterruptedException {

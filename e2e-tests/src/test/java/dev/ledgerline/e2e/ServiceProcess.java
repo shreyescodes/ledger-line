@@ -47,6 +47,10 @@ final class ServiceProcess implements AutoCloseable {
         return this;
     }
 
+    String name() {
+        return name;
+    }
+
     URI url(String path) {
         return URI.create("http://localhost:" + port + path);
     }

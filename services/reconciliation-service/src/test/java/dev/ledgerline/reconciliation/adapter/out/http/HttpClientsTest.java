@@ -90,7 +90,11 @@ class HttpClientsTest {
         "409, posting-contention,     false",
         "409, idempotency-key-in-use, false",
         "500, insufficient-funds,     false",
-        "503, unknown-account,        false"
+        "503, unknown-account,        false",
+        // About our access and not about the posting.
+        "401, unauthenticated,        false",
+        "403, forbidden,              false",
+        "429, too-many-requests,      false"
     })
     void aRefusalIsFinalUnlessItSaysTryAgain(int status, String problem, boolean isFinal) {
         var _ = ledger.post(payout());

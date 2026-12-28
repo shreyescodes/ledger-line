@@ -1,6 +1,8 @@
 package dev.ledgerline.reconciliation;
 
 import dev.ledgerline.reconciliation.domain.TenantId;
+import dev.ledgerline.security.Caller;
+import dev.ledgerline.testsupport.token.TokenIssuer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -13,8 +15,10 @@ import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** An operator who works for one tenant through the HTTP API. */
+/** An operator, one of our own people, who works on one tenant's breaks through the HTTP API. */
 final class Ops {
+
+    static final String[] SCOPES = {"reconciliation:read", "reconciliation:run", "reconciliation:resolve"};
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
@@ -35,7 +39,6 @@ final class Ops {
         }
     }
 
-    /** Without an operator (null), the header is left out. */
     Ops(int port, TenantId tenant, String operator) {
         this.base = "http://localhost:" + port;
         this.tenant = tenant;
@@ -64,14 +67,21 @@ final class Ops {
                 .formatted(account, note);
     }
 
+    /** Operators work for every tenant, so their token names none. */
+    private String token() {
+        return TokenIssuer.shared()
+                .token("reconciliation-service")
+                .name(operator)
+                .scopes("reconciliation:read", "reconciliation:run", "reconciliation:resolve", Caller.ANY_TENANT)
+                .bearer();
+    }
+
     private Answer send(String method, String path, String body) {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(base + path))
-                .header("X-Tenant-Id", tenant.toString())
+                .header("Authorization", token())
+                .header(Caller.TENANT_HEADER, tenant.toString())
                 .header("Content-Type", "application/json")
                 .method(method, body == null ? BodyPublishers.noBody() : BodyPublishers.ofString(body));
-        if (operator != null) {
-            request.header("X-Operator", operator);
-        }
         try {
             HttpResponse<String> response = HTTP.send(request.build(), BodyHandlers.ofString());
             return new Answer(

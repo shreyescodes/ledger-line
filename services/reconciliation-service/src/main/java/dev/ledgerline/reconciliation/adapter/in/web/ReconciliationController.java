@@ -9,6 +9,7 @@ import dev.ledgerline.reconciliation.application.ReconciliationService;
 import dev.ledgerline.reconciliation.application.ReportStore;
 import dev.ledgerline.reconciliation.domain.ReconciliationException.UnknownDay;
 import dev.ledgerline.reconciliation.domain.TenantId;
+import dev.ledgerline.security.CurrentTenant;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.Optional;
@@ -17,7 +18,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,7 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/v1/reconciliations")
 class ReconciliationController {
 
-    static final String TENANT_HEADER = "X-Tenant-Id";
     private static final int MAX_PAGE = 100;
 
     private final ReconciliationService reconciliation;
@@ -45,7 +44,7 @@ class ReconciliationController {
      * when it is done. Asking again changes nothing, so it needs no key.
      */
     @PutMapping("/{date}")
-    ResponseEntity<DayResponse> reconcile(@RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable LocalDate date) {
+    ResponseEntity<DayResponse> reconcile(@CurrentTenant UUID tenant, @PathVariable LocalDate date) {
         TenantId tenantId = new TenantId(tenant);
         reconciliation.request(tenantId, date);
         Optional<Day> day = days.find(tenantId, date);
@@ -57,7 +56,7 @@ class ReconciliationController {
     }
 
     @GetMapping("/{date}")
-    ReportResponse report(@RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable LocalDate date) {
+    ReportResponse report(@CurrentTenant UUID tenant, @PathVariable LocalDate date) {
         TenantId tenantId = new TenantId(tenant);
         Day day = days.find(tenantId, date).orElseThrow(() -> new UnknownDay(date));
         return ReportResponse.of(day, reports.result(tenantId, date));
@@ -65,7 +64,7 @@ class ReconciliationController {
 
     /** Newest first. */
     @GetMapping
-    DaysResponse latest(@RequestHeader(TENANT_HEADER) UUID tenant, @RequestParam(defaultValue = "31") int limit) {
+    DaysResponse latest(@CurrentTenant UUID tenant, @RequestParam(defaultValue = "31") int limit) {
         return new DaysResponse(days.latest(new TenantId(tenant), Math.clamp(limit, 1, MAX_PAGE)).stream()
                 .map(DayResponse::of)
                 .toList());

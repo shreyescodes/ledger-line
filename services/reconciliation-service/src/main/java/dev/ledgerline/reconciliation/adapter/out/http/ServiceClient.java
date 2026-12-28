@@ -3,8 +3,11 @@ package dev.ledgerline.reconciliation.adapter.out.http;
 import dev.ledgerline.common.idempotency.IdempotencyKey;
 import dev.ledgerline.reconciliation.application.Unavailable;
 import dev.ledgerline.reconciliation.domain.TenantId;
+import dev.ledgerline.security.Caller;
 import java.io.IOException;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClient.RequestHeadersSpec.ConvertibleClientHttpResponse;
@@ -13,10 +16,12 @@ import org.springframework.web.client.RestClientException;
 /** Calls another Ledgerline service, and tells a clear "no" from everything that isn't an answer. */
 final class ServiceClient {
 
-    private static final String TENANT_HEADER = "X-Tenant-Id";
+    private static final Logger LOG = LoggerFactory.getLogger(ServiceClient.class);
     private static final String PROBLEM = "urn:ledgerline:problem:";
     /** Problems that say "not now" and not "no". */
     private static final Set<String> TEMPORARY = Set.of("posting-contention", "idempotency-key-in-use");
+    /** Refusals of our access, which say nothing about what we asked. */
+    private static final Set<Integer> NO_ACCESS = Set.of(401, 403, 429);
 
     private final String name;
     private final RestClient http;
@@ -47,7 +52,7 @@ final class ServiceClient {
 
     <T> T get(TenantId tenant, Class<T> answer, String path, Object... variables) {
         return exchange(
-                "GET " + path, http.get().uri(path, variables).header(TENANT_HEADER, tenant.toString()), answer);
+                "GET " + path, http.get().uri(path, variables).header(Caller.TENANT_HEADER, tenant.toString()), answer);
     }
 
     /**
@@ -65,7 +70,7 @@ final class ServiceClient {
             String path,
             Object... variables) {
         RestClient.RequestBodySpec request =
-                http.method(method).uri(path, variables).header(TENANT_HEADER, tenant.toString());
+                http.method(method).uri(path, variables).header(Caller.TENANT_HEADER, tenant.toString());
         if (key != null) {
             request.header(IdempotencyKey.HEADER, key.value());
         }
@@ -90,6 +95,8 @@ final class ServiceClient {
             if (answer != null) {
                 return answer;
             }
+        } else if (NO_ACCESS.contains(status)) {
+            LOG.warn("{} refused us access to {} with status {}", name, what, status);
         } else if (status / 100 == 4) {
             Problem problem = response.bodyTo(Problem.class);
             // Only the service's own refusals count, not a 404 from a wrong address.

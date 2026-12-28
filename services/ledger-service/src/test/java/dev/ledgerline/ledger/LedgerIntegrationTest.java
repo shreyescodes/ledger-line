@@ -3,6 +3,7 @@ package dev.ledgerline.ledger;
 import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
 import dev.ledgerline.testsupport.tenant.TenantPerTest;
+import dev.ledgerline.testsupport.token.TokenIssuerConfiguration;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -24,5 +25,5 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"messaging.outbox.relay-enabled=false", "spring.kafka.admin.auto-create=false"})
-@Import(PostgresWithAppRoleConfiguration.class)
+@Import({PostgresWithAppRoleConfiguration.class, TokenIssuerConfiguration.class})
 public @interface LedgerIntegrationTest {}

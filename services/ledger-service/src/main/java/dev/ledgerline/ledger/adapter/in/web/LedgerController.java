@@ -16,6 +16,7 @@ import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.TenantId;
+import dev.ledgerline.security.CurrentTenant;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -25,21 +26,17 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * The ledger's internal HTTP API. Every call names its tenant in the {@code X-Tenant-Id} header;
- * Stage 7 replaces that with the tenant from a verified JWT. Every write needs an
- * {@code Idempotency-Key} header.
+ * The ledger's internal HTTP API. The tenant comes from the caller's verified token (ADR-0030).
+ * Every write needs an {@code Idempotency-Key} header.
  */
 @RestController
 @RequestMapping("/v1")
 class LedgerController {
-
-    static final String TENANT_HEADER = "X-Tenant-Id";
 
     private final LedgerService ledger;
     private final InvariantVerifier verifier;
@@ -53,9 +50,7 @@ class LedgerController {
 
     @PostMapping("/accounts")
     ResponseEntity<byte[]> openAccount(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
-            @Valid @RequestBody OpenAccountRequest request,
-            HttpServletRequest http) {
+            @CurrentTenant UUID tenant, @Valid @RequestBody OpenAccountRequest request, HttpServletRequest http) {
         TenantId tenantId = new TenantId(tenant);
         return idempotent.handle(http, tenantId, request, () -> {
             Account account = ledger.openAccount(
@@ -66,14 +61,14 @@ class LedgerController {
     }
 
     @GetMapping("/accounts/{accountId}")
-    AccountResponse account(@RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable UUID accountId) {
+    AccountResponse account(@CurrentTenant UUID tenant, @PathVariable UUID accountId) {
         return AccountResponse.of(ledger.account(new TenantId(tenant), new AccountId(accountId)));
     }
 
     /** Finds or opens a system account. A PUT by its natural name is idempotent, so it needs no key. */
     @PutMapping("/system-accounts/{type}/{currency}")
     AccountResponse systemAccount(
-            @RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable AccountType type, @PathVariable String currency) {
+            @CurrentTenant UUID tenant, @PathVariable AccountType type, @PathVariable String currency) {
         TenantId tenantId = new TenantId(tenant);
         Account account = ledger.systemAccount(tenantId, type, CurrencyCode.of(currency));
         return AccountResponse.of(ledger.account(tenantId, account.id()));
@@ -81,7 +76,7 @@ class LedgerController {
 
     @GetMapping("/accounts/{accountId}/entries")
     StatementResponse statement(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
+            @CurrentTenant UUID tenant,
             @PathVariable UUID accountId,
             @RequestParam(defaultValue = "0") long after,
             @RequestParam(defaultValue = "50") int limit) {
@@ -90,9 +85,7 @@ class LedgerController {
 
     @PostMapping("/transactions")
     ResponseEntity<byte[]> post(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
-            @Valid @RequestBody PostTransactionRequest request,
-            HttpServletRequest http) {
+            @CurrentTenant UUID tenant, @Valid @RequestBody PostTransactionRequest request, HttpServletRequest http) {
         TenantId tenantId = new TenantId(tenant);
         return idempotent.handle(
                 http,
@@ -103,9 +96,7 @@ class LedgerController {
 
     @PostMapping("/transfers")
     ResponseEntity<byte[]> transfer(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
-            @Valid @RequestBody TransferRequest request,
-            HttpServletRequest http) {
+            @CurrentTenant UUID tenant, @Valid @RequestBody TransferRequest request, HttpServletRequest http) {
         TenantId tenantId = new TenantId(tenant);
         return idempotent.handle(
                 http,
@@ -121,7 +112,7 @@ class LedgerController {
 
     /** Runs the invariant checks now, for this tenant's books. */
     @GetMapping("/invariants")
-    InvariantReportResponse invariants(@RequestHeader(TENANT_HEADER) UUID tenant) {
+    InvariantReportResponse invariants(@CurrentTenant UUID tenant) {
         return InvariantReportResponse.of(verifier.verify(new TenantId(tenant)));
     }
 }

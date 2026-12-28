@@ -16,6 +16,26 @@ spring:
     virtual:
       # A request waits for the ledger and the PSP. Virtual threads make that waiting cheap.
       enabled: true
+  # Requests need a token of our identity provider that is meant for this service (ADR-0030).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/ledgerline
+          jwk-set-uri: http://localhost:8180/realms/ledgerline/protocol/openid-connect/certs
+          audiences: payment-service
+      # Its own tokens, one for each service it calls.
+      client:
+        provider:
+          ledgerline:
+            token-uri: http://localhost:8180/realms/ledgerline/protocol/openid-connect/token
+        registration:
+          ledger:
+            provider: ledgerline
+            client-id: payment-service
+            client-secret: ${PAYMENT_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+            scope: ledger:read, ledger:write, tenants:act
   jackson:
     deserialization:
       # Amounts are whole numbers of minor units (I1). Jackson would quietly turn 10.5 into 10.

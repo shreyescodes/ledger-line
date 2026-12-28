@@ -413,18 +413,11 @@ class ResolutionIntegrationTest {
         assertThat(asha.note(UUID.randomUUID(), "{\"note\":\"n\"}").problem()).isEqualTo("unknown-break");
     }
 
+    /** Somebody with the name the audit trail uses for the job could make their changes look automatic. */
     @Test
-    void everyChangeHasAName() {
+    void nobodyPassesForTheJobItself() {
         SettlementBreak found = unknownMoney(1_000);
 
-        assertThat(new Ops(port, acme.tenant, null)
-                        .resolve(found.id(), WRITE_OFF)
-                        .status())
-                .isEqualTo(400);
-        assertThat(new Ops(port, acme.tenant, "<b>")
-                        .resolve(found.id(), WRITE_OFF)
-                        .status())
-                .isEqualTo(400);
         assertThat(new Ops(port, acme.tenant, "reconciliation")
                         .resolve(found.id(), WRITE_OFF)
                         .problem())

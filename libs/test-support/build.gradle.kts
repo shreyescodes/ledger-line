@@ -16,6 +16,7 @@ dependencies {
     implementation(libs.json.schema.validator)
     // Signs the tokens of the fake identity provider.
     implementation("org.springframework.security:spring-security-oauth2-jose")
-    // Only for the Postgres configuration, whose users have it anyway.
+    // Only for the Postgres configuration and the endpoint checks, whose users have them anyway.
     compileOnly("org.springframework:spring-jdbc")
+    compileOnly("org.springframework:spring-webmvc")
 }

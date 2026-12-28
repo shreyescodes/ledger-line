@@ -118,6 +118,7 @@ org.springframework:spring-messaging:7.0.12=compileClasspath,runtimeClasspath,te
 org.springframework:spring-test:7.0.12=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.springframework:spring-tx:7.0.12=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.springframework:spring-web:7.0.12=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
+org.springframework:spring-webmvc:7.0.12=compileClasspath
 org.testcontainers:testcontainers-database-commons:2.0.5=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.testcontainers:testcontainers-jdbc:2.0.5=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 org.testcontainers:testcontainers-kafka:2.0.5=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath

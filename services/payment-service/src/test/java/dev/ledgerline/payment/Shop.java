@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 
 import dev.ledgerline.payment.domain.AccountKind;
 import dev.ledgerline.payment.domain.TenantId;
+import dev.ledgerline.testsupport.token.TokenIssuer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -22,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 final class Shop {
 
     static final long START = 100_000;
+    static final String[] SCOPES = {"payments:read", "payments:write", "payments:settle"};
 
     final TenantId tenant = new TenantId(UUID.randomUUID());
     final UUID alice;
@@ -84,8 +86,16 @@ final class Shop {
 
     private HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder(URI.create(base + path))
-                .header("X-Tenant-Id", tenant.toString())
+                .header("Authorization", token())
                 .header("Content-Type", "application/json");
+    }
+
+    private String token() {
+        return TokenIssuer.shared()
+                .token("payment-service")
+                .tenant(tenant.value())
+                .scopes(SCOPES)
+                .bearer();
     }
 
     HttpResponse<String> post(String path, String key, String body) {

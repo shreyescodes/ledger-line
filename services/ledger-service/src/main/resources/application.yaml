@@ -13,6 +13,14 @@ spring:
     placeholders:
       app_role: ledger_app
       jobs_role: ledger_jobs
+  # Requests need a token of our identity provider that is meant for this service (ADR-0030).
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://localhost:8180/realms/ledgerline
+          jwk-set-uri: http://localhost:8180/realms/ledgerline/protocol/openid-connect/certs
+          audiences: ledger-service
   jackson:
     deserialization:
       # Amounts are whole numbers of minor units (I1). Jackson would quietly turn 10.5 into 10.

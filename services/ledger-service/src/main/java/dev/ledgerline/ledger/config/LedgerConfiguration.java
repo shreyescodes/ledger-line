@@ -18,7 +18,6 @@ import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.application.StatementQuery;
 import dev.ledgerline.messaging.EventTopics;
 import dev.ledgerline.messaging.config.OutboxConfiguration;
-import dev.ledgerline.security.TenantHeaderFilter;
 import dev.ledgerline.tenancy.config.TenancyConfiguration;
 import java.time.Clock;
 import java.util.List;
@@ -36,11 +35,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @Import({TenancyConfiguration.class, OutboxConfiguration.class})
 @EnableConfigurationProperties(LedgerProperties.class)
 class LedgerConfiguration {
-
-    @Bean
-    TenantHeaderFilter tenantHeaderFilter() {
-        return new TenantHeaderFilter();
-    }
 
     @Bean
     IdGenerator idGenerator(Clock clock) {

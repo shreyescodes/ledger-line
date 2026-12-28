@@ -53,7 +53,11 @@ class HttpLedgerTest {
         "422, idempotency-key-reused, true",
         "409, posting-contention,     false",
         "409, idempotency-key-in-use, false",
-        "500, insufficient-funds,     false"
+        "500, insufficient-funds,     false",
+        // About our access and not about the payment, which must survive a wrong setting.
+        "401, unauthenticated,        false",
+        "403, forbidden,              false",
+        "429, too-many-requests,      false"
     })
     void aRefusalIsFinalUnlessItSaysTryAgain(int status, String problem, boolean isFinal) {
         server.behave(_ -> Reply.of(status, """

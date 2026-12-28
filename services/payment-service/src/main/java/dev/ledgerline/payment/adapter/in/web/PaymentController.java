@@ -16,6 +16,7 @@ import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentException;
 import dev.ledgerline.payment.domain.PaymentId;
 import dev.ledgerline.payment.domain.TenantId;
+import dev.ledgerline.security.CurrentTenant;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.net.URI;
@@ -31,7 +32,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.MapperFeature;
@@ -45,8 +45,6 @@ import tools.jackson.databind.json.JsonMapper;
 @RequestMapping("/v1/payments")
 class PaymentController {
 
-    // Until Stage 7 brings API keys, the caller names its tenant.
-    private static final String TENANT_HEADER = "X-Tenant-Id";
     private static final String REPLAYED_HEADER = "Idempotency-Replayed";
 
     private final PaymentService payments;
@@ -68,9 +66,7 @@ class PaymentController {
 
     @PostMapping
     ResponseEntity<byte[]> create(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
-            @Valid @RequestBody CreatePaymentRequest request,
-            HttpServletRequest http) {
+            @CurrentTenant UUID tenant, @Valid @RequestBody CreatePaymentRequest request, HttpServletRequest http) {
         IdempotencyKey key = key(http);
         NewPayment payment = request.toNewPayment();
         return respond(payments.create(
@@ -78,14 +74,14 @@ class PaymentController {
     }
 
     @GetMapping("/{paymentId}")
-    PaymentDetails payment(@RequestHeader(TENANT_HEADER) UUID tenant, @PathVariable UUID paymentId) {
+    PaymentDetails payment(@CurrentTenant UUID tenant, @PathVariable UUID paymentId) {
         return PaymentDetails.of(payments.view(new TenantId(tenant), new PaymentId(paymentId)));
     }
 
     /** Gives back all or part of a merchant payment. The refund is a payment of its own. */
     @PostMapping("/{paymentId}/refunds")
     ResponseEntity<byte[]> refund(
-            @RequestHeader(TENANT_HEADER) UUID tenant,
+            @CurrentTenant UUID tenant,
             @PathVariable UUID paymentId,
             @Valid @RequestBody RefundRequest request,
             HttpServletRequest http) {

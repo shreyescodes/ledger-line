@@ -254,7 +254,7 @@ class IdempotentApiIntegrationTest {
     private JsonNode account(String id) {
         return json.readTree(http.get()
                 .uri("/v1/accounts/" + id)
-                .header("X-Tenant-Id", tenant.toString())
+                .header("Authorization", LedgerTokens.of(tenant))
                 .retrieve()
                 .body(String.class));
     }
@@ -262,7 +262,7 @@ class IdempotentApiIntegrationTest {
     private void assertInvariants() {
         JsonNode report = json.readTree(http.get()
                 .uri("/v1/invariants")
-                .header("X-Tenant-Id", tenant.toString())
+                .header("Authorization", LedgerTokens.of(tenant))
                 .retrieve()
                 .body(String.class));
         assertThat(report.get("ok").asBoolean()).as("invariants: %s", report).isTrue();
@@ -272,7 +272,7 @@ class IdempotentApiIntegrationTest {
         return http.post()
                 .uri(path)
                 .headers(headers -> {
-                    headers.set("X-Tenant-Id", tenant.toString());
+                    headers.set("Authorization", LedgerTokens.of(tenant));
                     if (key != null) {
                         headers.set("Idempotency-Key", key);
                     }

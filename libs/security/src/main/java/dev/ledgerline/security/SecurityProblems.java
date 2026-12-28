@@ -13,6 +13,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.web.AuthenticationEntryPoint;
@@ -72,7 +73,7 @@ public final class SecurityProblems
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException e)
             throws IOException {
         denial.handle(request, response, e);
-        LOG.info("Refused {} {} to {}", request.getMethod(), request.getRequestURI(), subject(request));
+        LOG.info("Refused {} {} to {}", request.getMethod(), request.getRequestURI(), caller(request));
         send(request, response, HttpStatus.FORBIDDEN, "forbidden", "This access token doesn't allow that.");
     }
 
@@ -87,9 +88,10 @@ public final class SecurityProblems
         json.writeValue(response.getOutputStream(), problem);
     }
 
-    private static String subject(HttpServletRequest request) {
-        return request.getUserPrincipal() == null
-                ? "nobody"
-                : request.getUserPrincipal().getName();
+    /** The application and the user's id. Names aren't logged. */
+    private static String caller(HttpServletRequest request) {
+        return request.getUserPrincipal() instanceof JwtAuthenticationToken token
+                ? token.getToken().getClaimAsString("azp") + ", user " + token.getName()
+                : "nobody";
     }
 }

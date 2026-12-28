@@ -1,0 +1,32 @@
+package dev.ledgerline.payment.config;
+
+import static org.springframework.security.oauth2.core.authorization.OAuth2AuthorizationManagers.hasScope;
+
+import dev.ledgerline.security.ApiRules;
+import dev.ledgerline.security.config.ApiSecurityConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
+
+/** Which scope each request needs (ADR-0030). {@code payments:settle} is for reconciliation-service. */
+@Configuration(proxyBeanMethods = false)
+@Import(ApiSecurityConfiguration.class)
+class SecurityConfiguration {
+
+    @Bean
+    ApiRules apiRules() {
+        return requests -> requests
+                // The PSP has no token; its webhooks are signed (ADR-0022).
+                .requestMatchers(HttpMethod.POST, "/psp/webhooks")
+                .permitAll()
+                .requestMatchers(HttpMethod.PUT, "/v1/payments/{id}/settlement")
+                .access(hasScope("payments:settle"))
+                .requestMatchers(HttpMethod.GET, "/v1/payments", "/v1/payments/unresolved")
+                .access(hasScope("payments:settle"))
+                .requestMatchers(HttpMethod.GET, "/v1/payments/{id}")
+                .access(hasScope("payments:read"))
+                .requestMatchers(HttpMethod.POST, "/v1/payments", "/v1/payments/{id}/refunds")
+                .access(hasScope("payments:write"));
+    }
+}

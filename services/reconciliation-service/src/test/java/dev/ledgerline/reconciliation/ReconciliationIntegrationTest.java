@@ -5,6 +5,7 @@ import dev.ledgerline.reconciliation.application.DayStore;
 import dev.ledgerline.reconciliation.application.ReportStore;
 import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
+import dev.ledgerline.testsupport.token.TokenIssuerConfiguration;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -36,7 +37,11 @@ import org.springframework.context.annotation.Primary;
             "reconciliation.chunk-size=3",
             "reconciliation.inquiries=2"
         })
-@Import({PostgresWithAppRoleConfiguration.class, ReconciliationIntegrationTest.Fakes.class})
+@Import({
+    PostgresWithAppRoleConfiguration.class,
+    TokenIssuerConfiguration.class,
+    ReconciliationIntegrationTest.Fakes.class
+})
 @interface ReconciliationIntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
