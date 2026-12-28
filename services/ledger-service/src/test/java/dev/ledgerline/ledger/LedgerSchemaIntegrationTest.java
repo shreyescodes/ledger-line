@@ -83,6 +83,14 @@ class LedgerSchemaIntegrationTest {
     }
 
     @Test
+    void theAppRoleCanOnlyAddToTheAuditLog() {
+        for (String sql :
+                List.of("SELECT * FROM audit_log", "UPDATE audit_log SET actor = 'x'", "DELETE FROM audit_log")) {
+            assertThatThrownBy(() -> app.execute(sql)).as(sql).hasStackTraceContaining("permission denied");
+        }
+    }
+
+    @Test
     void theAppRoleCanNotUpdateOrDeleteEntries() {
         PostedTransaction posted = ledger.post(books.transfer(alice, bob, 500));
         UUID entry = posted.entries().get(0).id().value();

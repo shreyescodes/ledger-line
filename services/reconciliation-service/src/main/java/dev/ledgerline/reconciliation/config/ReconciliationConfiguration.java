@@ -1,5 +1,6 @@
 package dev.ledgerline.reconciliation.config;
 
+import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.id.TimeOrderedIdGenerator;
 import dev.ledgerline.reconciliation.application.BreakService;
@@ -114,9 +115,10 @@ class ReconciliationConfiguration {
             PostingStore postings,
             PostingService poster,
             Ledger ledger,
+            AuditTrail audit,
             IdGenerator ids,
             Clock clock) {
-        return new BreakService(transactions, breaks, postings, poster, ledger, ids, clock);
+        return new BreakService(transactions, breaks, postings, poster, ledger, audit, ids, clock);
     }
 
     @Bean

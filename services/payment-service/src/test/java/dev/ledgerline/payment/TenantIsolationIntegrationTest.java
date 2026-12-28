@@ -123,6 +123,8 @@ class TenantIsolationIntegrationTest {
                 "DELETE FROM incident",
                 "UPDATE payment_state_rule SET to_state = 'COMPLETED'",
                 "SELECT * FROM outbox",
+                "SELECT * FROM audit_log",
+                "DELETE FROM audit_log",
                 "ALTER TABLE payment DISABLE ROW LEVEL SECURITY",
                 "SET ROLE jobs_user"
             })

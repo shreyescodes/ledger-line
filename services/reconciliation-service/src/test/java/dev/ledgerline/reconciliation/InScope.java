@@ -53,6 +53,10 @@ final class InScope {
             return TenantScope.call(tenant.value(), () -> breaks.resolve(tenant, id, resolution, operator, note));
         }
 
+        void addNote(TenantId tenant, UUID id, String operator, String note) {
+            TenantScope.run(tenant.value(), () -> breaks.addNote(tenant, id, operator, note));
+        }
+
         /** A job, so it is in nobody's scope. */
         void finishResolutions(Duration olderThan) {
             breaks.finishResolutions(olderThan);

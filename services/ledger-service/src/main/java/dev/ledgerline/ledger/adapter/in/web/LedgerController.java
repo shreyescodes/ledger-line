@@ -15,6 +15,7 @@ import dev.ledgerline.ledger.application.LedgerService;
 import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.AccountType;
+import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.TenantId;
 import dev.ledgerline.security.CurrentTenant;
 import jakarta.servlet.http.HttpServletRequest;
@@ -56,7 +57,9 @@ class LedgerController {
             Account account = ledger.openAccount(
                     tenantId, request.type(), CurrencyCode.of(request.currency()), request.holderRef());
             return Result.created(
-                    "/v1/accounts/" + account.id(), AccountResponse.of(ledger.account(tenantId, account.id())));
+                    "account " + account.id(),
+                    "/v1/accounts/" + account.id(),
+                    AccountResponse.of(ledger.account(tenantId, account.id())));
         });
     }
 
@@ -65,7 +68,10 @@ class LedgerController {
         return AccountResponse.of(ledger.account(new TenantId(tenant), new AccountId(accountId)));
     }
 
-    /** Finds or opens a system account. A PUT by its natural name is idempotent, so it needs no key. */
+    /**
+     * Finds or opens a system account. A PUT by its natural name is idempotent, so it needs no key. It
+     * isn't in the audit log either: whoever asks first gets the only account there can be.
+     */
     @PutMapping("/system-accounts/{type}/{currency}")
     AccountResponse systemAccount(
             @CurrentTenant UUID tenant, @PathVariable AccountType type, @PathVariable String currency) {
@@ -87,11 +93,7 @@ class LedgerController {
     ResponseEntity<byte[]> post(
             @CurrentTenant UUID tenant, @Valid @RequestBody PostTransactionRequest request, HttpServletRequest http) {
         TenantId tenantId = new TenantId(tenant);
-        return idempotent.handle(
-                http,
-                tenantId,
-                request,
-                () -> Result.created(TransactionResponse.of(ledger.post(request.toDraft(tenantId)))));
+        return idempotent.handle(http, tenantId, request, () -> posted(ledger.post(request.toDraft(tenantId))));
     }
 
     @PostMapping("/transfers")
@@ -102,12 +104,16 @@ class LedgerController {
                 http,
                 tenantId,
                 request,
-                () -> Result.created(TransactionResponse.of(ledger.transfer(
+                () -> posted(ledger.transfer(
                         tenantId,
                         new AccountId(request.fromAccountId()),
                         new AccountId(request.toAccountId()),
                         Money.of(request.amount(), request.currency()),
-                        request.reference()))));
+                        request.reference())));
+    }
+
+    private static Result posted(PostedTransaction transaction) {
+        return Result.created("transaction " + transaction.id(), TransactionResponse.of(transaction));
     }
 
     /** Runs the invariant checks now, for this tenant's books. */

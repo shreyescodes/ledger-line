@@ -1,5 +1,6 @@
 package dev.ledgerline.payment.application;
 
+import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.money.Money;
 import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentException.UnknownPayment;
@@ -22,6 +23,7 @@ public final class SettlementService {
     private final PaymentSaga saga;
     private final PaymentDispatcher dispatcher;
     private final PaymentWatch watch;
+    private final AuditTrail audit;
 
     public SettlementService(
             Transactions transactions,
@@ -29,13 +31,15 @@ public final class SettlementService {
             PaymentChanges changes,
             PaymentSaga saga,
             PaymentDispatcher dispatcher,
-            PaymentWatch watch) {
+            PaymentWatch watch,
+            AuditTrail audit) {
         this.transactions = transactions;
         this.payments = payments;
         this.changes = changes;
         this.saga = saga;
         this.dispatcher = dispatcher;
         this.watch = watch;
+        this.audit = audit;
     }
 
     /** What the files say about one payment. */
@@ -103,8 +107,12 @@ public final class SettlementService {
     private boolean settle(PaymentId id, Evidence evidence) {
         return transactions.inTransaction(() -> {
             Payment before = payments.lock(id).orElseThrow(() -> new UnknownPayment(id));
-            return !changes.settle(id, evidence.answer(), evidence.source(), changes.now())
+            boolean settled = !changes.settle(id, evidence.answer(), evidence.source(), changes.now())
                     .equals(before);
+            if (settled) {
+                audit.changed("payment " + id);
+            }
+            return settled;
         });
     }
 }

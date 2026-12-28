@@ -1,5 +1,6 @@
 package dev.ledgerline.payment.config;
 
+import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.id.TimeOrderedIdGenerator;
 import dev.ledgerline.messaging.EventTopics;
@@ -143,6 +144,7 @@ class PaymentConfiguration {
             PaymentSaga saga,
             PaymentChanges changes,
             PaymentWatch watch,
+            AuditTrail audit,
             IdGenerator ids,
             PaymentProperties properties) {
         return new PaymentService(
@@ -153,6 +155,7 @@ class PaymentConfiguration {
                 saga,
                 changes,
                 watch,
+                audit,
                 ids,
                 properties.merchantFeeBasisPoints());
     }
@@ -169,8 +172,9 @@ class PaymentConfiguration {
             PaymentChanges changes,
             PaymentSaga saga,
             PaymentDispatcher dispatcher,
-            PaymentWatch watch) {
-        return new SettlementService(transactions, payments, changes, saga, dispatcher, watch);
+            PaymentWatch watch,
+            AuditTrail audit) {
+        return new SettlementService(transactions, payments, changes, saga, dispatcher, watch, audit);
     }
 
     @Bean

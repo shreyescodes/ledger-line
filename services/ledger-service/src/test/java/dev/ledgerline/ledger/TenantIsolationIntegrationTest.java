@@ -3,6 +3,7 @@ package dev.ledgerline.ledger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.idempotency.IdempotencyKey;
 import dev.ledgerline.common.idempotency.RequestFingerprint;
 import dev.ledgerline.common.money.Money;
@@ -43,6 +44,9 @@ class TenantIsolationIntegrationTest {
     @Autowired
     private IdempotentRequests requests;
 
+    @Autowired
+    private AuditTrail audit;
+
     /** Connected as the service, so what these queries find is what a bug in the service would find. */
     @Autowired
     private JdbcTemplate service;
@@ -67,6 +71,7 @@ class TenantIsolationIntegrationTest {
                         RequestFingerprint.of("POST /test", new byte[0]),
                         () -> {
                             holds.authorize(books.tenant, shop.id(), Money.of(1, "INR"), null, null);
+                            audit.changed("a hold");
                             return new StoredResponse(201, null, "{}");
                         },
                         refusal -> new StoredResponse(422, null, "{}"));

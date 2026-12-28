@@ -1,5 +1,6 @@
 package dev.ledgerline.payment.application;
 
+import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.idempotency.IdempotencyKey;
 import dev.ledgerline.common.idempotency.RequestFingerprint;
@@ -32,6 +33,7 @@ public final class PaymentService {
     private final PaymentSaga saga;
     private final PaymentChanges changes;
     private final PaymentWatch watch;
+    private final AuditTrail audit;
     private final IdGenerator ids;
     private final int feeBasisPoints;
 
@@ -48,6 +50,7 @@ public final class PaymentService {
             PaymentSaga saga,
             PaymentChanges changes,
             PaymentWatch watch,
+            AuditTrail audit,
             IdGenerator ids,
             int feeBasisPoints) {
         this.transactions = transactions;
@@ -57,6 +60,7 @@ public final class PaymentService {
         this.saga = saga;
         this.changes = changes;
         this.watch = watch;
+        this.audit = audit;
         this.ids = ids;
         this.feeBasisPoints = feeBasisPoints;
     }
@@ -195,6 +199,7 @@ public final class PaymentService {
         try {
             Payment payment = Payment.initiated(terms.get()).leasedUntil(saga.leaseEnd());
             payments.insert(payment);
+            audit.changed("payment " + payment.id());
             requests.insert(tenant, key, fingerprint, payment.id(), null, changes.now());
             return new Begun(payment, payment.id(), null, false);
         } catch (PaymentException refusal) {

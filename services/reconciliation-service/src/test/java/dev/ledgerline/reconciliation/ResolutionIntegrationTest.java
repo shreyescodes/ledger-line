@@ -15,6 +15,7 @@ import dev.ledgerline.reconciliation.application.ReconciliationService;
 import dev.ledgerline.reconciliation.domain.Reason;
 import dev.ledgerline.reconciliation.domain.SettlementBreak;
 import dev.ledgerline.reconciliation.domain.SettlementBreak.State;
+import dev.ledgerline.testsupport.audit.AuditLogTable;
 import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -100,6 +101,7 @@ class ResolutionIntegrationTest {
                 .containsExactly("reconciliation OPENED", "asha RESOLUTION_REQUESTED", "asha RESOLVED");
         assertThat(acme.balance(acme.bob)).isEqualTo(1_000);
         assertSuspense(0);
+        assertThat(audited()).containsExactly("asha PUT /v1/breaks/{breakId}/resolution break " + found.id());
     }
 
     @Test
@@ -157,6 +159,13 @@ class ResolutionIntegrationTest {
         assertThat(ledger.transactions(acme.tenant))
                 .as("suspense was zero already")
                 .hasSize(postings);
+        assertThat(audited())
+                .as("one entry for each break, and none for the second try")
+                .containsExactlyInAnyOrder(
+                        "asha PUT /v1/breaks/{breakId}/resolution break "
+                                + both.getFirst().id(),
+                        "asha PUT /v1/breaks/{breakId}/resolution break "
+                                + both.getLast().id());
     }
 
     /** Nothing is parked for a payment on us, but Bob got a rupee more than the PSP says. */
@@ -411,6 +420,7 @@ class ResolutionIntegrationTest {
         assertThat(answer.body().at("/history/1/actor").asString()).isEqualTo("asha");
         assertThat(asha.note(found.id(), "{\"note\":\"\"}").status()).isEqualTo(400);
         assertThat(asha.note(UUID.randomUUID(), "{\"note\":\"n\"}").problem()).isEqualTo("unknown-break");
+        assertThat(audited()).containsExactly("asha POST /v1/breaks/{breakId}/notes break " + found.id());
     }
 
     /** Somebody with the name the audit trail uses for the job could make their changes look automatic. */
@@ -487,6 +497,13 @@ class ResolutionIntegrationTest {
     }
 
     /** "actor KIND" for every event. */
+    private List<String> audited() {
+        return new AuditLogTable(jdbc)
+                .of(acme.tenant.value()).stream()
+                        .map(entry -> entry.actorName() + " " + entry.action() + " " + entry.target())
+                        .toList();
+    }
+
     private static List<String> history(Answer answer) {
         return answer.body()
                 .get("history")

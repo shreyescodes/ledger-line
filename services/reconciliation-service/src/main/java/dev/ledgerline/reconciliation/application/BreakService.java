@@ -2,6 +2,7 @@ package dev.ledgerline.reconciliation.application;
 
 import static java.util.Comparator.comparing;
 
+import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.reconciliation.domain.AccountRef;
@@ -38,6 +39,7 @@ public final class BreakService {
     private final PostingStore postings;
     private final PostingService poster;
     private final Ledger ledger;
+    private final AuditTrail audit;
     private final IdGenerator ids;
     private final Clock clock;
 
@@ -47,6 +49,7 @@ public final class BreakService {
             PostingStore postings,
             PostingService poster,
             Ledger ledger,
+            AuditTrail audit,
             IdGenerator ids,
             Clock clock) {
         this.transactions = transactions;
@@ -54,6 +57,7 @@ public final class BreakService {
         this.postings = postings;
         this.poster = poster;
         this.ledger = ledger;
+        this.audit = audit;
         this.ids = ids;
         this.clock = clock;
     }
@@ -74,6 +78,7 @@ public final class BreakService {
         transactions.inTransaction(() -> {
             SettlementBreak about = lock(tenant, id);
             breaks.addEvent(id, new BreakEvent(clock.instant(), operator, Kind.NOTE, about.reason(), note));
+            audit.changed(target(id));
             return null;
         });
     }
@@ -114,6 +119,7 @@ public final class BreakService {
             return Optional.empty();
         }
         Instant now = clock.instant();
+        audit.changed(target(open.id()));
         Optional<Posting> posting = open.resolution(ids.next(), resolution);
         if (posting.isEmpty()) {
             resolved(open, new Decision(resolution.describe(), operator, note, now), note);
@@ -148,6 +154,12 @@ public final class BreakService {
         Instant now = clock.instant();
         resolved(first, new Decision(offset.describe(), operator, note, now), note);
         resolved(second, new Decision(new Offset(id).describe(), operator, note, now), note);
+        audit.changed(target(first.id()));
+        audit.changed(target(second.id()));
+    }
+
+    private static String target(UUID id) {
+        return "break " + id;
     }
 
     private static SettlementBreak one(List<SettlementBreak> breaks, UUID id) {

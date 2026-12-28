@@ -35,3 +35,4 @@ New ADRs start from [template.md](template.md).
 | [0028](0028-postgres-keeps-tenants-apart.md) | Postgres keeps tenants apart with row-level security | Accepted | 7 |
 | [0029](0029-three-database-roles-per-service.md) | Three database roles per service | Accepted | 7 |
 | [0030](0030-tokens-name-the-tenant.md) | Access tokens say who calls, what they may do, and for which tenant | Accepted | 7 |
+| [0031](0031-append-only-audit-log.md) | Every change through an API leaves an entry in an append-only audit log | Accepted | 7 |

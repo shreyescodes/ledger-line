@@ -47,7 +47,7 @@ class HoldController {
                     Money.of(request.amount(), request.currency()),
                     request.reference(),
                     request.expiresAt());
-            return Result.created("/v1/holds/" + hold.id(), HoldResponse.of(hold));
+            return Result.created(target(hold.id()), "/v1/holds/" + hold.id(), HoldResponse.of(hold));
         });
     }
 
@@ -68,13 +68,23 @@ class HoldController {
                 http,
                 tenantId,
                 request,
-                () -> Result.created(CaptureResponse.of(holds.capture(new HoldId(holdId), request.toDraft(tenantId)))));
+                () -> Result.created(
+                        target(new HoldId(holdId)),
+                        CaptureResponse.of(holds.capture(new HoldId(holdId), request.toDraft(tenantId)))));
     }
 
     @PostMapping("/{holdId}/void")
     ResponseEntity<byte[]> voidHold(@CurrentTenant UUID tenant, @PathVariable UUID holdId, HttpServletRequest http) {
         TenantId tenantId = new TenantId(tenant);
         return idempotent.handle(
-                http, tenantId, null, () -> Result.ok(HoldResponse.of(holds.voidHold(tenantId, new HoldId(holdId)))));
+                http,
+                tenantId,
+                null,
+                () -> Result.ok(
+                        target(new HoldId(holdId)), HoldResponse.of(holds.voidHold(tenantId, new HoldId(holdId)))));
+    }
+
+    private static String target(HoldId hold) {
+        return "hold " + hold;
     }
 }

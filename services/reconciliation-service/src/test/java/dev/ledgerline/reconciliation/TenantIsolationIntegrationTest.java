@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.reconciliation.application.BreakStore.Filter;
 import dev.ledgerline.reconciliation.application.ReconciliationService;
+import dev.ledgerline.reconciliation.domain.SettlementBreak;
 import dev.ledgerline.tenancy.EveryTenant;
 import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import dev.ledgerline.testsupport.tenant.TenantTables;
@@ -105,7 +106,9 @@ class TenantIsolationIntegrationTest {
                 "UPDATE ledger_posting_entry SET amount = amount + 1",
                 "UPDATE settlement_total SET closing = 0",
                 "DELETE FROM settlement_break",
-                "DELETE FROM batch_job_execution"
+                "DELETE FROM batch_job_execution",
+                "SELECT * FROM audit_log",
+                "DELETE FROM audit_log"
             })
     void theServiceItselfMayNot(String sql) {
         assertThatThrownBy(() -> TenantScope.run(a, () -> service.execute(sql)))
@@ -136,8 +139,9 @@ class TenantIsolationIntegrationTest {
         Company company = new Company(ledger, payments, psp);
         company.deliver(DAY, company.topUp(DAY, company.alice, 1_000).withAmount(1_100));
         assertThat(reconciliation.reconcile(company.tenant, DAY)).isTrue();
-        assertThat(breaks.list(company.tenant, new Filter(null, null, null, null, 10)))
-                .hasSize(1);
+        List<SettlementBreak> found = breaks.list(company.tenant, new Filter(null, null, null, null, 10));
+        assertThat(found).hasSize(1);
+        breaks.addNote(company.tenant, found.getFirst().id(), "asha", "asked the PSP");
         return company.tenant.value();
     }
 }

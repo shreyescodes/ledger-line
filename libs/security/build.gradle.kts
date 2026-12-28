@@ -9,6 +9,8 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     api("org.springframework.boot:spring-boot-starter-security-oauth2-client")
     api("io.micrometer:micrometer-core")
+    // For the audit log. Only JdbcClient: whether there is a data source is up to the service.
+    api("org.springframework:spring-jdbc")
 
     testImplementation(project(":libs:test-support"))
 }
