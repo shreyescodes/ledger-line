@@ -6,4 +6,10 @@ import java.util.function.Supplier;
 public interface Transactions {
 
     <T> T inTransaction(Supplier<T> work);
+
+    /**
+     * Runs work once the open transaction is committed, and never if it isn't. For what can't be
+     * rolled back, such as counting.
+     */
+    void afterCommit(Runnable work);
 }

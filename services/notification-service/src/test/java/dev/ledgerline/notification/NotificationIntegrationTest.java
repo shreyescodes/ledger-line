@@ -26,6 +26,7 @@ import org.springframework.kafka.config.TopicBuilder;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+            "notification.lag-interval=PT0.2S",
             "notification.retry.attempts=4",
             "notification.retry.delay=200",
             "notification.retry.multiplier=2",

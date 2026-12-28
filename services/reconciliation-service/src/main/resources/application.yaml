@@ -78,6 +78,8 @@ reconciliation:
   schedule: "0 */10 6-23 * * *"
   # A resolution whose posting was cut off is finished by this.
   resolution-interval: PT10S
+  # How often the number of open breaks is read from the database.
+  gauges-interval: PT30S
   timing-window-days: 2
   require-closed-days: true
   chunk-size: 500

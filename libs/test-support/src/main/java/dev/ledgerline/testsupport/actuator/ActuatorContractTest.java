@@ -57,6 +57,16 @@ public abstract class ActuatorContractTest {
                 .contains("application=\"" + applicationName + "\"");
     }
 
+    /** So that a query can say how many requests were fast enough, over all instances (Stage 8). */
+    @Test
+    public void requestsAreCountedByHowLongTheyTook() throws Exception {
+        assertThat(get("/actuator/health/liveness").statusCode()).isEqualTo(200);
+
+        assertThat(get("/actuator/prometheus").body().lines())
+                .anyMatch(
+                        line -> line.startsWith("http_server_requests_seconds_bucket") && line.contains("le=\"0.25\""));
+    }
+
     protected HttpResponse<String> get(String path) throws IOException, InterruptedException {
         try (HttpClient client = HttpClient.newHttpClient()) {
             HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))

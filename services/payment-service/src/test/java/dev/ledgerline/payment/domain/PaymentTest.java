@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -119,6 +120,21 @@ class PaymentTest {
         assertThat(payment.pspCanNoLongerExecute(end.plusMillis(1), margin)).isTrue();
         assertThat(in(PaymentState.INITIATED).pspCanNoLongerExecute(end, margin))
                 .isFalse();
+    }
+
+    @Test
+    void theOutcomeSaysWhoseNoItWas() {
+        assertThat(in(PaymentState.COMPLETED).outcome()).isEqualTo(PaymentOutcome.COMPLETED);
+        assertThat(in(PaymentState.FAILED).outcome()).isEqualTo(PaymentOutcome.REFUSED);
+        assertThat(in(PaymentState.COMPENSATED).outcome()).isEqualTo(PaymentOutcome.DECLINED);
+
+        for (String code : List.of("PSP_UNAVAILABLE", "NEVER_REACHED_THE_PSP", "NEVER_SETTLED_BY_THE_PSP", "EXPIRED")) {
+            Payment neverHappened = in(PaymentState.PSP_UNKNOWN)
+                    .answered(new PspAnswer.Declined(code), "test", NOW)
+                    .compensated(NOW);
+            assertThat(neverHappened.outcome()).as(code).isEqualTo(PaymentOutcome.UNAVAILABLE);
+        }
+        assertThatThrownBy(() -> in(PaymentState.PSP_UNKNOWN).outcome()).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

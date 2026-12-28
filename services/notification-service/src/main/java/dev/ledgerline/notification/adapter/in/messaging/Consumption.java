@@ -4,6 +4,10 @@ import dev.ledgerline.common.event.EventEnvelope;
 import dev.ledgerline.messaging.inbox.Inbox;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.stream.Stream;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,20 +17,29 @@ final class Consumption {
 
     private static final Logger LOG = LoggerFactory.getLogger(Consumption.class);
 
+    /** From the usual fraction of a second to an event that waited for a service to come back. */
+    private static final Duration[] BUCKETS = Stream.of(
+                    "PT0.25S", "PT0.5S", "PT1S", "PT2.5S", "PT5S", "PT10S", "PT30S", "PT1M", "PT5M", "PT15M", "PT1H")
+            .map(Duration::parse)
+            .toArray(Duration[]::new);
+
     private final String consumer;
     private final Inbox inbox;
     private final Counter handled;
     private final Counter repeated;
     private final Counter dead;
+    private final Timer delay;
+    private final Clock clock;
 
     /**
      * Creates the counters.
      *
      * @param consumer who is listening; several consumers can each handle the same event once
      */
-    Consumption(String consumer, Inbox inbox, MeterRegistry meters) {
+    Consumption(String consumer, Inbox inbox, MeterRegistry meters, Clock clock) {
         this.consumer = consumer;
         this.inbox = inbox;
+        this.clock = clock;
         this.handled = Counter.builder("events.handled")
                 .description("Events that had their effect")
                 .tag("consumer", consumer)
@@ -39,10 +52,21 @@ final class Consumption {
                 .description("Messages given up on; they are in the dead-letter topic")
                 .tag("consumer", consumer)
                 .register(meters);
+        this.delay = Timer.builder("events.delay")
+                .description("Time from when something happened until its event had its effect")
+                .tag("consumer", consumer)
+                .serviceLevelObjectives(BUCKETS)
+                .register(meters);
     }
 
     void once(EventEnvelope<?> event, Runnable effect) {
-        (inbox.once(consumer, event, effect) ? handled : repeated).increment();
+        if (inbox.once(consumer, event, effect)) {
+            handled.increment();
+            // From the fact itself: waiting in the outbox and in Kafka counts as much as our own work.
+            delay.record(Duration.between(event.occurredAt(), clock.instant()));
+        } else {
+            repeated.increment();
+        }
     }
 
     /**

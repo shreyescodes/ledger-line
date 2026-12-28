@@ -9,6 +9,7 @@ import dev.ledgerline.messaging.inbox.Inbox;
 import dev.ledgerline.notification.application.LedgerEntry;
 import dev.ledgerline.notification.application.NotificationService;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -35,10 +36,11 @@ class LedgerEventListener {
     private final NotificationService notifications;
     private final Consumption consumption;
 
-    LedgerEventListener(EventCodec codec, Inbox inbox, NotificationService notifications, MeterRegistry meters) {
+    LedgerEventListener(
+            EventCodec codec, Inbox inbox, NotificationService notifications, MeterRegistry meters, Clock clock) {
         this.codec = codec;
         this.notifications = notifications;
-        this.consumption = new Consumption(CONSUMER, inbox, meters);
+        this.consumption = new Consumption(CONSUMER, inbox, meters, clock);
     }
 
     @ThroughRetryTopics

@@ -20,6 +20,7 @@ import dev.ledgerline.payment.application.Ledger;
 import dev.ledgerline.payment.application.PaymentChanges;
 import dev.ledgerline.payment.application.PaymentDispatcher;
 import dev.ledgerline.payment.application.PaymentEvents;
+import dev.ledgerline.payment.application.PaymentMeter;
 import dev.ledgerline.payment.application.PaymentSaga;
 import dev.ledgerline.payment.application.PaymentService;
 import dev.ledgerline.payment.application.PaymentStore;
@@ -107,8 +108,13 @@ class PaymentConfiguration {
 
     @Bean
     PaymentChanges paymentChanges(
-            Transactions transactions, PaymentStore payments, PaymentEvents events, Incidents incidents, Clock clock) {
-        return new PaymentChanges(transactions, payments, events, incidents, clock);
+            Transactions transactions,
+            PaymentStore payments,
+            PaymentEvents events,
+            Incidents incidents,
+            PaymentMeter meter,
+            Clock clock) {
+        return new PaymentChanges(transactions, payments, events, incidents, meter, clock);
     }
 
     @Bean

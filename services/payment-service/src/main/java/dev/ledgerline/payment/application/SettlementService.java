@@ -5,6 +5,7 @@ import dev.ledgerline.common.money.Money;
 import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentException.UnknownPayment;
 import dev.ledgerline.payment.domain.PaymentId;
+import dev.ledgerline.payment.domain.PaymentOutcome;
 import dev.ledgerline.payment.domain.PaymentState;
 import dev.ledgerline.payment.domain.PspAnswer;
 import dev.ledgerline.payment.domain.TenantId;
@@ -66,6 +67,10 @@ public final class SettlementService {
 
     /** Applies a finding, and waits a little for the payment to finish if that settled it. */
     public Outcome apply(TenantId tenant, PaymentId id, Finding finding) {
+        return PaymentScope.call(tenant, id, () -> applied(tenant, id, finding));
+    }
+
+    private Outcome applied(TenantId tenant, PaymentId id, Finding finding) {
         Payment payment = payments.find(tenant, id).orElseThrow(() -> new UnknownPayment(id));
         Optional<Evidence> evidence = evidence(payment, finding);
         if (evidence.isEmpty() || !settle(id, evidence.get())) {
@@ -98,7 +103,8 @@ public final class SettlementService {
             case PspAnswer.Definite answer -> Optional.of(new Evidence(answer, "a status check"));
             case PspAnswer.NoAnswer _, PspAnswer.NeverSent _
             when finding instanceof Finding.Never ->
-                Optional.of(new Evidence(new PspAnswer.Declined("NEVER_SETTLED_BY_THE_PSP"), "the settlement files"));
+                Optional.of(new Evidence(
+                        new PspAnswer.Declined(PaymentOutcome.NEVER_SETTLED_BY_THE_PSP), "the settlement files"));
             case PspAnswer.NoAnswer _, PspAnswer.NeverSent _, PspAnswer.NotFound _, PspAnswer.Processing _ ->
                 Optional.empty();
         };

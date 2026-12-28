@@ -13,6 +13,13 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+    distribution:
+      # Prometheus counts requests per bucket. Unlike a percentile that each instance works out for
+      # itself, buckets of several instances can be added up. The SLOs use some of these borders, so
+      # don't take any away without looking there (infra/compose/prometheus/rules).
+      slo:
+        "[http.server.requests]": 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
+        "[http.client.requests]": 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
 
 logging:
   level:

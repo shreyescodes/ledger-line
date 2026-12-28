@@ -32,6 +32,7 @@ import org.springframework.context.annotation.Primary;
         properties = {
             "reconciliation.schedule=-",
             "reconciliation.resolution-interval=PT0.1S",
+            "reconciliation.gauges-interval=PT0.1S",
             "reconciliation.retry.first-pause=PT0.001S",
             // Small, so that every step needs more than one chunk.
             "reconciliation.chunk-size=3",

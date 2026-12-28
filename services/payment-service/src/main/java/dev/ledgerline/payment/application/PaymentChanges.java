@@ -8,6 +8,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.function.UnaryOperator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The only way a payment changes after it was created: read it under a lock, change it, save it.
@@ -15,18 +17,27 @@ import java.util.function.UnaryOperator;
  */
 public final class PaymentChanges {
 
+    private static final Logger LOG = LoggerFactory.getLogger(PaymentChanges.class);
+
     private final Transactions transactions;
     private final PaymentStore payments;
     private final PaymentEvents events;
     private final Incidents incidents;
+    private final PaymentMeter meter;
     private final Clock clock;
 
     public PaymentChanges(
-            Transactions transactions, PaymentStore payments, PaymentEvents events, Incidents incidents, Clock clock) {
+            Transactions transactions,
+            PaymentStore payments,
+            PaymentEvents events,
+            Incidents incidents,
+            PaymentMeter meter,
+            Clock clock) {
         this.transactions = transactions;
         this.payments = payments;
         this.events = events;
         this.incidents = incidents;
+        this.meter = meter;
         this.clock = clock;
     }
 
@@ -51,6 +62,7 @@ public final class PaymentChanges {
             payments.save(after);
             if (after.state().isFinal() && !before.state().isFinal()) {
                 events.finished(after);
+                transactions.afterCommit(() -> report(after));
             }
             return after;
         });
@@ -85,6 +97,16 @@ public final class PaymentChanges {
             incidents.open(incident, now());
             return null;
         });
+    }
+
+    private void report(Payment payment) {
+        meter.finished(payment);
+        LOG.info(
+                "{} {} after {}{}",
+                payment.terms().type(),
+                payment.outcome(),
+                payment.age(),
+                payment.failureCode() == null ? "" : ": " + payment.failureCode());
     }
 
     private Payment locked(PaymentId id) {

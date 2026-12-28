@@ -11,9 +11,12 @@ import dev.ledgerline.notification.application.NotificationStore;
 import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import dev.ledgerline.testsupport.events.EventSchemas;
 import dev.ledgerline.testsupport.events.TopicReader;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
@@ -53,6 +56,9 @@ class LedgerEventsIntegrationTest {
     @MockitoSpyBean
     private NotificationStore store;
 
+    @Autowired
+    private MeterRegistry meters;
+
     private final UUID account = UUID.randomUUID();
 
     @AfterEach
@@ -88,6 +94,49 @@ class LedgerEventsIntegrationTest {
 
         assertThat(notifications(account)).isEmpty();
         assertThat(sentTo(DEAD_LETTERS)).isEmpty();
+    }
+
+    /** How long events take from the fact to their effect (Stage 8). */
+    @Test
+    void theDelayIsMeasured() {
+        Timer delay = meters.get("events.delay")
+                .tag("consumer", "notification-service")
+                .timer();
+        long before = delay.count();
+        String event = entry(account, "CUSTOMER_WALLET", "CREDIT", 100);
+
+        send(account, event);
+        send(account, event);
+        sendAndAwaitMarker();
+
+        await().untilAsserted(() -> assertThat(delay.count())
+                .as("the event and the marker, and the repetition doesn't count")
+                .isEqualTo(before + 2));
+    }
+
+    /** The consumer's own number would stand still here, because it only counts when it fetches. */
+    @Test
+    void aConsumerThatIsStuckFallsBehind() {
+        CountDownLatch stuck = new CountDownLatch(1);
+        doAnswer(call -> {
+                    stuck.await();
+                    return call.callRealMethod();
+                })
+                .when(store)
+                .add(argThat(notification -> notification != null
+                        && notification.accountId().equals(account)
+                        && notification.amount().amount() == 1));
+        try {
+            for (int i = 1; i <= 5; i++) {
+                send(account, entry(account, "CUSTOMER_WALLET", "CREDIT", i));
+            }
+            await().untilAsserted(() -> assertThat(lag()).isEqualTo(5));
+        } finally {
+            stuck.countDown();
+        }
+
+        await().untilAsserted(() -> assertThat(notifications(account)).hasSize(5));
+        await().untilAsserted(() -> assertThat(lag()).isZero());
     }
 
     /** The consumer's side of the contract: it can read every event the schemas document. */
@@ -182,6 +231,10 @@ class LedgerEventsIntegrationTest {
                 .untilAsserted(() -> assertThat(notifications(account)).hasSize(20));
         assertThat(sentTo(FIRST_RETRY)).isEmpty();
         assertThat(sentTo(DEAD_LETTERS)).isEmpty();
+    }
+
+    private double lag() {
+        return meters.get("events.lag").tag("topic", EventTopics.LEDGER).gauge().value();
     }
 
     private void failFor(long amount, AtomicInteger attempts, int times) {

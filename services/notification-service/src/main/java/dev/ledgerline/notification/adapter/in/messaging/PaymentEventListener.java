@@ -8,6 +8,7 @@ import dev.ledgerline.messaging.inbox.Inbox;
 import dev.ledgerline.notification.application.DeliveryService;
 import dev.ledgerline.notification.domain.MerchantEvent;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -39,10 +40,10 @@ class PaymentEventListener {
     private final DeliveryService deliveries;
     private final Consumption consumption;
 
-    PaymentEventListener(EventCodec codec, Inbox inbox, DeliveryService deliveries, MeterRegistry meters) {
+    PaymentEventListener(EventCodec codec, Inbox inbox, DeliveryService deliveries, MeterRegistry meters, Clock clock) {
         this.codec = codec;
         this.deliveries = deliveries;
-        this.consumption = new Consumption(CONSUMER, inbox, meters);
+        this.consumption = new Consumption(CONSUMER, inbox, meters, clock);
     }
 
     @ThroughRetryTopics

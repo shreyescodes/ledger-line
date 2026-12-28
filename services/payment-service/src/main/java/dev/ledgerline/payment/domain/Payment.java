@@ -79,6 +79,20 @@ public record Payment(
         return terms.tenant();
     }
 
+    /** How long the payment took, or has taken up to its latest step. */
+    public Duration age() {
+        return Duration.between(terms.createdAt(), stateSince);
+    }
+
+    /**
+     * How the payment ended.
+     *
+     * @throws IllegalStateException if it hasn't
+     */
+    public PaymentOutcome outcome() {
+        return PaymentOutcome.of(this);
+    }
+
     public Payment checksPassed() {
         return with(true, validUntil, attempts, nextAttemptAt, escalatedAt);
     }
