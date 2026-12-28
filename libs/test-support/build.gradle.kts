@@ -14,6 +14,8 @@ dependencies {
     api("org.awaitility:awaitility")
     api(libs.archunit.junit5)
     implementation(libs.json.schema.validator)
+    // Signs the tokens of the fake identity provider.
+    implementation("org.springframework.security:spring-security-oauth2-jose")
     // Only for the Postgres configuration, whose users have it anyway.
     compileOnly("org.springframework:spring-jdbc")
 }
