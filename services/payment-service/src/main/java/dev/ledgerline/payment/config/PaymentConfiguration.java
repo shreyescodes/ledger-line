@@ -6,6 +6,9 @@ import dev.ledgerline.common.id.TimeOrderedIdGenerator;
 import dev.ledgerline.messaging.EventTopics;
 import dev.ledgerline.messaging.config.OutboxConfiguration;
 import dev.ledgerline.payment.adapter.in.web.WebhookVerifier;
+import dev.ledgerline.payment.application.AccountCheck;
+import dev.ledgerline.payment.application.AddressService;
+import dev.ledgerline.payment.application.AddressStore;
 import dev.ledgerline.payment.application.Backoff;
 import dev.ledgerline.payment.application.ChargebackProcessor;
 import dev.ledgerline.payment.application.ChargebackStore;
@@ -139,6 +142,7 @@ class PaymentConfiguration {
     PaymentService paymentService(
             Transactions transactions,
             PaymentStore payments,
+            AddressService addresses,
             RequestStore requests,
             PaymentDispatcher dispatcher,
             PaymentSaga saga,
@@ -150,6 +154,7 @@ class PaymentConfiguration {
         return new PaymentService(
                 transactions,
                 payments,
+                addresses,
                 requests,
                 dispatcher,
                 saga,
@@ -158,6 +163,22 @@ class PaymentConfiguration {
                 audit,
                 ids,
                 properties.merchantFeeBasisPoints());
+    }
+
+    @Bean
+    AccountCheck accountCheck(Ledger ledger) {
+        return new AccountCheck(ledger);
+    }
+
+    @Bean
+    AddressService addressService(
+            Transactions transactions,
+            AddressStore addresses,
+            AccountCheck accounts,
+            PaymentChanges changes,
+            AuditTrail audit,
+            IdGenerator ids) {
+        return new AddressService(transactions, addresses, accounts, changes, audit, ids);
     }
 
     @Bean

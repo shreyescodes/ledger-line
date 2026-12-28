@@ -121,6 +121,9 @@ class TenantIsolationIntegrationTest {
                 "UPDATE payment_transition SET cause = 'nothing happened'",
                 "DELETE FROM payment_transition",
                 "DELETE FROM incident",
+                "UPDATE payment_address SET account_id = gen_random_uuid()",
+                "UPDATE payment_address SET address = 'mine@acme'",
+                "DELETE FROM payment_address",
                 "UPDATE payment_state_rule SET to_state = 'COMPLETED'",
                 "SELECT * FROM outbox",
                 "SELECT * FROM audit_log",
@@ -152,6 +155,7 @@ class TenantIsolationIntegrationTest {
 
     /** Leaves a row in every table: the refund and the chargeback together are worth an incident (ADR-0022). */
     private UUID refundedAndChargedBack(Shop shop) {
+        assertThat(shop.register("alice@acme", shop.alice).statusCode()).isEqualTo(201);
         UUID payment = id(shop.pay("PAYMENT", null, shop.chai, 1_000));
         shop.awaitStatus(payment, "COMPLETED");
         assertThat(shop.refund(payment, Shop.newKey(), 1_000).statusCode()).isIn(201, 202);

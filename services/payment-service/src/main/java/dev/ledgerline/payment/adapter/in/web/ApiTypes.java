@@ -9,6 +9,7 @@ import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentState;
 import dev.ledgerline.payment.domain.PaymentTerms;
 import dev.ledgerline.payment.domain.PaymentType;
+import dev.ledgerline.payment.domain.Vpa;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -31,18 +32,26 @@ final class ApiTypes {
      * A new payment.
      *
      * @param payerAccountId leave it out if the money comes from outside
-     * @param payeeAccountId leave it out if it goes outside
+     * @param payeeAccountId leave it out if it goes outside, or to an address
+     * @param payeeAddress a payment address such as {@code alice@acme}, instead of {@code payeeAccountId}
      */
     record CreatePaymentRequest(
             @NotNull PaymentType type,
             UUID payerAccountId,
             UUID payeeAccountId,
+            String payeeAddress,
             @Positive @Max(MAX_AMOUNT) long amount,
             @NotNull @Pattern(regexp = CURRENCY) String currency,
             @Pattern(regexp = OPAQUE_REF) String reference) {
 
         NewPayment toNewPayment() {
-            return new NewPayment(type, payerAccountId, payeeAccountId, Money.of(amount, currency), reference);
+            return new NewPayment(
+                    type,
+                    payerAccountId,
+                    payeeAccountId,
+                    payeeAddress == null ? null : new Vpa(payeeAddress),
+                    Money.of(amount, currency),
+                    reference);
         }
     }
 

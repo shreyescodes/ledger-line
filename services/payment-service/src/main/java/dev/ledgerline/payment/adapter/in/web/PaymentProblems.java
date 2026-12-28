@@ -1,9 +1,12 @@
 package dev.ledgerline.payment.adapter.in.web;
 
 import dev.ledgerline.payment.domain.PaymentException;
+import dev.ledgerline.payment.domain.PaymentException.AccountNotAllowed;
+import dev.ledgerline.payment.domain.PaymentException.AddressTaken;
 import dev.ledgerline.payment.domain.PaymentException.InvalidPayment;
 import dev.ledgerline.payment.domain.PaymentException.NotRefundable;
 import dev.ledgerline.payment.domain.PaymentException.RefundTooLarge;
+import dev.ledgerline.payment.domain.PaymentException.UnknownAddress;
 import dev.ledgerline.payment.domain.PaymentException.UnknownPayment;
 import java.net.URI;
 import org.springframework.http.HttpStatus;
@@ -20,6 +23,10 @@ final class PaymentProblems {
             case UnknownPayment e -> of(HttpStatus.NOT_FOUND, "unknown-payment", "Unknown payment", e);
             case InvalidPayment e -> of(HttpStatus.UNPROCESSABLE_CONTENT, "invalid-payment", "Invalid payment", e);
             case NotRefundable e -> of(HttpStatus.UNPROCESSABLE_CONTENT, "not-refundable", "Not refundable", e);
+            case AccountNotAllowed e ->
+                of(HttpStatus.UNPROCESSABLE_CONTENT, "account-not-allowed", "Account not allowed", e);
+            case UnknownAddress e -> of(HttpStatus.NOT_FOUND, "unknown-address", "Unknown payment address", e);
+            case AddressTaken e -> of(HttpStatus.CONFLICT, "address-taken", "Payment address taken", e);
             case RefundTooLarge e -> of(HttpStatus.UNPROCESSABLE_CONTENT, "refund-too-large", "Refund too large", e);
         };
     }

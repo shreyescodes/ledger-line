@@ -9,6 +9,7 @@ import dev.ledgerline.payment.application.PaymentStore.Returned;
 import dev.ledgerline.payment.application.PaymentStore.Transition;
 import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentException;
+import dev.ledgerline.payment.domain.PaymentException.InvalidPayment;
 import dev.ledgerline.payment.domain.PaymentException.NotRefundable;
 import dev.ledgerline.payment.domain.PaymentException.RefundTooLarge;
 import dev.ledgerline.payment.domain.PaymentException.UnknownPayment;
@@ -17,6 +18,7 @@ import dev.ledgerline.payment.domain.PaymentState;
 import dev.ledgerline.payment.domain.PaymentTerms;
 import dev.ledgerline.payment.domain.PaymentType;
 import dev.ledgerline.payment.domain.TenantId;
+import dev.ledgerline.payment.domain.Vpa;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,6 +30,7 @@ public final class PaymentService {
 
     private final Transactions transactions;
     private final PaymentStore payments;
+    private final AddressService addresses;
     private final RequestStore requests;
     private final PaymentDispatcher dispatcher;
     private final PaymentSaga saga;
@@ -45,6 +48,7 @@ public final class PaymentService {
     public PaymentService(
             Transactions transactions,
             PaymentStore payments,
+            AddressService addresses,
             RequestStore requests,
             PaymentDispatcher dispatcher,
             PaymentSaga saga,
@@ -55,6 +59,7 @@ public final class PaymentService {
             int feeBasisPoints) {
         this.transactions = transactions;
         this.payments = payments;
+        this.addresses = addresses;
         this.requests = requests;
         this.dispatcher = dispatcher;
         this.saga = saga;
@@ -69,9 +74,11 @@ public final class PaymentService {
      * What a client asks for.
      *
      * @param payer null if the money comes from outside
-     * @param payee null if it goes outside
+     * @param payee null if it goes outside, or to an address
+     * @param payeeAddress where it goes, instead of {@code payee}; null if that isn't an address
      */
-    public record NewPayment(PaymentType type, UUID payer, UUID payee, Money amount, String reference) {}
+    public record NewPayment(
+            PaymentType type, UUID payer, UUID payee, Vpa payeeAddress, Money amount, String reference) {}
 
     /** Turns results into HTTP responses. Belongs to the web layer; the text is stored here. */
     public interface Responses {
@@ -114,11 +121,22 @@ public final class PaymentService {
                         tenant,
                         request.type(),
                         request.payer(),
-                        request.payee(),
+                        payee(tenant, request),
                         request.amount(),
                         request.reference(),
                         feeBasisPoints,
                         changes.now()));
+    }
+
+    /** Looked up in the payment's own transaction, so a retry doesn't depend on what the address does later. */
+    private UUID payee(TenantId tenant, NewPayment request) {
+        if (request.payeeAddress() == null) {
+            return request.payee();
+        }
+        if (request.payee() != null) {
+            throw new InvalidPayment("a payment goes to an account or to an address, not to both");
+        }
+        return addresses.resolve(tenant, request.payeeAddress()).account();
     }
 
     /** Gives back all or part of a merchant payment. */
