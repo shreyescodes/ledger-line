@@ -19,7 +19,7 @@ management:
       # don't take any away without looking there (infra/compose/prometheus/rules).
       slo:
         "[http.server.requests]": 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
-        "[http.client.requests]": 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
+        "[http.client.requests]": 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 3s, 5s, 10s
   observations:
     enable:
       # Several steps for each request. They take microseconds and hide the ones that matter.

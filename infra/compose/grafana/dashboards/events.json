@@ -58,7 +58,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "max(outbox_lag_seconds)",
+          "expr": "(max(outbox_lag_seconds)) or vector(NaN)",
           "legendFormat": "",
           "editorMode": "code",
           "range": true
@@ -67,7 +67,19 @@
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -103,7 +115,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -114,7 +126,7 @@
     {
       "type": "stat",
       "title": "Events waiting for a consumer",
-      "description": "It grows while notification-service is down, slow or stuck.",
+      "description": "It grows while notification-service is slow or stuck. Unknown while it is down, because it does the counting.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -132,7 +144,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(max by (consumer) (events_lag))",
+          "expr": "(sum(max by (consumer) (events_lag))) or vector(NaN)",
           "legendFormat": "",
           "editorMode": "code",
           "range": true
@@ -141,7 +153,19 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -169,7 +193,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -201,13 +225,26 @@
           "expr": "sum(increase(events_dead_total[$__range]))",
           "legendFormat": "",
           "editorMode": "code",
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -239,7 +276,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -271,13 +308,26 @@
           "expr": "sum(increase(webhooks_dead_total[$__range]))",
           "legendFormat": "",
           "editorMode": "code",
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -309,7 +359,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -554,7 +604,7 @@
     {
       "type": "timeseries",
       "title": "Events waiting for a consumer",
-      "description": "As the broker sees it, so it's also true while a consumer is stuck. A gap means that Kafka doesn't answer.",
+      "description": "As the broker sees it, so it's also true while a consumer is stuck. A gap: Kafka doesn't answer, or notification-service, which asks it, is down.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -877,7 +927,7 @@
     },
     {
       "type": "row",
-      "title": "On to the merchants",
+      "title": "On to the merchants, and what goes wrong",
       "collapsed": false,
       "panels": [],
       "id": 12,
@@ -890,14 +940,14 @@
     },
     {
       "type": "timeseries",
-      "title": "Webhook attempts per minute, by the merchant's answer",
+      "title": "Webhook attempts per minute, by answer",
       "description": "Refused: any status but 2xx. No answer: no connection, or nothing within 15 s. Gone: 410, so we stop.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 12,
+        "w": 8,
         "h": 8,
         "x": 0,
         "y": 23
@@ -1049,16 +1099,112 @@
     },
     {
       "type": "timeseries",
-      "title": "Deliveries by Kafka that were repeats, per second",
+      "title": "Events given up per minute, by consumer",
+      "description": "A consumer couldn't read them, or failed every time it tried. The alert stays for an hour, so this is where you see whether there are new ones.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 23
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (consumer) (rate(events_dead_total[$__rate_interval])) * 60",
+          "legendFormat": "{{consumer}}",
+          "editorMode": "code",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 5
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "notification-service"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "notification-webhooks"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 14
+    },
+    {
+      "type": "timeseries",
+      "title": "Events that Kafka repeated, per second",
       "description": "Normal after a crash or a restart. The inbox makes sure that they have no effect.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 12,
+        "w": 8,
         "h": 8,
-        "x": 12,
+        "x": 16,
         "y": 23
       },
       "targets": [
@@ -1141,7 +1287,7 @@
           "sort": "desc"
         }
       },
-      "id": 14
+      "id": 15
     }
   ]
 }

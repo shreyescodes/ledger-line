@@ -477,7 +477,8 @@
               }
             ]
           },
-          "noValue": "0"
+          "noValue": "0",
+          "displayName": "${__series.name}"
         },
         "overrides": []
       },
@@ -551,7 +552,8 @@
               }
             ]
           },
-          "noValue": "none"
+          "noValue": "none",
+          "displayName": "${__series.name}"
         },
         "overrides": []
       },
@@ -579,7 +581,7 @@
     {
       "type": "state-timeline",
       "title": "Calls to others that fail",
-      "description": "Share of calls without a usable answer: 5xx, or none at all.",
+      "description": "Calls without a usable answer: 5xx, or none at all. \"Most\" is more than half.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -597,7 +599,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "(sum by (client_name) (rate(http_client_requests_seconds_count{application=\"$application\", outcome=~\"SERVER_ERROR|UNKNOWN\"}[$__rate_interval])) or sum by (client_name) (rate(http_client_requests_seconds_count{application=\"$application\"}[$__rate_interval])) * 0) / sum by (client_name) (rate(http_client_requests_seconds_count{application=\"$application\"}[$__rate_interval]))",
+          "expr": "ceil(2 * ((sum by (client_name) (rate(http_client_requests_seconds_count{application=\"$application\", outcome=~\"SERVER_ERROR|UNKNOWN\"}[$__rate_interval])) or sum by (client_name) (rate(http_client_requests_seconds_count{application=\"$application\"}[$__rate_interval])) * 0) / sum by (client_name) (rate(http_client_requests_seconds_count{application=\"$application\"}[$__rate_interval]))))",
           "legendFormat": "→ {{client_name}}",
           "editorMode": "code",
           "range": true
@@ -607,35 +609,19 @@
         "defaults": {
           "mappings": [
             {
-              "type": "range",
+              "type": "value",
               "options": {
-                "from": 0,
-                "to": 0,
-                "result": {
+                "0": {
                   "text": "fine",
                   "color": "#0aac23",
                   "index": 0
-                }
-              }
-            },
-            {
-              "type": "range",
-              "options": {
-                "from": 1e-06,
-                "to": 0.4999,
-                "result": {
+                },
+                "1": {
                   "text": "some fail",
                   "color": "#fbb315",
                   "index": 1
-                }
-              }
-            },
-            {
-              "type": "range",
-              "options": {
-                "from": 0.5,
-                "to": 1,
-                "result": {
+                },
+                "2": {
                   "text": "MOST FAIL",
                   "color": "#dc3c3d",
                   "index": 2

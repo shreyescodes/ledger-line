@@ -58,7 +58,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(max by (check) (ledger_invariant_violations))",
+          "expr": "(sum(max by (check) (ledger_invariant_violations))) or vector(NaN)",
           "legendFormat": "",
           "editorMode": "code",
           "range": true
@@ -67,7 +67,19 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -99,7 +111,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -131,13 +143,26 @@
           "expr": "time() - max(ledger_invariant_last_verified_seconds)",
           "legendFormat": "",
           "editorMode": "code",
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -169,7 +194,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -198,7 +223,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(max by (reason) (reconciliation_breaks_open))",
+          "expr": "(sum(max by (reason) (reconciliation_breaks_open))) or vector(NaN)",
           "legendFormat": "",
           "editorMode": "code",
           "range": true
@@ -207,7 +232,19 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -239,7 +276,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -271,13 +308,26 @@
           "expr": "time() - max(reconciliation_reconciled_until_seconds)",
           "legendFormat": "",
           "editorMode": "code",
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "s",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -308,7 +358,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -841,7 +891,8 @@
               }
             ]
           },
-          "noValue": "0"
+          "noValue": "0",
+          "displayName": "${__series.name}"
         },
         "overrides": []
       },
@@ -924,7 +975,8 @@
               }
             ]
           },
-          "noValue": "0"
+          "noValue": "0",
+          "displayName": "${__series.name}"
         },
         "overrides": []
       },
@@ -998,7 +1050,8 @@
               }
             ]
           },
-          "noValue": "0"
+          "noValue": "0",
+          "displayName": "${__series.name}"
         },
         "overrides": []
       },

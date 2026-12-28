@@ -47,7 +47,7 @@
       },
       "gridPos": {
         "w": 24,
-        "h": 6,
+        "h": 7,
         "x": 0,
         "y": 0
       },
@@ -227,7 +227,7 @@
       "id": 2,
       "gridPos": {
         "x": 0,
-        "y": 6,
+        "y": 7,
         "w": 24,
         "h": 1
       }
@@ -244,7 +244,7 @@
         "w": 6,
         "h": 4,
         "x": 0,
-        "y": 7
+        "y": 8
       },
       "targets": [
         {
@@ -256,13 +256,26 @@
           "expr": "1 - sum_over_time(slo:events_bad:rate1m{slo=\"payment-api-available\"}[30d]) / sum_over_time(slo:events:rate1m{slo=\"payment-api-available\"}[30d]) / (1 - slo:objective:ratio{slo=\"payment-api-available\"})",
           "legendFormat": "",
           "editorMode": "code",
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -298,7 +311,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -318,7 +331,7 @@
         "w": 6,
         "h": 4,
         "x": 6,
-        "y": 7
+        "y": 8
       },
       "targets": [
         {
@@ -330,13 +343,26 @@
           "expr": "1 - sum_over_time(slo:events_bad:rate1m{slo=\"payment-api-fast\"}[30d]) / sum_over_time(slo:events:rate1m{slo=\"payment-api-fast\"}[30d]) / (1 - slo:objective:ratio{slo=\"payment-api-fast\"})",
           "legendFormat": "",
           "editorMode": "code",
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -372,7 +398,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -392,7 +418,7 @@
         "w": 6,
         "h": 4,
         "x": 12,
-        "y": 7
+        "y": 8
       },
       "targets": [
         {
@@ -404,13 +430,26 @@
           "expr": "1 - sum_over_time(slo:events_bad:rate1m{slo=\"payments-settled\"}[30d]) / sum_over_time(slo:events:rate1m{slo=\"payments-settled\"}[30d]) / (1 - slo:objective:ratio{slo=\"payments-settled\"})",
           "legendFormat": "",
           "editorMode": "code",
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -446,7 +485,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -466,7 +505,7 @@
         "w": 6,
         "h": 4,
         "x": 18,
-        "y": 7
+        "y": 8
       },
       "targets": [
         {
@@ -478,13 +517,26 @@
           "expr": "1 - sum_over_time(slo:events_bad:rate1m{slo=\"events-delivered\"}[30d]) / sum_over_time(slo:events:rate1m{slo=\"events-delivered\"}[30d]) / (1 - slo:objective:ratio{slo=\"events-delivered\"})",
           "legendFormat": "",
           "editorMode": "code",
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
           "unit": "percentunit",
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "unknown",
+                  "color": "#7b8087",
+                  "index": 9
+                }
+              }
+            }
+          ],
           "color": {
             "mode": "thresholds"
           },
@@ -520,7 +572,7 @@
         },
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
@@ -537,10 +589,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 12,
+        "w": 8,
         "h": 8,
         "x": 0,
-        "y": 11
+        "y": 12
       },
       "targets": [
         {
@@ -570,11 +622,6 @@
               "mode": "none",
               "group": "A"
             },
-            "scaleDistribution": {
-              "type": "symlog",
-              "log": 10,
-              "linearThreshold": 1
-            },
             "thresholdsStyle": {
               "mode": "dashed"
             },
@@ -584,7 +631,7 @@
             "mode": "fixed",
             "fixedColor": "#338ced"
           },
-          "decimals": 1,
+          "decimals": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -685,10 +732,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 12,
+        "w": 8,
         "h": 8,
-        "x": 12,
-        "y": 11
+        "x": 8,
+        "y": 12
       },
       "targets": [
         {
@@ -809,14 +856,110 @@
       "id": 8
     },
     {
+      "type": "timeseries",
+      "title": "Events waiting for a consumer",
+      "description": "They are in Kafka and have had no effect yet. Normally close to 0. A gap: Kafka or notification-service is down.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 12
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "max by (consumer) (events_lag)",
+          "legendFormat": "{{consumer}}",
+          "editorMode": "code",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 5
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "notification-service"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "notification-webhooks"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 9
+    },
+    {
       "type": "row",
       "title": "Where is it?",
       "collapsed": false,
       "panels": [],
-      "id": 9,
+      "id": 10,
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 20,
         "w": 24,
         "h": 1
       }
@@ -833,7 +976,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 20
+        "y": 21
       },
       "targets": [
         {
@@ -905,12 +1048,12 @@
           }
         }
       ],
-      "id": 10
+      "id": 11
     },
     {
       "type": "state-timeline",
       "title": "Calls that fail, from whom to whom",
-      "description": "Share of calls without a usable answer: a status of 5xx or none at all. A refusal, such as too little money, isn't a failure. Nothing is shown while nobody calls.",
+      "description": "Calls without a usable answer: a status of 5xx or none at all. \"Most\" is more than half. A refusal, such as too little money, isn't a failure. Nothing is shown while nobody calls.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -919,7 +1062,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 20
+        "y": 21
       },
       "targets": [
         {
@@ -928,7 +1071,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "(sum by (application, client_name) (rate(http_client_requests_seconds_count{outcome=~\"SERVER_ERROR|UNKNOWN\"}[$__rate_interval])) or sum by (application, client_name) (rate(http_client_requests_seconds_count{}[$__rate_interval])) * 0) / sum by (application, client_name) (rate(http_client_requests_seconds_count{}[$__rate_interval]))",
+          "expr": "ceil(2 * ((sum by (application, client_name) (rate(http_client_requests_seconds_count{outcome=~\"SERVER_ERROR|UNKNOWN\"}[$__rate_interval])) or sum by (application, client_name) (rate(http_client_requests_seconds_count{}[$__rate_interval])) * 0) / sum by (application, client_name) (rate(http_client_requests_seconds_count{}[$__rate_interval]))))",
           "legendFormat": "{{application}} → {{client_name}}",
           "editorMode": "code",
           "range": true
@@ -938,35 +1081,19 @@
         "defaults": {
           "mappings": [
             {
-              "type": "range",
+              "type": "value",
               "options": {
-                "from": 0,
-                "to": 0,
-                "result": {
+                "0": {
                   "text": "fine",
                   "color": "#0aac23",
                   "index": 0
-                }
-              }
-            },
-            {
-              "type": "range",
-              "options": {
-                "from": 1e-06,
-                "to": 0.4999,
-                "result": {
+                },
+                "1": {
                   "text": "some fail",
                   "color": "#fbb315",
                   "index": 1
-                }
-              }
-            },
-            {
-              "type": "range",
-              "options": {
-                "from": 0.5,
-                "to": 1,
-                "result": {
+                },
+                "2": {
                   "text": "MOST FAIL",
                   "color": "#dc3c3d",
                   "index": 2
@@ -1005,9 +1132,16 @@
             "regex": "/-service/g",
             "renamePattern": ""
           }
+        },
+        {
+          "id": "renameByRegex",
+          "options": {
+            "regex": "/reconciliation/",
+            "renamePattern": "reconcil."
+          }
         }
       ],
-      "id": 11
+      "id": 12
     },
     {
       "type": "timeseries",
@@ -1018,10 +1152,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 8,
+        "w": 6,
         "h": 8,
         "x": 0,
-        "y": 28
+        "y": 29
       },
       "targets": [
         {
@@ -1148,7 +1282,7 @@
           "sort": "desc"
         }
       },
-      "id": 12
+      "id": 13
     },
     {
       "type": "timeseries",
@@ -1159,10 +1293,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 8,
+        "w": 6,
         "h": 8,
-        "x": 8,
-        "y": 28
+        "x": 6,
+        "y": 29
       },
       "targets": [
         {
@@ -1289,7 +1423,7 @@
           "sort": "desc"
         }
       },
-      "id": 13
+      "id": 14
     },
     {
       "type": "timeseries",
@@ -1300,10 +1434,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "w": 8,
+        "w": 6,
         "h": 8,
-        "x": 16,
-        "y": 28
+        "x": 12,
+        "y": 29
       },
       "targets": [
         {
@@ -1429,7 +1563,133 @@
           "sort": "desc"
         }
       },
-      "id": 14
+      "id": 15
+    },
+    {
+      "type": "timeseries",
+      "title": "Threads waiting for the database",
+      "description": "Normally 0. In one service: something holds its connections, such as a lock. In all of them: Postgres itself is in trouble.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "w": 6,
+        "h": 8,
+        "x": 18,
+        "y": 29
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (application) (hikaricp_connections_pending)",
+          "legendFormat": "{{application}}",
+          "editorMode": "code",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMax": 5
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ledger-service"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "notification-service"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "payment-service"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "reconciliation-service"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e24d8b"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 16
     }
   ]
 }
