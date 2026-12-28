@@ -2,6 +2,7 @@ package dev.ledgerline.notification.config;
 
 import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.id.IdGenerator;
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.notification.adapter.out.crypto.DerivedSecrets;
 import dev.ledgerline.notification.adapter.out.http.AnyTarget;
 import dev.ledgerline.notification.adapter.out.http.HttpWebhookSender;
@@ -115,6 +116,7 @@ class WebhookConfiguration {
             DeliveryMeter meter,
             @Qualifier(WORKERS) ExecutorService workers,
             Clock clock,
+            Traces traces,
             WebhookProperties properties) {
         return new DeliveryDispatcher(
                 transactions,
@@ -126,6 +128,7 @@ class WebhookConfiguration {
                 workers,
                 () -> ThreadLocalRandom.current().nextLong(), // for jitter only; each thread has its own
                 clock,
+                traces,
                 new DeliveryOptions(
                         properties.atOnce(),
                         properties.perEndpoint(),

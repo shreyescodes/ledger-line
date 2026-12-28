@@ -74,7 +74,7 @@ public final class HttpLedger implements Ledger {
 
     @Override
     public AccountInfo account(TenantId tenant, UUID account) {
-        Account found = call(HttpMethod.GET, "/v1/accounts/" + account, tenant, null, null, Account.class);
+        Account found = call(HttpMethod.GET, "/v1/accounts/{account}", tenant, null, null, Account.class, account);
         AccountKind kind = switch (found.type()) {
             case "CUSTOMER_WALLET" -> AccountKind.CUSTOMER_WALLET;
             case "MERCHANT" -> AccountKind.MERCHANT;
@@ -89,8 +89,8 @@ public final class HttpLedger implements Ledger {
         UUID known = systemAccounts.get(key);
         if (known == null) {
             // Not computeIfAbsent, which would hold a lock during the call. Asking twice is harmless.
-            String path = "/v1/system-accounts/" + type + "/" + currency;
-            known = call(HttpMethod.PUT, path, tenant, null, null, Account.class)
+            String path = "/v1/system-accounts/{type}/{currency}";
+            known = call(HttpMethod.PUT, path, tenant, null, null, Account.class, type, currency)
                     .id();
             systemAccounts.put(key, known);
         }
@@ -107,15 +107,15 @@ public final class HttpLedger implements Ledger {
 
     @Override
     public UUID capture(TenantId tenant, IdempotencyKey key, UUID hold, Posting posting) {
-        String path = "/v1/holds/" + hold + "/capture";
-        return call(HttpMethod.POST, path, tenant, key, PostRequest.of(posting), Capture.class)
+        String path = "/v1/holds/{hold}/capture";
+        return call(HttpMethod.POST, path, tenant, key, PostRequest.of(posting), Capture.class, hold)
                 .transaction()
                 .id();
     }
 
     @Override
     public void voidHold(TenantId tenant, IdempotencyKey key, UUID hold) {
-        call(HttpMethod.POST, "/v1/holds/" + hold + "/void", tenant, key, null, Hold.class);
+        call(HttpMethod.POST, "/v1/holds/{hold}/void", tenant, key, null, Hold.class, hold);
     }
 
     @Override
@@ -124,10 +124,21 @@ public final class HttpLedger implements Ledger {
                 .id();
     }
 
+    /**
+     * Calls the ledger.
+     *
+     * @param path a template. Calls are measured by path, and every account would be another one
+     */
     private <T> T call(
-            HttpMethod method, String path, TenantId tenant, IdempotencyKey key, Object body, Class<T> answer) {
+            HttpMethod method,
+            String path,
+            TenantId tenant,
+            IdempotencyKey key,
+            Object body,
+            Class<T> answer,
+            Object... variables) {
         RestClient.RequestBodySpec request =
-                http.method(method).uri(path).header(Caller.TENANT_HEADER, tenant.toString());
+                http.method(method).uri(path, variables).header(Caller.TENANT_HEADER, tenant.toString());
         if (key != null) {
             request.header(IdempotencyKey.HEADER, key.value());
         }

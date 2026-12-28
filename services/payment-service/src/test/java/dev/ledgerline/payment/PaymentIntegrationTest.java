@@ -3,6 +3,7 @@ package dev.ledgerline.payment;
 import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
 import dev.ledgerline.testsupport.token.TokenIssuerConfiguration;
+import dev.ledgerline.testsupport.trace.RecordedSpans;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -59,6 +60,11 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         @Primary
         FakeLedger fakeLedger() {
             return new FakeLedger();
+        }
+
+        @Bean
+        RecordedSpans recordedSpans() {
+            return new RecordedSpans();
         }
 
         @Bean

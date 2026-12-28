@@ -38,6 +38,9 @@ spring:
     admin:
       # This service can't do anything without Kafka, so don't pretend to start.
       fail-fast: true
+    listener:
+      # Handling an event goes on with the trace of whatever caused it.
+      observation-enabled: true
     consumer:
       # A new consumer group starts with the oldest event. The default, "latest", would silently
       # skip everything published before the group's first start.

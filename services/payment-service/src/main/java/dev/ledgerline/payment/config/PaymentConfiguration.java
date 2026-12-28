@@ -3,8 +3,10 @@ package dev.ledgerline.payment.config;
 import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.id.TimeOrderedIdGenerator;
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.messaging.EventTopics;
 import dev.ledgerline.messaging.config.OutboxConfiguration;
+import dev.ledgerline.observability.HandOver;
 import dev.ledgerline.payment.adapter.in.web.WebhookVerifier;
 import dev.ledgerline.payment.application.AccountCheck;
 import dev.ledgerline.payment.application.AddressService;
@@ -80,8 +82,8 @@ class PaymentConfiguration {
     @DependsOn("dataSource")
     @Qualifier(WORKERS)
     ExecutorService paymentWorkers() {
-        return Executors.newThreadPerTaskExecutor(
-                Thread.ofVirtual().name("payment-", 0).factory());
+        return HandOver.to(Executors.newThreadPerTaskExecutor(
+                Thread.ofVirtual().name("payment-", 0).factory()));
     }
 
     /**
@@ -136,6 +138,7 @@ class PaymentConfiguration {
             PspGateway psp,
             @Qualifier(WORKERS) ExecutorService workers,
             SagaOptions options,
+            Traces traces,
             PaymentProperties properties) {
         return new PaymentDispatcher(
                 payments,
@@ -144,6 +147,7 @@ class PaymentConfiguration {
                 psp,
                 workers,
                 options,
+                traces,
                 properties.saga().background());
     }
 
@@ -243,8 +247,9 @@ class PaymentConfiguration {
             Ledger ledger,
             PaymentChanges changes,
             RandomGenerator random,
-            SagaOptions options) {
-        return new ChargebackProcessor(transactions, chargebacks, payments, ledger, changes, random, options);
+            SagaOptions options,
+            Traces traces) {
+        return new ChargebackProcessor(transactions, chargebacks, payments, ledger, changes, random, options, traces);
     }
 
     @Bean

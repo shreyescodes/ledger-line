@@ -1,5 +1,6 @@
 package dev.ledgerline.reconciliation.adapter.batch;
 
+import dev.ledgerline.observability.HandOver;
 import dev.ledgerline.reconciliation.adapter.batch.DayWork.Posted;
 import dev.ledgerline.reconciliation.application.ItemStore.Answer;
 import dev.ledgerline.reconciliation.application.Payments.Unresolved;
@@ -153,6 +154,7 @@ class ReconciliationJobConfiguration {
     private SimpleAsyncTaskExecutor manyAtOnce() {
         SimpleAsyncTaskExecutor threads = new SimpleAsyncTaskExecutor("inquiry-");
         threads.setVirtualThreads(true);
+        threads.setTaskDecorator(HandOver.decorator());
         threads.setConcurrencyLimit(inquiries);
         return threads;
     }

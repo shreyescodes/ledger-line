@@ -1,5 +1,6 @@
 package dev.ledgerline.notification.adapter.out.persistence;
 
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.notification.application.DeliveryStore;
 import dev.ledgerline.notification.domain.WebhookDelivery;
 import dev.ledgerline.notification.domain.WebhookDelivery.State;
@@ -43,10 +44,12 @@ class JdbcDeliveryStore implements DeliveryStore {
 
     private final JdbcClient jdbc;
     private final EveryTenant everyTenant;
+    private final Traces traces;
 
-    JdbcDeliveryStore(JdbcClient jdbc, EveryTenant everyTenant) {
+    JdbcDeliveryStore(JdbcClient jdbc, EveryTenant everyTenant, Traces traces) {
         this.jdbc = jdbc;
         this.everyTenant = everyTenant;
+        this.traces = traces;
     }
 
     @Override
@@ -54,9 +57,9 @@ class JdbcDeliveryStore implements DeliveryStore {
         jdbc.sql("""
                         INSERT INTO webhook_delivery
                             (id, tenant_id, endpoint_id, event_id, event_type, body, created_at,
-                             state, state_since, attempts, next_attempt_at, last_answer)
+                             state, state_since, attempts, next_attempt_at, last_answer, traceparent)
                         VALUES (:id, :tenant, :endpoint, :event, :type, :body, :createdAt,
-                                :state, :stateSince, :attempts, :next, :answer)
+                                :state, :stateSince, :attempts, :next, :answer, :trace)
                         ON CONFLICT (endpoint_id, event_id) DO NOTHING
                         """)
                 .param("id", delivery.id())
@@ -71,6 +74,7 @@ class JdbcDeliveryStore implements DeliveryStore {
                 .param("attempts", delivery.attempts())
                 .param("next", timestamp(delivery.nextAttemptAt()))
                 .param("answer", delivery.lastAnswer())
+                .param("trace", traces.current())
                 .update();
     }
 
@@ -133,7 +137,8 @@ class JdbcDeliveryStore implements DeliveryStore {
                 .param("each", perEndpoint)
                 .param("limit", limit)
                 .param("except", except.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}")))
-                .query((rs, row) -> new Due(delivery(rs, row), JdbcEndpointStore.endpoint(rs, "e_")))
+                .query((rs, row) ->
+                        new Due(delivery(rs, row), JdbcEndpointStore.endpoint(rs, "e_"), rs.getString("traceparent")))
                 .list();
     }
 

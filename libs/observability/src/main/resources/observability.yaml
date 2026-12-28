@@ -20,6 +20,20 @@ management:
       slo:
         "[http.server.requests]": 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
         "[http.client.requests]": 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
+  observations:
+    enable:
+      # Several steps for each request. They take microseconds and hide the ones that matter.
+      "[spring.security]": false
+      # Jobs that look for work several times a second would each start a trace. What a job then
+      # does for a payment or a webhook has a trace of its own.
+      "[tasks.scheduled.execution]": false
+  tracing:
+    propagation:
+      type: W3C
+    sampling:
+      # Keep every trace, so that each traceId in the logs leads somewhere. With a lot of traffic,
+      # set less: MANAGEMENT_TRACING_SAMPLING_PROBABILITY.
+      probability: 1.0
 
 logging:
   level:

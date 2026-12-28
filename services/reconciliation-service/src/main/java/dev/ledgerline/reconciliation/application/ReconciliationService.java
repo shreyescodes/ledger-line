@@ -1,6 +1,7 @@
 package dev.ledgerline.reconciliation.application;
 
 import dev.ledgerline.common.tenant.TenantScope;
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.reconciliation.application.DayStore.Day;
 import dev.ledgerline.reconciliation.application.DayStore.State;
 import dev.ledgerline.reconciliation.domain.ReconciliationException.DayNotOver;
@@ -29,6 +30,7 @@ public final class ReconciliationService {
     private final Psp psp;
     private final Executor background;
     private final Clock clock;
+    private final Traces traces;
     private final boolean requireClosedDays;
 
     /**
@@ -46,6 +48,7 @@ public final class ReconciliationService {
             Psp psp,
             Executor background,
             Clock clock,
+            Traces traces,
             boolean requireClosedDays) {
         this.days = days;
         this.transactions = transactions;
@@ -54,6 +57,7 @@ public final class ReconciliationService {
         this.psp = psp;
         this.background = background;
         this.clock = clock;
+        this.traces = traces;
         this.requireClosedDays = requireClosedDays;
     }
 
@@ -89,6 +93,10 @@ public final class ReconciliationService {
     }
 
     private void start(TenantId tenant, LocalDate day) {
+        traces.run(null, "reconciliation.day", () -> run(tenant, day));
+    }
+
+    private void run(TenantId tenant, LocalDate day) {
         save(() -> days.start(tenant, day, clock.instant()));
         try {
             run.run(tenant, day);

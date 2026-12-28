@@ -1,6 +1,7 @@
 package dev.ledgerline.payment.application;
 
 import dev.ledgerline.common.idempotency.IdempotencyKey;
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.payment.domain.Chargeback;
 import dev.ledgerline.payment.domain.Incident;
 import dev.ledgerline.payment.domain.Payment;
@@ -30,6 +31,7 @@ public final class ChargebackProcessor {
     private final PaymentChanges changes;
     private final RandomGenerator random;
     private final SagaOptions options;
+    private final Traces traces;
 
     public ChargebackProcessor(
             Transactions transactions,
@@ -38,7 +40,8 @@ public final class ChargebackProcessor {
             Ledger ledger,
             PaymentChanges changes,
             RandomGenerator random,
-            SagaOptions options) {
+            SagaOptions options,
+            Traces traces) {
         this.transactions = transactions;
         this.chargebacks = chargebacks;
         this.payments = payments;
@@ -46,13 +49,17 @@ public final class ChargebackProcessor {
         this.changes = changes;
         this.random = random;
         this.options = options;
+        this.traces = traces;
     }
 
     /** Posts the chargebacks that are due. */
     public void runDue() {
         Instant now = changes.now();
         for (Chargeback chargeback : chargebacks.claimDue(now, now.plus(options.lease()), BATCH)) {
-            PaymentScope.run(chargeback.tenant(), chargeback.payment(), () -> tryToPost(chargeback));
+            PaymentScope.run(
+                    chargeback.tenant(),
+                    chargeback.payment(),
+                    () -> traces.run(null, "chargeback.step", () -> tryToPost(chargeback)));
         }
     }
 

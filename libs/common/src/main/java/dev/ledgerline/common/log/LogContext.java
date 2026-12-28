@@ -1,5 +1,6 @@
 package dev.ledgerline.common.log;
 
+import java.util.List;
 import java.util.Objects;
 import org.slf4j.MDC;
 
@@ -21,6 +22,9 @@ public final class LogContext {
     public static final String PAYMENT = "paymentId";
     public static final String EVENT = "eventId";
     public static final String WEBHOOK = "webhookId";
+
+    /** All of them, for whoever wants to pass them on, such as to a trace. */
+    public static final List<String> FIELDS = List.of(TENANT, PAYMENT, EVENT, WEBHOOK);
 
     private LogContext() {}
 

@@ -1,6 +1,7 @@
 package dev.ledgerline.security.config;
 
 import dev.ledgerline.security.ServiceTokens;
+import io.micrometer.observation.ObservationRegistry;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.springframework.context.annotation.Bean;
@@ -27,10 +28,13 @@ public class ServiceTokenConfiguration {
     private static final Duration TIMEOUT = Duration.ofSeconds(2);
 
     @Bean
-    ServiceTokens serviceTokens(ClientRegistrationRepository registrations, OAuth2AuthorizedClientService tokens) {
+    ServiceTokens serviceTokens(
+            ClientRegistrationRepository registrations,
+            OAuth2AuthorizedClientService tokens,
+            ObservationRegistry observations) {
         RestClientClientCredentialsTokenResponseClient tokenEndpoint =
                 new RestClientClientCredentialsTokenResponseClient();
-        tokenEndpoint.setRestClient(withTimeouts());
+        tokenEndpoint.setRestClient(withTimeouts(observations));
         AuthorizedClientServiceOAuth2AuthorizedClientManager clients =
                 new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, tokens);
         clients.setAuthorizedClientProvider(OAuth2AuthorizedClientProviderBuilder.builder()
@@ -40,13 +44,14 @@ public class ServiceTokenConfiguration {
     }
 
     /** Spring's default client, which would wait forever, plus timeouts. */
-    private static RestClient withTimeouts() {
+    private static RestClient withTimeouts(ObservationRegistry observations) {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(TIMEOUT)
                 .build());
         factory.setReadTimeout(TIMEOUT);
         return RestClient.builder()
+                .observationRegistry(observations)
                 .requestFactory(factory)
                 .configureMessageConverters(converters -> {
                     converters.addCustomConverter(new FormHttpMessageConverter());

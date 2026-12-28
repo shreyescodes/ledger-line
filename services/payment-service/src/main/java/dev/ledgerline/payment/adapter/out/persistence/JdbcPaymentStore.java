@@ -4,6 +4,7 @@ import static dev.ledgerline.payment.adapter.out.persistence.Columns.instant;
 import static dev.ledgerline.payment.adapter.out.persistence.Columns.timestamp;
 
 import dev.ledgerline.common.money.Money;
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.payment.application.PaymentStore;
 import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentId;
@@ -40,10 +41,12 @@ class JdbcPaymentStore implements PaymentStore {
 
     private final JdbcClient jdbc;
     private final EveryTenant everyTenant;
+    private final Traces traces;
 
-    JdbcPaymentStore(JdbcClient jdbc, EveryTenant everyTenant) {
+    JdbcPaymentStore(JdbcClient jdbc, EveryTenant everyTenant, Traces traces) {
         this.jdbc = jdbc;
         this.everyTenant = everyTenant;
+        this.traces = traces;
     }
 
     @Override
@@ -52,9 +55,11 @@ class JdbcPaymentStore implements PaymentStore {
         jdbc.sql("""
                         INSERT INTO payment
                             (id, tenant_id, type, payer_account, payee_account, amount, fee, currency, refund_of,
-                             reference, created_at, state, cause, state_since, cleared, attempts, next_attempt_at)
+                             reference, created_at, state, cause, state_since, cleared, attempts, next_attempt_at,
+                             traceparent)
                         VALUES (:id, :tenant, :type, :payer, :payee, :amount, :fee, :currency, :refundOf,
-                                :reference, :createdAt, :state, :cause, :stateSince, :cleared, :attempts, :next)
+                                :reference, :createdAt, :state, :cause, :stateSince, :cleared, :attempts, :next,
+                                :trace)
                         """)
                 .param("id", terms.id().value())
                 .param("tenant", terms.tenant().value())
@@ -75,6 +80,7 @@ class JdbcPaymentStore implements PaymentStore {
                 .param("cleared", payment.cleared())
                 .param("attempts", payment.attempts())
                 .param("next", timestamp(payment.nextAttemptAt()))
+                .param("trace", traces.current())
                 .update();
     }
 
@@ -199,7 +205,7 @@ class JdbcPaymentStore implements PaymentStore {
     }
 
     @Override
-    public Optional<Payment> claim(PaymentId id, Instant now, Instant leaseUntil) {
+    public Optional<Claimed> claim(PaymentId id, Instant now, Instant leaseUntil) {
         return jdbc.sql("""
                         UPDATE payment SET next_attempt_at = :lease
                         WHERE id = :id AND next_attempt_at <= :now
@@ -208,12 +214,12 @@ class JdbcPaymentStore implements PaymentStore {
                 .param("lease", timestamp(leaseUntil))
                 .param("id", id.value())
                 .param("now", timestamp(now))
-                .query(JdbcPaymentStore::payment)
+                .query(JdbcPaymentStore::claimed)
                 .optional();
     }
 
     @Override
-    public List<Payment> claimDue(Instant now, Instant leaseUntil, int limit) {
+    public List<Claimed> claimDue(Instant now, Instant leaseUntil, int limit) {
         return claim(
                 everyTenant.jdbc().sql(CLAIM.formatted("state <> 'PENDING_PSP'", "next_attempt_at")),
                 now,
@@ -222,13 +228,13 @@ class JdbcPaymentStore implements PaymentStore {
     }
 
     @Override
-    public List<Payment> claimQueued(Instant now, Instant leaseUntil, int limit) {
+    public List<Claimed> claimQueued(Instant now, Instant leaseUntil, int limit) {
         return claim(
                 everyTenant.jdbc().sql(CLAIM.formatted("state = 'PENDING_PSP'", "created_at")), now, leaseUntil, limit);
     }
 
     @Override
-    public List<Payment> claimExpired(Instant now, Instant cutoff, Instant leaseUntil, int limit) {
+    public List<Claimed> claimExpired(Instant now, Instant cutoff, Instant leaseUntil, int limit) {
         String expired = "state = 'PENDING_PSP' AND created_at <= :cutoff";
         return claim(
                 everyTenant.jdbc().sql(CLAIM.formatted(expired, "created_at")).param("cutoff", timestamp(cutoff)),
@@ -237,12 +243,16 @@ class JdbcPaymentStore implements PaymentStore {
                 limit);
     }
 
-    private static List<Payment> claim(JdbcClient.StatementSpec sql, Instant now, Instant leaseUntil, int limit) {
+    private static List<Claimed> claim(JdbcClient.StatementSpec sql, Instant now, Instant leaseUntil, int limit) {
         return sql.param("now", timestamp(now))
                 .param("lease", timestamp(leaseUntil))
                 .param("limit", limit)
-                .query(JdbcPaymentStore::payment)
+                .query(JdbcPaymentStore::claimed)
                 .list();
+    }
+
+    private static Claimed claimed(ResultSet rs, int rowNum) throws SQLException {
+        return new Claimed(payment(rs, rowNum), rs.getString("traceparent"));
     }
 
     private static Payment payment(ResultSet rs, int rowNum) throws SQLException {

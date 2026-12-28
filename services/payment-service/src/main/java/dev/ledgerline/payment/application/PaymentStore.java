@@ -10,6 +10,7 @@ import java.util.Optional;
 
 public interface PaymentStore {
 
+    /** Adds a payment, as part of the current trace. */
     void insert(Payment payment);
 
     Optional<Payment> find(PaymentId id);
@@ -47,16 +48,24 @@ public interface PaymentStore {
      * Takes one payment if nobody else has it, by moving its next attempt to {@code leaseUntil}.
      * Empty if it isn't due.
      */
-    Optional<Payment> claim(PaymentId id, Instant now, Instant leaseUntil);
+    Optional<Claimed> claim(PaymentId id, Instant now, Instant leaseUntil);
 
     /** Takes payments that are due, except those queued for the PSP. Longest overdue first. */
-    List<Payment> claimDue(Instant now, Instant leaseUntil, int limit);
+    List<Claimed> claimDue(Instant now, Instant leaseUntil, int limit);
 
     /** Takes payments queued for the PSP, oldest first. */
-    List<Payment> claimQueued(Instant now, Instant leaseUntil, int limit);
+    List<Claimed> claimQueued(Instant now, Instant leaseUntil, int limit);
 
     /** Takes queued payments that were created before {@code cutoff}. */
-    List<Payment> claimExpired(Instant now, Instant cutoff, Instant leaseUntil, int limit);
+    List<Claimed> claimExpired(Instant now, Instant cutoff, Instant leaseUntil, int limit);
+
+    /**
+     * A payment to work on.
+     *
+     * @param trace the trace of the request that created it, which all work on it belongs to, however
+     *     much later. Null if there is none
+     */
+    record Claimed(Payment payment, String trace) {}
 
     /**
      * One step of a payment.

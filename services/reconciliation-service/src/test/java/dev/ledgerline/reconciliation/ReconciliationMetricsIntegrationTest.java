@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** What dashboards and alerts are made of. Other tests leave breaks behind, so these count from there. */
+/** What dashboards, alerts and traces are made of. Other tests leave breaks behind, so these count from there. */
 @ReconciliationIntegrationTest
 class ReconciliationMetricsIntegrationTest {
 
@@ -31,6 +31,9 @@ class ReconciliationMetricsIntegrationTest {
 
     @Autowired
     private FakePsp psp;
+
+    @Autowired
+    private Faults faults;
 
     @Autowired
     private ReconciliationService reconciliation;
@@ -69,6 +72,22 @@ class ReconciliationMetricsIntegrationTest {
         acme.deliver(DAY.plusDays(1));
         assertThat(reconciliation.reconcile(acme.tenant, DAY.plusDays(1))).isTrue();
         awaitReconciledUntil(DAY.plusDays(2));
+    }
+
+    /** Some calls are made by many threads at once. All of them are part of the same run. */
+    @Test
+    void aRunIsOneTrace() {
+        LocalDate day = LocalDate.parse("2026-11-02");
+        acme.topUp(day, acme.alice, 1_000);
+        acme.deliver(day, Company.unannounced(1_000), Company.unannounced(2_000));
+        faults.clear();
+
+        assertThat(reconciliation.reconcile(acme.tenant, day)).isTrue();
+
+        assertThat(faults.traces())
+                .hasSizeGreaterThan(5)
+                .doesNotContainNull()
+                .containsOnly(faults.traces().getFirst());
     }
 
     private void awaitReconciledUntil(LocalDate day) {

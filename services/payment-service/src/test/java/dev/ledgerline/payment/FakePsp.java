@@ -4,6 +4,7 @@ import dev.ledgerline.payment.HttpStub.Reply;
 import dev.ledgerline.payment.HttpStub.Request;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -76,6 +77,14 @@ final class FakePsp implements AutoCloseable {
                 .filter(request -> request.method().equals("POST"))
                 .filter(request -> request.body().contains(payment.toString()))
                 .count();
+    }
+
+    /** The traces that calls about a payment said they are part of. */
+    List<String> traces(UUID payment) {
+        return http.requests.stream()
+                .filter(request -> (request.path() + request.body()).contains(payment.toString()))
+                .map(Request::trace)
+                .toList();
     }
 
     /** Longer than the client waits. */

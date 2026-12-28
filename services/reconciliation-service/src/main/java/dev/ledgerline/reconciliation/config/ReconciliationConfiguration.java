@@ -3,6 +3,8 @@ package dev.ledgerline.reconciliation.config;
 import dev.ledgerline.common.audit.AuditTrail;
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.id.TimeOrderedIdGenerator;
+import dev.ledgerline.common.trace.Traces;
+import dev.ledgerline.observability.HandOver;
 import dev.ledgerline.reconciliation.application.BreakService;
 import dev.ledgerline.reconciliation.application.BreakStore;
 import dev.ledgerline.reconciliation.application.DayRun;
@@ -55,8 +57,8 @@ class ReconciliationConfiguration {
     @Bean(defaultCandidate = false, destroyMethod = "shutdownNow")
     @Qualifier(REQUESTED_RUNS)
     ExecutorService requestedRuns() {
-        return Executors.newThreadPerTaskExecutor(
-                Thread.ofVirtual().name("requested-run-", 0).factory());
+        return HandOver.to(Executors.newThreadPerTaskExecutor(
+                Thread.ofVirtual().name("requested-run-", 0).factory()));
     }
 
     /**
@@ -130,8 +132,9 @@ class ReconciliationConfiguration {
             Psp psp,
             @Qualifier(REQUESTED_RUNS) ExecutorService requestedRuns,
             Clock clock,
+            Traces traces,
             ReconciliationProperties properties) {
         return new ReconciliationService(
-                days, transactions, lock, run, psp, requestedRuns, clock, properties.requireClosedDays());
+                days, transactions, lock, run, psp, requestedRuns, clock, traces, properties.requireClosedDays());
     }
 }
