@@ -13,7 +13,7 @@
 
 | What you see | Likely cause | What to do |
 |---|---|---|
-| Numbers from the database | Postgres is down, slow or refuses the user for jobs (`*_jobs`) | [database-connections-used-up](database-connections-used-up.md) |
+| Numbers from the database | Postgres is down, slow or refuses the user for jobs (`*_jobs`), or something locks a table | [database-connections-used-up](database-connections-used-up.md) |
 | Waiting events, and the outboxes get older | Kafka is down | [outbox-stuck](outbox-stuck.md) |
 
 ## It's over when

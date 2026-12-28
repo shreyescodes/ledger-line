@@ -1,5 +1,6 @@
 package dev.ledgerline.reconciliation.adapter.in.scheduling;
 
+import dev.ledgerline.common.metrics.Reading;
 import dev.ledgerline.reconciliation.application.ReconciliationFigures;
 import dev.ledgerline.reconciliation.application.ReconciliationFigures.Open;
 import dev.ledgerline.reconciliation.domain.Reason;
@@ -26,15 +27,16 @@ import org.springframework.stereotype.Component;
 @Component
 class ReconciliationGauges {
 
+    private static final Duration MAX_AGE = Duration.ofMinutes(2);
+
     private final ReconciliationFigures figures;
     private final Clock clock;
-
-    /** Null while we don't know. An old number would look like a good one. */
-    private volatile Snapshot latest;
+    private final Reading<Snapshot> latest;
 
     ReconciliationGauges(ReconciliationFigures figures, Clock clock, MeterRegistry meters) {
         this.figures = figures;
         this.clock = clock;
+        this.latest = new Reading<>(clock, MAX_AGE);
         for (Reason reason : Reason.values()) {
             gauge("reconciliation.breaks.open", now -> now.with(reason).breaks())
                     .description("Differences between the PSP's files and the books that aren't resolved")
@@ -53,20 +55,12 @@ class ReconciliationGauges {
     }
 
     private Gauge.Builder<ReconciliationGauges> gauge(String name, ToDoubleFunction<Snapshot> value) {
-        return Gauge.builder(name, this, gauges -> {
-            Snapshot now = gauges.latest;
-            return now == null ? Double.NaN : value.applyAsDouble(now);
-        });
+        return Gauge.builder(name, this, gauges -> gauges.latest.number(value));
     }
 
     @Scheduled(fixedDelayString = "${reconciliation.gauges-interval}")
     void read() {
-        try {
-            latest = new Snapshot(clock.instant(), figures.openBreaks(), figures.nextDay());
-        } catch (RuntimeException e) {
-            latest = null;
-            throw e;
-        }
+        latest.take(() -> new Snapshot(clock.instant(), figures.openBreaks(), figures.nextDay()));
     }
 
     private record Snapshot(Instant at, Map<Reason, Open> breaks, Optional<LocalDate> nextDay) {

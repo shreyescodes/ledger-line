@@ -23,7 +23,9 @@ that is down.
    scrapes, so the first error must not also be the first time it sees the series.
 4. **What isn't finished is read from the database,** by a job every few seconds: open
    payments by state and the age of the oldest, incidents, breaks, and up to when everything
-   is reconciled. If the query fails, the value is NaN and not the last number.
+   is reconciled. If the query fails, the value is NaN and not the last number. If it neither
+   fails nor answers, because a table is locked, the value expires after a minute or two
+   (`Reading` in `libs/common`).
 5. **The broker is asked for the consumer lag,** not the consumer. `events_delay_seconds`
    adds how long events took from the fact to their effect, including the wait in the outbox.
 6. **Buckets, not percentiles.** Percentiles that each instance works out for itself can't be
@@ -49,5 +51,8 @@ that is down.
   payment has to maintain it. Stage 10 measures what that costs.
 - `events_lag` is reported by the service that consumes. If the whole service is down it is
   missing, and the alert on `up` has to catch that.
-- Proven by `PaymentMetricsIntegrationTest`, `ReconciliationMetricsIntegrationTest` and
+- A dashboard can undo all this: Grafana's number panels show the last value a series had,
+  even if the series has ended. Ours ask with `or vector(NaN)` and then say "unknown". The
+  [fault drill](../results/stage-8-local-run.md) found this, and the value that didn't expire.
+- Proven by `ReadingTest`, `PaymentMetricsIntegrationTest`, `ReconciliationMetricsIntegrationTest` and
   `LedgerEventsIntegrationTest`.

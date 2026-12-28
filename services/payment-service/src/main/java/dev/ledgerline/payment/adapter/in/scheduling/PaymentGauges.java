@@ -1,5 +1,6 @@
 package dev.ledgerline.payment.adapter.in.scheduling;
 
+import dev.ledgerline.common.metrics.Reading;
 import dev.ledgerline.payment.application.PaymentFigures;
 import dev.ledgerline.payment.application.PaymentFigures.Open;
 import dev.ledgerline.payment.domain.Incident;
@@ -25,15 +26,16 @@ import org.springframework.stereotype.Component;
 @Component
 class PaymentGauges {
 
+    private static final Duration MAX_AGE = Duration.ofMinutes(1);
+
     private final PaymentFigures figures;
     private final Clock clock;
-
-    /** Null while we don't know. An old number would look like a good one. */
-    private volatile Snapshot latest;
+    private final Reading<Snapshot> latest;
 
     PaymentGauges(PaymentFigures figures, Clock clock, MeterRegistry meters) {
         this.figures = figures;
         this.clock = clock;
+        this.latest = new Reading<>(clock, MAX_AGE);
         for (PaymentState state : PaymentState.values()) {
             if (!state.isFinal()) {
                 register(state, meters);
@@ -65,20 +67,12 @@ class PaymentGauges {
     }
 
     private Gauge.Builder<PaymentGauges> gauge(String name, ToDoubleFunction<Snapshot> value) {
-        return Gauge.builder(name, this, gauges -> {
-            Snapshot now = gauges.latest;
-            return now == null ? Double.NaN : value.applyAsDouble(now);
-        });
+        return Gauge.builder(name, this, gauges -> gauges.latest.number(value));
     }
 
     @Scheduled(fixedDelayString = "${payment.gauges.interval}")
     void read() {
-        try {
-            latest = new Snapshot(clock.instant(), figures.openPayments(), figures.openIncidents());
-        } catch (RuntimeException e) {
-            latest = null;
-            throw e;
-        }
+        latest.take(() -> new Snapshot(clock.instant(), figures.openPayments(), figures.openIncidents()));
     }
 
     private record Snapshot(Instant at, Map<PaymentState, Open> payments, Map<Incident.Kind, Integer> incidents) {

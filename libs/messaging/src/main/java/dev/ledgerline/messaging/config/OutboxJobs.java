@@ -1,10 +1,12 @@
 package dev.ledgerline.messaging.config;
 
+import dev.ledgerline.common.metrics.Reading;
 import dev.ledgerline.messaging.outbox.OutboxPublishException;
 import dev.ledgerline.messaging.outbox.OutboxRelay;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,22 +21,22 @@ class OutboxJobs {
 
     private static final Logger LOG = LoggerFactory.getLogger(OutboxJobs.class);
     private static final int CLEANUP_BATCH = 1_000;
+    private static final Duration LAG_MAX_AGE = Duration.ofMinutes(1);
 
     private final OutboxRelay relay;
     private final KafkaAdmin admin;
     private final Clock clock;
     private final OutboxProperties properties;
+    private final Reading<Duration> lag;
     private boolean failing;
-
-    /** NaN while we don't know. An old number would look like a good one. */
-    private volatile double lagSeconds = Double.NaN;
 
     OutboxJobs(OutboxRelay relay, KafkaAdmin admin, Clock clock, OutboxProperties properties, MeterRegistry meters) {
         this.relay = relay;
         this.admin = admin;
         this.clock = clock;
         this.properties = properties;
-        Gauge.builder("outbox.lag", this, jobs -> jobs.lagSeconds)
+        this.lag = new Reading<>(clock, LAG_MAX_AGE);
+        Gauge.builder("outbox.lag", lag, latest -> latest.number(age -> age.toMillis() / 1_000.0))
                 .description("Age of the oldest event that isn't published yet")
                 .baseUnit("seconds")
                 .register(meters);
@@ -57,12 +59,7 @@ class OutboxJobs {
 
     @Scheduled(fixedDelayString = "${messaging.outbox.lag-interval:PT5S}")
     void measureLag() {
-        try {
-            lagSeconds = relay.lag().toMillis() / 1_000.0;
-        } catch (RuntimeException e) {
-            lagSeconds = Double.NaN;
-            throw e;
-        }
+        lag.take(relay::lag);
     }
 
     @Scheduled(fixedDelayString = "${messaging.outbox.cleanup-interval:PT10M}", initialDelayString = "PT30S")
