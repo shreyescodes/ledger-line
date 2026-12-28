@@ -9,6 +9,7 @@ import dev.ledgerline.testsupport.token.TokenIssuer;
 import dev.ledgerline.testsupport.token.TokenIssuerConfiguration;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -22,6 +23,8 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -33,6 +36,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @SpringBootTest(
@@ -88,8 +92,8 @@ class ApiSecurityTest {
         }
 
         @PostMapping("/things")
-        String write() {
-            return "written";
+        String write(@RequestBody(required = false) String body) {
+            return "written: " + (body == null ? 0 : body.length());
         }
 
         @DeleteMapping("/things")
@@ -240,6 +244,32 @@ class ApiSecurityTest {
 
         assertThat(issuer.keyRequests() - before).isLessThanOrEqualTo(2);
         assertThat(get(reader().tenant(TENANT).bearer(), null).statusCode()).isEqualTo(200);
+    }
+
+    /** Whether the request says how long it is, or sends one piece after the other. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aBodyHasALimit(boolean saysHowLong) throws Exception {
+        String largest = "x".repeat(BodyLimitFilter.MAX_BYTES);
+
+        assertThat(write(largest, saysHowLong).body()).isEqualTo("written: " + BodyLimitFilter.MAX_BYTES);
+        assertRefused(write(largest + "x", saysHowLong), 413, "body-too-large");
+    }
+
+    private HttpResponse<String> write(String body, boolean saysHowLong) throws Exception {
+        HttpRequest.BodyPublisher publisher = saysHowLong
+                ? HttpRequest.BodyPublishers.ofString(body)
+                : HttpRequest.BodyPublishers.ofInputStream(
+                        () -> new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
+        String token =
+                issuer.token(SERVICE).scopes("things:write").tenant(TENANT).bearer();
+        return http.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/things"))
+                        .header("Authorization", token)
+                        .header("Content-Type", "text/plain")
+                        .POST(publisher)
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     private double refusals(String reason) {

@@ -5,6 +5,7 @@ import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jose.util.DefaultResourceRetriever;
 import dev.ledgerline.security.ApiRules;
+import dev.ledgerline.security.BodyLimitFilter;
 import dev.ledgerline.security.CallerArguments;
 import dev.ledgerline.security.CallerFilter;
 import dev.ledgerline.security.SecurityProblems;
@@ -76,6 +77,7 @@ public class ApiSecurityConfiguration {
                 .exceptionHandling(
                         errors -> errors.authenticationEntryPoint(problems).accessDeniedHandler(problems))
                 .addFilterAfter(new CallerFilter(problems), AuthorizationFilter.class)
+                .addFilterAfter(new BodyLimitFilter(problems), CallerFilter.class)
                 .build();
     }
 
