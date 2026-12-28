@@ -6,7 +6,8 @@
 # a payment whose answer the PSP loses being completed and posted exactly once,
 # a mistake in the PSP's settlement file being found, parked and resolved,
 # Prometheus scraping all services, Grafana wired to Prometheus,
-# and Keycloak serving the ledgerline realm.
+# Keycloak's tokens deciding who may do what, for which tenant,
+# the audit log saying who asked, and Redis counting each tenant's requests.
 set -euo pipefail
 cd "$(dirname "$0")"
 set -a
@@ -59,13 +60,14 @@ ledger=http://localhost:8081
 payments=http://localhost:8082
 psp=http://localhost:8083
 reconciliation=http://localhost:8084
-# post <url> <idempotency key> <body>: prints the response's headers and, on the last line, its body.
+# Our own scripts say for which tenant they work. A tenant's application can't: its token says it.
+as_operations() { curl -fsS -H "Authorization: Bearer $(./token.sh operations)" -H "X-Tenant-Id: $tenant" "$@"; }
+as_tenant() { curl -fsS -H "Authorization: Bearer $(CLIENT_SECRET=$CLIENT_SECRET ./token.sh "$CLIENT_ID")" "$@"; }
+# post <who> <url> <idempotency key> <body>: prints the response's headers and, on the last line, its body.
 post() {
-    curl -fsS -i "$1" \
-        -H "X-Tenant-Id: $tenant" -H "Idempotency-Key: $2" -H "Content-Type: application/json" \
-        -d "$3" | tr -d '\r'
+    "$1" -i "$2" -H "Idempotency-Key: $3" -H "Content-Type: application/json" -d "$4" | tr -d '\r'
 }
-open_account() { post "$ledger/v1/accounts" "$1" "{\"type\": \"$2\", \"currency\": \"INR\"}"; }
+open_account() { post as_operations "$ledger/v1/accounts" "$1" "{\"type\": \"$2\", \"currency\": \"INR\"}"; }
 id_of() { tail -n 1 <<< "$1" | sed -E 's/^\{"id":"([0-9a-f-]{36})".*/\1/'; }
 
 # The same write sent twice with one Idempotency-Key: same answer, one account.
@@ -82,13 +84,13 @@ ok "ledger-service replays a retried write: 2 requests, $accounts account"
 alice=$(id_of "$first")
 bob=$(id_of "$(open_account "$(new_uuid)" CUSTOMER_WALLET)")
 clearing=$(id_of "$(open_account "$(new_uuid)" PSP_CLEARING)")
-post "$ledger/v1/transactions" "$(new_uuid)" "{\"type\": \"TOP_UP\", \"entries\": [
+post as_operations "$ledger/v1/transactions" "$(new_uuid)" "{\"type\": \"TOP_UP\", \"entries\": [
     {\"accountId\": \"$clearing\", \"side\": \"DEBIT\", \"amount\": 5000, \"currency\": \"INR\"},
     {\"accountId\": \"$alice\", \"side\": \"CREDIT\", \"amount\": 5000, \"currency\": \"INR\"}]}" > /dev/null ||
     fail "ledger-service refused the top-up"
 key=$(new_uuid)
 for _ in 1 2; do
-    post "$ledger/v1/transfers" "$key" "{\"fromAccountId\": \"$alice\", \"toAccountId\": \"$bob\", \"amount\": 1200, \"currency\": \"INR\"}" > /dev/null ||
+    post as_operations "$ledger/v1/transfers" "$key" "{\"fromAccountId\": \"$alice\", \"toAccountId\": \"$bob\", \"amount\": 1200, \"currency\": \"INR\"}" > /dev/null ||
         fail "ledger-service refused the transfer"
 done
 notifications() {
@@ -103,15 +105,19 @@ ok "events reach notification-service through kafka, once each: $expected"
 
 # A customer tops up and pays a merchant. The PSP executes the payment, but answers with errors only
 # and loses its webhook too, so payment-service has to ask what became of it.
-tenant=$(new_uuid)
+# The tenant's application pays with its own token.
+new_client() { ./new-tenant.sh "smoke-$(new_uuid)"; }
+credentials=$(new_client) || fail "keycloak registered no client"
+eval "$credentials"
+tenant=$TENANT_ID
 psp_behaves() { curl -fsS -X PUT "$psp/control/behaviour" -H "Content-Type: application/json" -d "$1" > /dev/null; }
-status_of() { curl -fsS "$payments/v1/payments/$1" -H "X-Tenant-Id: $tenant" | sed -E 's/.*"status":"([A-Z_]+)".*/\1/'; }
+status_of() { as_tenant "$payments/v1/payments/$1" | sed -E 's/.*"status":"([A-Z_]+)".*/\1/'; }
 completed() { [[ "$(status_of "$1")" == "COMPLETED" ]]; }
 alice=$(id_of "$(open_account "$(new_uuid)" CUSTOMER_WALLET)")
 shop=$(id_of "$(open_account "$(new_uuid)" MERCHANT)")
 # Bodies go through a variable: bash 3.2 expands braces inside nested quotes.
 body="{\"type\": \"TOP_UP\", \"payeeAccountId\": \"$alice\", \"amount\": 50000, \"currency\": \"INR\"}"
-response=$(post "$payments/v1/payments" "$(new_uuid)" "$body") || fail "payment-service refused the top-up"
+response=$(post as_tenant "$payments/v1/payments" "$(new_uuid)" "$body") || fail "payment-service refused the top-up"
 topup=$(id_of "$response")
 retry 30 completed "$topup" || fail "the top-up is $(status_of "$topup")"
 
@@ -119,9 +125,9 @@ trap 'psp_behaves "{}"' EXIT
 psp_behaves '{"fault": "ERROR_AFTER", "faultTimes": 3, "webhooks": "LOST"}' || fail "mock-psp has no control API"
 key=$(new_uuid)
 body="{\"type\": \"PAYMENT\", \"payerAccountId\": \"$alice\", \"payeeAccountId\": \"$shop\", \"amount\": 40000, \"currency\": \"INR\"}"
-response=$(post "$payments/v1/payments" "$key" "$body") || fail "payment-service refused the payment"
+response=$(post as_tenant "$payments/v1/payments" "$key" "$body") || fail "payment-service refused the payment"
 payment=$(id_of "$response")
-response=$(post "$payments/v1/payments" "$key" "$body") || fail "payment-service refused the retry"
+response=$(post as_tenant "$payments/v1/payments" "$key" "$body") || fail "payment-service refused the retry"
 again=$(id_of "$response")
 [[ "$payment" == "$again" ]] || fail "a retried request made a second payment: $payment and $again"
 retry 60 completed "$payment" || fail "the payment is $(status_of "$payment")"
@@ -136,6 +142,35 @@ expected="CUSTOMER_WALLET -10000, FEE_REVENUE -800, MERCHANT -39200, PSP_CLEARIN
 [[ "$balances" == "$expected" ]] || fail "expected the balances '$expected', found '$balances'"
 ok "the ledger has each payment once (debits minus credits): $balances"
 
+# Who may see that payment? status <curl arguments...> prints only the status code.
+status() { curl -sS -o /dev/null -w '%{http_code}' "$@"; }
+own=$(CLIENT_SECRET=$CLIENT_SECRET ./token.sh "$CLIENT_ID")
+credentials=$(new_client) || fail "keycloak registered no second client"
+other=$(eval "$credentials" && CLIENT_SECRET=$CLIENT_SECRET ./token.sh "$CLIENT_ID")
+url="$payments/v1/payments/$payment"
+seen="own token $(status "$url" -H "Authorization: Bearer $own")"
+seen+=", no token $(status "$url")"
+seen+=", another tenant's $(status "$url" -H "Authorization: Bearer $other")"
+seen+=", another tenant's with our id $(status "$url" -H "Authorization: Bearer $other" -H "X-Tenant-Id: $tenant")"
+seen+=", own token at the ledger $(status "$ledger/v1/invariants" -H "Authorization: Bearer $own")"
+expected="own token 200, no token 401, another tenant's 404, another tenant's with our id 403, own token at the ledger 401"
+[[ "$seen" == "$expected" ]] || fail "expected '$expected', found '$seen'"
+ok "tokens keep tenants and services apart: $seen"
+
+# The audit log says which application asked for the payments. Retries aren't in it.
+audited=$(sql payment "select string_agg(action, ', ' order by id) from audit_log
+    where tenant_id = '$tenant' and client = '$CLIENT_ID'")
+[[ "$audited" == "POST /v1/payments, POST /v1/payments" ]] || fail "expected both payments in the audit log, found '$audited'"
+ok "the audit log has each payment once, asked for by $CLIENT_ID"
+
+# 300 requests at once are more than the limit of 100 and 50 a second (ADR-0032).
+answers=$(curl -sS --parallel --parallel-max 50 -o /dev/null -w '%{http_code}\n' \
+    -H "Authorization: Bearer $own" "$url?n=[1-300]" | sort | uniq -c | awk '{printf "%s%s x %s", sep, $1, $2; sep = ", "}')
+[[ "$answers" =~ ^[0-9]+\ x\ 200,\ [0-9]+\ x\ 429$ ]] || fail "expected some 200 and some 429, found '$answers'"
+bucket=$(compose exec -T redis redis-cli --scan --pattern "payment:rate:*:$tenant")
+[[ -n "$bucket" ]] || fail "the requests weren't counted in redis"
+ok "a tenant that sends 300 requests at once is slowed down: $answers"
+
 # The PSP settles the top-up with 1.00 too much. Its file is for today, which only this stack allows.
 psp_behaves "{}"
 today=$(sql postgres "select (now() at time zone 'utc')::date")
@@ -143,9 +178,9 @@ body="{\"account\": \"$tenant\", \"date\": \"$today\", \"discrepancies\": [{\"re
 curl -fsS "$psp/control/settlements" -H "Content-Type: application/json" -d "$body" > /dev/null ||
     fail "mock-psp made no settlement file"
 day_done() {
-    curl -fsS -X PUT "$reconciliation/v1/reconciliations/$today" -H "X-Tenant-Id: $tenant" | grep -q '"status":"COMPLETED"'
+    as_operations -X PUT "$reconciliation/v1/reconciliations/$today" | grep -q '"status":"COMPLETED"'
 }
-retry 60 day_done || fail "$today isn't reconciled: $(curl -sS "$reconciliation/v1/reconciliations/$today" -H "X-Tenant-Id: $tenant")"
+retry 60 day_done || fail "$today isn't reconciled: $(as_operations "$reconciliation/v1/reconciliations/$today")"
 breaks=$(sql reconciliation "select string_agg(reason || ' ' || state, ', ') from settlement_break where tenant_id = '$tenant'")
 [[ "$breaks" == "AMOUNT_MISMATCH OPEN" ]] || fail "expected one AMOUNT_MISMATCH, found '$breaks'"
 own_accounts() {
@@ -157,8 +192,7 @@ expected="PSP_CLEARING 0, SETTLEMENT_BANK 50100, SUSPENSE -100"
 [[ "$(own_accounts)" == "$expected" ]] || fail "expected '$expected', found '$(own_accounts)'"
 break=$(sql reconciliation "select id from settlement_break where tenant_id = '$tenant'")
 body="{\"action\": \"MOVE\", \"destinations\": [{\"currency\": \"INR\", \"accountId\": \"$alice\"}], \"note\": \"smoke test\"}"
-curl -fsS -X PUT "$reconciliation/v1/breaks/$break/resolution" \
-    -H "X-Tenant-Id: $tenant" -H "X-Operator: smoke-test" -H "Content-Type: application/json" -d "$body" |
+as_operations -X PUT "$reconciliation/v1/breaks/$break/resolution" -H "Content-Type: application/json" -d "$body" |
     grep -q '"status":"RESOLVED"' || fail "break $break isn't resolved"
 expected="PSP_CLEARING 0, SETTLEMENT_BANK 50100, SUSPENSE 0"
 [[ "$(own_accounts)" == "$expected" ]] || fail "expected '$expected', found '$(own_accounts)'"
@@ -175,9 +209,5 @@ curl -fsS -u "$GRAFANA_ADMIN_USER:$GRAFANA_ADMIN_PASSWORD" \
     "http://localhost:${GRAFANA_HOST_PORT:-3000}/api/datasources/uid/prometheus/health" | grep -q '"status":"OK"' ||
     fail "grafana can't reach its prometheus data source"
 ok "grafana reaches prometheus"
-
-curl -fsS "http://localhost:8180/realms/ledgerline/.well-known/openid-configuration" | grep -q '"issuer"' ||
-    fail "keycloak isn't serving the ledgerline realm"
-ok "keycloak serves the ledgerline realm"
 
 echo "SMOKE TEST PASSED"

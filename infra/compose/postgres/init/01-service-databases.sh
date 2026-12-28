@@ -9,6 +9,12 @@
 # and sets the passwords, so an existing database gets new roles and a changed password takes effect.
 set -euo pipefail
 
+# Like the official Postgres image: NAME_FILE names a file that holds the value of NAME.
+for name in PGPASSWORD SERVICE_DB_PASSWORD APP_DB_PASSWORD JOBS_DB_PASSWORD; do
+    file="${name}_FILE"
+    [[ -z "${!file:-}" ]] || export "$name=$(< "${!file}")"
+done
+
 : "${SERVICE_DB_PASSWORD:?SERVICE_DB_PASSWORD must be set}"
 : "${APP_DB_PASSWORD:?APP_DB_PASSWORD must be set}"
 : "${JOBS_DB_PASSWORD:?JOBS_DB_PASSWORD must be set}"

@@ -1,6 +1,8 @@
 # Everything Ledgerline needs locally. Start it with `make up` from the repo root.
 # Host ports bind to 127.0.0.1 only, so nothing is exposed to your network.
-# Image versions checked on 2026-11-06; keep postgres and kafka in step with
+# Passwords come from .env and reach the containers as files in /run/secrets, not as environment
+# variables, which `docker inspect` and crash reports show. Keycloak can only read variables.
+# Image versions checked on 2026-11-06; keep postgres, kafka and redis in step with
 # libs/test-support ContainerImages.
 
 name: ledgerline
@@ -9,12 +11,27 @@ x-service-build: &service-build
   context: ../..
   dockerfile: infra/docker/service.Dockerfile
 
+# Spring Boot reads each file in /run/secrets as the setting with the file's name.
+x-service-settings: &service-settings
+  SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+
+# Tokens name Keycloak as your machine sees it. The services fetch keys and tokens inside the network.
+x-token-settings: &token-settings
+  <<: *service-settings
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8180/realms/ledgerline
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/ledgerline/protocol/openid-connect/certs
+
+x-client-settings: &client-settings
+  <<: *token-settings
+  SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_LEDGERLINE_TOKENURI: http://keycloak:8080/realms/ledgerline/protocol/openid-connect/token
+
 services:
   postgres:
     image: postgres:18.6-alpine
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    secrets: [postgres-password]
     ports:
       - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
@@ -35,10 +52,11 @@ services:
     environment:
       PGHOST: postgres
       POSTGRES_USER: postgres
-      PGPASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
-      SERVICE_DB_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
-      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?copy it from .env.example to .env}
-      JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?copy it from .env.example to .env}
+      PGPASSWORD_FILE: /run/secrets/postgres-password
+      SERVICE_DB_PASSWORD_FILE: /run/secrets/service-db-password
+      APP_DB_PASSWORD_FILE: /run/secrets/app-db-password
+      JOBS_DB_PASSWORD_FILE: /run/secrets/jobs-db-password
+    secrets: [postgres-password, service-db-password, app-db-password, jobs-db-password]
     volumes:
       - ./postgres/init:/roles:ro
     depends_on:
@@ -88,6 +106,13 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?copy .env.example to .env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?copy .env.example to .env}
       KC_HEALTH_ENABLED: "true"
+      # The issuer in every token, also in those that a service gets through the internal network.
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # The realm file refers to these.
+      PAYMENT_CLIENT_SECRET: ${PAYMENT_CLIENT_SECRET:?copy it from .env.example to .env}
+      RECONCILIATION_CLIENT_SECRET: ${RECONCILIATION_CLIENT_SECRET:?copy it from .env.example to .env}
+      OPERATIONS_CLIENT_SECRET: ${OPERATIONS_CLIENT_SECRET:?copy it from .env.example to .env}
     ports:
       - "127.0.0.1:8180:8080"
     volumes:
@@ -116,8 +141,9 @@ services:
     image: grafana/grafana:13.3.0
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?copy .env.example to .env}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?copy .env.example to .env}
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-admin-password
       GF_USERS_ALLOW_SIGN_UP: "false"
+    secrets: [grafana-admin-password]
     ports:
       - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
     volumes:
@@ -138,13 +164,13 @@ services:
         SERVICE: ledger-service
     image: ledgerline/ledger-service:local
     environment:
+      <<: *token-settings
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ledger
-      SPRING_DATASOURCE_USERNAME: ledger_app
-      SPRING_DATASOURCE_PASSWORD: ${APP_DB_PASSWORD:?copy it from .env.example to .env}
-      LEDGER_JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?copy it from .env.example to .env}
-      SPRING_FLYWAY_USER: ledger_service
-      SPRING_FLYWAY_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    secrets:
+      - {source: app-db-password, target: LEDGER_APP_DB_PASSWORD}
+      - {source: jobs-db-password, target: LEDGER_JOBS_DB_PASSWORD}
+      - {source: service-db-password, target: LEDGER_MIGRATION_DB_PASSWORD}
     ports:
       - "127.0.0.1:8081:8080"
     # Not kafka: the ledger works without it and publishes its events once it's back (ADR-0017).
@@ -159,19 +185,22 @@ services:
         SERVICE: payment-service
     image: ledgerline/payment-service:local
     environment:
+      <<: *client-settings
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment
-      SPRING_DATASOURCE_USERNAME: payment_app
-      SPRING_DATASOURCE_PASSWORD: ${APP_DB_PASSWORD:?copy it from .env.example to .env}
-      SPRING_FLYWAY_USER: payment_service
-      SPRING_FLYWAY_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
-      PAYMENT_JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?copy it from .env.example to .env}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PAYMENT_LEDGER_URL: http://ledger-service:8080
       PAYMENT_PSP_URL: http://mock-psp:8080
-      PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET:?copy it from .env.example to .env}
+      PAYMENT_RATELIMIT_REDIS: redis://redis:6379
+    secrets:
+      - {source: app-db-password, target: PAYMENT_APP_DB_PASSWORD}
+      - {source: jobs-db-password, target: PAYMENT_JOBS_DB_PASSWORD}
+      - {source: service-db-password, target: PAYMENT_MIGRATION_DB_PASSWORD}
+      - {source: payment-client-secret, target: PAYMENT_CLIENT_SECRET}
+      - {source: psp-webhook-secret, target: PSP_WEBHOOK_SECRET}
     ports:
       - "127.0.0.1:8082:8080"
-    # Not the ledger, the PSP or kafka: payments wait for them if they are away (ADR-0020).
+    # Not the ledger, the PSP or kafka: payments wait for them if they are away (ADR-0020). Not redis:
+    # without it each instance counts requests on its own (ADR-0032).
     depends_on:
       database-roles:
         condition: service_completed_successfully
@@ -183,8 +212,10 @@ services:
         SERVICE: mock-psp
     image: ledgerline/mock-psp:local
     environment:
+      <<: *service-settings
       PSP_WEBHOOK_URL: http://payment-service:8080/psp/webhooks
-      PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET:?copy it from .env.example to .env}
+    secrets:
+      - {source: psp-webhook-secret, target: PSP_WEBHOOK_SECRET}
     ports:
       - "127.0.0.1:8083:8080"
 
@@ -195,18 +226,19 @@ services:
         SERVICE: reconciliation-service
     image: ledgerline/reconciliation-service:local
     environment:
+      <<: *client-settings
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/reconciliation
-      SPRING_DATASOURCE_USERNAME: reconciliation_app
-      SPRING_DATASOURCE_PASSWORD: ${APP_DB_PASSWORD:?copy it from .env.example to .env}
-      SPRING_FLYWAY_USER: reconciliation_service
-      SPRING_FLYWAY_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
-      RECONCILIATION_JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?copy it from .env.example to .env}
       RECONCILIATION_LEDGER_URL: http://ledger-service:8080
       RECONCILIATION_PAYMENTS_URL: http://payment-service:8080
       RECONCILIATION_PSP_URL: http://mock-psp:8080
       # Only here, so that you can try it without waiting for midnight. What is booked on a day after
       # that day was reconciled is never compared.
       RECONCILIATION_REQUIRECLOSEDDAYS: "false"
+    secrets:
+      - {source: app-db-password, target: RECONCILIATION_APP_DB_PASSWORD}
+      - {source: jobs-db-password, target: RECONCILIATION_JOBS_DB_PASSWORD}
+      - {source: service-db-password, target: RECONCILIATION_MIGRATION_DB_PASSWORD}
+      - {source: reconciliation-client-secret, target: RECONCILIATION_CLIENT_SECRET}
     ports:
       - "127.0.0.1:8084:8080"
     # Not the others: a run that can't reach them stops, and the next one goes on (ADR-0025).
@@ -221,13 +253,13 @@ services:
         SERVICE: notification-service
     image: ledgerline/notification-service:local
     environment:
+      <<: *service-settings
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification
-      SPRING_DATASOURCE_USERNAME: notification_app
-      SPRING_DATASOURCE_PASSWORD: ${APP_DB_PASSWORD:?copy it from .env.example to .env}
-      SPRING_FLYWAY_USER: notification_service
-      SPRING_FLYWAY_PASSWORD: ${SERVICE_DB_PASSWORD:?copy .env.example to .env}
-      NOTIFICATION_JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?copy it from .env.example to .env}
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    secrets:
+      - {source: app-db-password, target: NOTIFICATION_APP_DB_PASSWORD}
+      - {source: jobs-db-password, target: NOTIFICATION_JOBS_DB_PASSWORD}
+      - {source: service-db-password, target: NOTIFICATION_MIGRATION_DB_PASSWORD}
     ports:
       - "127.0.0.1:8085:8080"
     depends_on:
@@ -235,6 +267,16 @@ services:
         condition: service_completed_successfully
       kafka:
         condition: service_healthy
+
+secrets:
+  postgres-password: {environment: POSTGRES_PASSWORD}
+  service-db-password: {environment: SERVICE_DB_PASSWORD}
+  app-db-password: {environment: APP_DB_PASSWORD}
+  jobs-db-password: {environment: JOBS_DB_PASSWORD}
+  payment-client-secret: {environment: PAYMENT_CLIENT_SECRET}
+  reconciliation-client-secret: {environment: RECONCILIATION_CLIENT_SECRET}
+  psp-webhook-secret: {environment: PSP_WEBHOOK_SECRET}
+  grafana-admin-password: {environment: GRAFANA_ADMIN_PASSWORD}
 
 volumes:
   postgres-data:
