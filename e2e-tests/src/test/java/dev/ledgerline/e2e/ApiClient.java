@@ -79,7 +79,9 @@ final class ApiClient {
             "payments:write",
             "reconciliation:read",
             "reconciliation:run",
-            "reconciliation:resolve"
+            "reconciliation:resolve",
+            "webhooks:read",
+            "webhooks:write"
         };
         if (operator == null) {
             return token.tenant(tenant).scopes(scopes).bearer();
