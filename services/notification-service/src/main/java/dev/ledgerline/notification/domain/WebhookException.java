@@ -20,6 +20,15 @@ public abstract sealed class WebhookException extends RuntimeException {
         }
     }
 
+    public static final class UnknownDelivery extends WebhookException {
+
+        private static final long serialVersionUID = 1L;
+
+        public UnknownDelivery(UUID id) {
+            super("there is no webhook delivery " + id);
+        }
+    }
+
     /** We don't send there. The message says what is allowed, but not what we found at that address. */
     public static final class UrlNotAllowed extends WebhookException {
 

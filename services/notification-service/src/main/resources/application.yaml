@@ -26,6 +26,11 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  task:
+    scheduling:
+      pool:
+        # So that a long cleanup doesn't hold up webhooks.
+        size: 3
   kafka:
     bootstrap-servers: localhost:19092
     admin:
@@ -44,7 +49,7 @@ spring:
         session.timeout.ms: 15000
         heartbeat.interval.ms: 5000
 
-# The role for jobs that work across tenants: forgetting old events.
+# The role for jobs that work across tenants: finding webhooks that are due, forgetting old events.
 tenancy:
   every-tenant:
     username: notification_jobs
@@ -70,6 +75,17 @@ notification:
     endpoints-per-account: 5
     # Also plain HTTP and our own network. Only for tests and for trying things out.
     allow-any-target: false
+    secret-overlap: P1D
+    poll-interval: PT0.2S
+    connect-timeout: PT5S
+    timeout: PT15S
+    # Longer than the slowest attempt.
+    lease: PT1M
+    at-once: 100
+    per-endpoint: 10
+    # Ten attempts in a little more than three days, as Standard Webhooks suggests.
+    retries: PT5S, PT5M, PT30M, PT2H, PT5H, PT10H, PT14H, PT20H, PT24H
+    keep: P30D
 
 messaging:
   inbox:

@@ -71,7 +71,7 @@ class JdbcEndpointStore implements EndpointStore {
         return jdbc.sql(IN_USE + " AND account_id = :account ORDER BY id")
                 .param("tenant", tenant)
                 .param("account", account)
-                .query((rs, _) -> endpoint(rs, "id"))
+                .query((rs, _) -> endpoint(rs, ""))
                 .list();
     }
 
@@ -96,25 +96,25 @@ class JdbcEndpointStore implements EndpointStore {
         return jdbc.sql(sql)
                 .param("tenant", tenant)
                 .param("id", id)
-                .query((rs, _) -> endpoint(rs, "id"))
+                .query((rs, _) -> endpoint(rs, ""))
                 .optional();
     }
 
     /**
      * Reads an endpoint from a row.
      *
-     * @param id the column with its id, which has another name in a join
+     * @param prefix of its columns' names, to tell them from others in a join
      */
-    static WebhookEndpoint endpoint(ResultSet rs, String id) throws SQLException {
+    static WebhookEndpoint endpoint(ResultSet rs, String prefix) throws SQLException {
         return new WebhookEndpoint(
-                rs.getObject(id, UUID.class),
-                rs.getObject("tenant_id", UUID.class),
-                rs.getObject("account_id", UUID.class),
-                URI.create(rs.getString("url")),
-                State.valueOf(rs.getString("state")),
-                rs.getTimestamp("state_since").toInstant(),
-                rs.getInt("secret_version"),
-                rs.getTimestamp("secret_since").toInstant(),
-                rs.getTimestamp("created_at").toInstant());
+                rs.getObject(prefix + "id", UUID.class),
+                rs.getObject(prefix + "tenant_id", UUID.class),
+                rs.getObject(prefix + "account_id", UUID.class),
+                URI.create(rs.getString(prefix + "url")),
+                State.valueOf(rs.getString(prefix + "state")),
+                rs.getTimestamp(prefix + "state_since").toInstant(),
+                rs.getInt(prefix + "secret_version"),
+                rs.getTimestamp(prefix + "secret_since").toInstant(),
+                rs.getTimestamp(prefix + "created_at").toInstant());
     }
 }

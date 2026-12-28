@@ -18,13 +18,17 @@ class SecurityConfiguration {
     @Bean
     ApiRules apiRules() {
         return requests -> requests.requestMatchers(
-                        HttpMethod.GET, "/v1/webhook-endpoints", "/v1/webhook-endpoints/{id}")
+                        HttpMethod.GET,
+                        "/v1/webhook-endpoints",
+                        "/v1/webhook-endpoints/{id}",
+                        "/v1/webhook-endpoints/{id}/deliveries")
                 .access(hasScope("webhooks:read"))
                 .requestMatchers(
                         HttpMethod.POST,
                         "/v1/webhook-endpoints",
                         "/v1/webhook-endpoints/{id}/enable",
-                        "/v1/webhook-endpoints/{id}/secret")
+                        "/v1/webhook-endpoints/{id}/secret",
+                        "/v1/webhook-endpoints/{id}/deliveries/{deliveryId}/send-again")
                 .access(hasScope("webhooks:write"))
                 .requestMatchers(HttpMethod.DELETE, "/v1/webhook-endpoints/{id}")
                 .access(hasScope("webhooks:write"));

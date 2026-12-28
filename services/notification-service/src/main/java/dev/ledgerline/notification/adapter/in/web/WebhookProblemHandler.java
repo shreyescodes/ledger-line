@@ -3,6 +3,7 @@ package dev.ledgerline.notification.adapter.in.web;
 import dev.ledgerline.notification.domain.WebhookException;
 import dev.ledgerline.notification.domain.WebhookException.EndpointExists;
 import dev.ledgerline.notification.domain.WebhookException.TooManyEndpoints;
+import dev.ledgerline.notification.domain.WebhookException.UnknownDelivery;
 import dev.ledgerline.notification.domain.WebhookException.UnknownEndpoint;
 import dev.ledgerline.notification.domain.WebhookException.UrlNotAllowed;
 import java.net.URI;
@@ -21,6 +22,8 @@ class WebhookProblemHandler {
         return switch (refusal) {
             case UnknownEndpoint e ->
                 problem(HttpStatus.NOT_FOUND, "unknown-webhook-endpoint", "Unknown webhook endpoint", e);
+            case UnknownDelivery e ->
+                problem(HttpStatus.NOT_FOUND, "unknown-webhook-delivery", "Unknown webhook delivery", e);
             case UrlNotAllowed e ->
                 problem(HttpStatus.UNPROCESSABLE_CONTENT, "webhook-url-not-allowed", "Webhook URL not allowed", e);
             case EndpointExists e ->

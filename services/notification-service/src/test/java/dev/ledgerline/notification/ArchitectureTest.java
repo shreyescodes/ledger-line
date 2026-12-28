@@ -13,7 +13,7 @@ class ArchitectureTest {
     @ArchTest
     static final ArchTests LEDGERLINE_RULES = ArchTests.in(LedgerlineArchitectureRules.class);
 
-    /** Nobody here does; the inbox's cleanup is the library's. */
     @ArchTest
-    static final ArchRule CROSS_TENANT_CODE = LedgerlineArchitectureRules.onlyTheseWorkAcrossTenants();
+    static final ArchRule CROSS_TENANT_CODE = LedgerlineArchitectureRules.onlyTheseWorkAcrossTenants(
+            "JdbcDeliveryStore"); // takes webhooks that are due, and forgets old ones
 }
