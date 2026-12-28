@@ -1,6 +1,10 @@
 global:
   scrape_interval: 15s
+  # The rules count on both being 15 s.
   evaluation_interval: 15s
+
+rule_files:
+  - rules/*.yml
 
 scrape_configs:
   - job_name: ledgerline-services

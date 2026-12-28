@@ -1,0 +1,277 @@
+# Run with tools/check-alerts.sh. Each alert has a time at which it must fire, and one, or a similar
+# situation, in which it must not.
+rule_files: [../rules/causes.yml]
+evaluation_interval: 15s
+
+tests:
+  - name: a service is gone, and the simulated bank too, which isn't ours
+    interval: 15s
+    input_series:
+      - series: 'up{job="ledgerline-services", instance="ledger-service:8080"}'
+        values: '1x20 0x20'
+      - series: 'up{job="ledgerline-services", instance="payment-service:8080"}'
+        values: '1x40'
+      - series: 'up{job="ledgerline-services", instance="mock-psp:8080"}'
+        values: '0x40'
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 5m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 7m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ServiceDown", alertstate="firing", severity="page", application="ledger-service", runbook="service-down"}'
+            value: 1
+
+  - name: one wrong entry in the books
+    interval: 15s
+    input_series:
+      - series: 'ledger_invariant_violations{check="transactions_balance"}'
+        values: '0x20 1x20'
+      - series: 'ledger_invariant_violations{check="balances_match_entries"}'
+        values: '0x40'
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 5m
+        exp_samples: []
+      - expr: ALERTS
+        eval_time: 5m30s
+        exp_samples:
+          - labels: 'ALERTS{alertname="LedgerInvariantViolated", alertstate="firing", severity="page", check="transactions_balance", runbook="ledger-invariant-violated"}'
+            value: 1
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: LedgerInvariantViolated
+        exp_alerts:
+          - exp_labels: {severity: page, check: transactions_balance, runbook: ledger-invariant-violated}
+            exp_annotations:
+              summary: "The books are wrong: transactions_balance found 1 violations"
+              runbook_url: https://github.com/shreyescodes/ledger-line/blob/main/docs/runbooks/ledger-invariant-violated.md
+
+  - name: the invariants are verified every minute, and then not any more
+    interval: 1m
+    input_series:
+      - series: 'ledger_invariant_last_verified_seconds'
+        values: '0+60x20 1200x20'
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 29m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 33m
+        exp_samples:
+          - labels: 'ALERTS{alertname="LedgerNotVerified", alertstate="firing", severity="ticket", runbook="ledger-not-verified"}'
+            value: 1
+
+  - name: a payment has been waiting for the bank for more than 15 minutes
+    interval: 1m
+    input_series:
+      - series: 'payments_oldest_seconds{state="PENDING_PSP", instance="a"}'
+        values: '0+60x30'
+      - series: 'payments_oldest_seconds{state="PENDING_PSP", instance="b"}'
+        values: '0+60x30'
+      - series: 'payments_oldest_seconds{state="FUNDS_HELD", instance="a"}'
+        values: '0x30'
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 15m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 18m
+        exp_samples:
+          - labels: 'ALERTS{alertname="PaymentsStuck", alertstate="firing", severity="page", state="PENDING_PSP", runbook="payments-stuck"}'
+            value: 1
+
+  - name: work for a person
+    interval: 1m
+    input_series:
+      - series: 'payments_escalated'
+        values: '0x10 1x10'
+      - series: 'payment_incidents_open{kind="LEDGER_REFUSED"}'
+        values: '0x10 2x10'
+      - series: 'payment_incidents_open{kind="UNKNOWN_PAYMENT"}'
+        values: '0x20'
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 10m
+        exp_samples: []
+      - expr: ALERTS
+        eval_time: 12m
+        exp_samples:
+          - labels: 'ALERTS{alertname="PaymentsWithoutOutcome", alertstate="firing", severity="ticket", runbook="payments-without-outcome"}'
+            value: 1
+          - labels: 'ALERTS{alertname="PaymentIncidentOpen", alertstate="firing", severity="ticket", kind="LEDGER_REFUSED", runbook="payment-incident-open"}'
+            value: 1
+
+  - name: the breaker holds back calls for a while, and stays open when nobody calls any more
+    interval: 15s
+    input_series:
+      - series: 'resilience4j_circuitbreaker_not_permitted_calls_total{name="psp-submit", kind="not_permitted"}'
+        values: '0x20 0+5x20 100x40'
+      - series: 'resilience4j_circuitbreaker_state{name="psp-submit", state="open"}'
+        values: '0x20 1x60'
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 5m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 9m
+        exp_samples:
+          - labels: 'ALERTS{alertname="PspNotAnswering", alertstate="firing", severity="ticket", name="psp-submit", runbook="psp-not-answering"}'
+            value: 1
+      - expr: ALERTS
+        eval_time: 15m
+        exp_samples: []
+
+  - name: an event waits for Kafka
+    interval: 15s
+    input_series:
+      - series: 'outbox_lag_seconds{application="payment-service"}'
+        values: '0x20 0+15x20'
+      - series: 'outbox_lag_seconds{application="ledger-service"}'
+        values: '0.4x40'
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 7m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 9m
+        exp_samples:
+          - labels: 'ALERTS{alertname="OutboxStuck", alertstate="firing", severity="page", application="payment-service", runbook="outbox-stuck"}'
+            value: 1
+
+  - name: one consumer handles nothing, another has a long queue but works
+    interval: 15s
+    input_series:
+      - series: 'events_lag{consumer="notification-service", topic="ledger-events"}'
+        values: '0x20 0+3x60'
+      - series: 'events_handled_total{consumer="notification-service"}'
+        values: '0+3x20 60x60'
+      - series: 'events_repeated_total{consumer="notification-service"}'
+        values: '0x80'
+      - series: 'events_dead_total{consumer="notification-service"}'
+        values: '0x80'
+      - series: 'events_lag{consumer="notification-webhooks", topic="payment-events"}'
+        values: '5000x80'
+      - series: 'events_handled_total{consumer="notification-webhooks"}'
+        values: '0+3x80'
+      - series: 'events_repeated_total{consumer="notification-webhooks"}'
+        values: '0x80'
+      - series: 'events_dead_total{consumer="notification-webhooks"}'
+        values: '0x80'
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 5m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 13m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ConsumerStuck", alertstate="firing", severity="page", consumer="notification-service", runbook="consumer-stuck"}'
+            value: 1
+
+  - name: an event and a webhook are given up
+    interval: 1m
+    input_series:
+      - series: 'events_dead_total{consumer="notification-service"}'
+        values: '0x10 1x100'
+      - series: 'webhooks_dead_total'
+        values: '0x10 1x100'
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 10m
+        exp_samples: []
+      - expr: ALERTS
+        eval_time: 12m
+        exp_samples:
+          - labels: 'ALERTS{alertname="EventsDead", alertstate="firing", severity="ticket", consumer="notification-service", runbook="events-dead"}'
+            value: 1
+          - labels: 'ALERTS{alertname="WebhooksDead", alertstate="firing", severity="ticket", runbook="webhooks-dead"}'
+            value: 1
+      # An hour later they are history. The dead-letter topic keeps them.
+      - expr: ALERTS
+        eval_time: 80m
+        exp_samples: []
+
+  - name: Redis is gone, and a hiccup
+    interval: 15s
+    input_series:
+      - series: 'payment_rate_limit_without_redis_total'
+        values: '0x20 2x40 2+1x60'
+    promql_expr_test:
+      # Two requests went without a limit. That is over before anyone could look.
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 14m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 22m
+        exp_samples:
+          - labels: 'ALERTS{alertname="RateLimitsOff", alertstate="firing", severity="ticket", runbook="rate-limits-off"}'
+            value: 1
+
+  - name: yesterday's file doesn't come. 30 hours are normal just before it does
+    interval: 5m
+    input_series:
+      - series: 'reconciliation_reconciled_until_seconds'
+        values: '0x500'
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 30h
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 33h
+        exp_samples:
+          - labels: 'ALERTS{alertname="ReconciliationBehind", alertstate="firing", severity="ticket", runbook="reconciliation-behind"}'
+            value: 1
+
+  - name: a break that waits for its other side, and one that nobody looks at
+    interval: 15m
+    input_series:
+      - series: 'reconciliation_breaks_oldest_seconds{reason="TIMING_DIFF"}'
+        values: '0+900x190 0x200'
+      - series: 'reconciliation_breaks_oldest_seconds{reason="MISSING_IN_LEDGER"}'
+        values: '0+900x400'
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 71h
+        exp_samples: []
+      - expr: ALERTS
+        eval_time: 73h
+        exp_samples:
+          - labels: 'ALERTS{alertname="ReconciliationBreaksOld", alertstate="firing", severity="ticket", reason="MISSING_IN_LEDGER", runbook="reconciliation-breaks-old"}'
+            value: 1
+
+  - name: threads wait for a connection, for a moment and then for minutes
+    interval: 15s
+    input_series:
+      - series: 'hikaricp_connections_pending{application="payment-service", pool="HikariPool-1"}'
+        values: '0x10 12 0x20 0+2x30'
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 5m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 13m
+        exp_samples:
+          - labels: 'ALERTS{alertname="DatabaseConnectionsUsedUp", alertstate="firing", severity="ticket", application="payment-service", pool="HikariPool-1", runbook="database-connections-used-up"}'
+            value: 1
+
+  - name: figures that can't be read set off no other alert, so this one has to
+    interval: 15s
+    input_series:
+      - series: 'outbox_lag_seconds{application="payment-service"}'
+        values: '0x20 NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+      - series: 'payments_open{application="payment-service", state="PSP_UNKNOWN"}'
+        values: '0x20 NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
+      - series: 'outbox_lag_seconds{application="ledger-service"}'
+        values: '0x60'
+      - series: 'events_lag{application="notification-service", consumer="notification-service"}'
+        values: '0x60'
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 9m
+        exp_samples: []
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 12m
+        exp_samples:
+          - labels: 'ALERTS{alertname="FiguresUnknown", alertstate="firing", severity="ticket", application="payment-service", runbook="figures-unknown"}'
+            value: 1

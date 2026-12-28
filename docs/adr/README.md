@@ -43,3 +43,4 @@ New ADRs start from [template.md](template.md).
 | [0036](0036-logs-say-what-they-are-about.md) | Containers log JSON, and every line says which tenant and payment it is about | Proposed | 8 |
 | [0037](0037-metrics-that-stay-true-during-a-fault.md) | Metrics are chosen so that they stay true during a fault | Proposed | 8 |
 | [0038](0038-one-trace-from-the-request-to-the-webhook.md) | A trace is saved with the work, so it survives waiting and crashes | Proposed | 8 |
+| [0039](0039-slos-and-what-may-wake-somebody-up.md) | Promises to users decide what may wake somebody up | Proposed | 8 |
