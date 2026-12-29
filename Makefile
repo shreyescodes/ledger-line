@@ -3,7 +3,7 @@ COMPOSE := docker compose -f infra/compose/compose.yaml
 GRADLEW := ./gradlew
 
 .DEFAULT_GOAL := help
-.PHONY: help env up down clean build test smoke logs ps lock domain-check
+.PHONY: help env up down clean build test smoke traffic logs ps lock domain-check alerts-check
 
 help: ## Show the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-13s %s\n", $$1, $$2}'
@@ -31,6 +31,9 @@ clean: ## Stop everything and delete local data
 smoke: ## Check the running stack end to end
 	infra/compose/smoke-test.sh
 
+traffic: ## Send light traffic for 5 minutes, so the dashboards have something to show
+	infra/compose/traffic.sh
+
 test: ## Format check, static analysis and all tests (integration tests need Docker)
 	$(GRADLEW) build
 
@@ -42,6 +45,9 @@ ps: ## Show container status
 
 lock: ## Refresh gradle.lockfile files after changing dependencies
 	$(GRADLEW) resolveAndLockAll --write-locks
+
+alerts-check: ## Test the alert rules, and check that each has a runbook
+	tools/check-alerts.sh
 
 domain-check: ## Replay the DOMAIN.md worked examples
 	java tools/domain-check/DomainCheck.java DOMAIN.md

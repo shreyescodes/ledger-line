@@ -9,6 +9,7 @@ import dev.ledgerline.security.ServiceTokens;
 import dev.ledgerline.security.config.ServiceTokenConfiguration;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
@@ -30,9 +31,10 @@ import tools.jackson.databind.json.JsonMapper;
 class ClientConfiguration {
 
     @Bean
-    HttpLedger ledger(PaymentProperties properties, JsonMapper json, ServiceTokens tokens) {
+    HttpLedger ledger(
+            PaymentProperties properties, JsonMapper json, ObservationRegistry observations, ServiceTokens tokens) {
         PaymentProperties.LedgerClient ledger = properties.ledger();
-        return new HttpLedger(client(ledger.url(), ledger.connectTimeout(), ledger.readTimeout(), json)
+        return new HttpLedger(client(ledger.url(), ledger.connectTimeout(), ledger.readTimeout(), json, observations)
                 .requestInterceptor(tokens.to("ledger"))
                 .build());
     }
@@ -48,10 +50,11 @@ class ClientConfiguration {
             CircuitBreakerRegistry breakers,
             @Qualifier(PaymentConfiguration.WORKERS) ExecutorService workers,
             MeterRegistry meters,
+            ObservationRegistry observations,
             JsonMapper json) {
         PaymentProperties.Psp psp = properties.psp();
         PspClient client = new PspClient(
-                client(psp.url(), psp.connectTimeout(), psp.resilience().timeLimit(), json)
+                client(psp.url(), psp.connectTimeout(), psp.resilience().timeLimit(), json, observations)
                         .build());
         return new ResilientPspGateway(client, workers, psp.resilience(), breakers, meters);
     }
@@ -70,8 +73,12 @@ class ClientConfiguration {
         return _ -> psp.whenItAcceptsPayments(() -> workers.execute(dispatcher::runQueue));
     }
 
-    /** Reads JSON like our own API does: an amount with a fraction is an error and isn't cut off. */
-    private static RestClient.Builder client(URI url, Duration connectTimeout, Duration readTimeout, JsonMapper json) {
+    /**
+     * Reads JSON like our own API does: an amount with a fraction is an error and isn't cut off. With the
+     * registry, each call is measured, and takes the trace along to the other service.
+     */
+    private static RestClient.Builder client(
+            URI url, Duration connectTimeout, Duration readTimeout, JsonMapper json, ObservationRegistry observations) {
         // HTTP/1.1: over plain http the JDK client would otherwise ask for an upgrade to HTTP/2.
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -80,6 +87,7 @@ class ClientConfiguration {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(readTimeout);
         return RestClient.builder()
+                .observationRegistry(observations)
                 .baseUrl(url.toString())
                 .requestFactory(factory)
                 .configureMessageConverters(

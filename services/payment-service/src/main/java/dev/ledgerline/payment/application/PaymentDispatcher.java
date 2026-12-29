@@ -1,6 +1,7 @@
 package dev.ledgerline.payment.application;
 
-import dev.ledgerline.common.tenant.TenantScope;
+import dev.ledgerline.common.trace.Traces;
+import dev.ledgerline.payment.application.PaymentStore.Claimed;
 import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentId;
 import dev.ledgerline.payment.domain.TenantId;
@@ -20,6 +21,7 @@ import org.slf4j.LoggerFactory;
 public final class PaymentDispatcher {
 
     private static final Logger LOG = LoggerFactory.getLogger(PaymentDispatcher.class);
+    private static final String STEP = "payment.step";
 
     private final PaymentStore payments;
     private final PaymentSaga saga;
@@ -27,6 +29,7 @@ public final class PaymentDispatcher {
     private final PspGateway psp;
     private final ExecutorService workers;
     private final SagaOptions options;
+    private final Traces traces;
     /** Limits background work only. Payments that a client is waiting for never queue here. */
     private final Semaphore slots;
 
@@ -42,6 +45,7 @@ public final class PaymentDispatcher {
             PspGateway psp,
             ExecutorService workers,
             SagaOptions options,
+            Traces traces,
             int background) {
         this.payments = payments;
         this.saga = saga;
@@ -49,17 +53,19 @@ public final class PaymentDispatcher {
         this.psp = psp;
         this.workers = workers;
         this.options = options;
+        this.traces = traces;
         this.slots = new Semaphore(background);
     }
 
-    /** Works on a payment whose lease the caller already holds. */
-    public Future<?> start(Payment claimed) {
+    /** Works on a new payment whose lease the caller already holds, as part of the caller's trace. */
+    public Future<?> start(Payment created) {
+        Claimed claimed = new Claimed(created, traces.current());
         return workers.submit(() -> run(claimed));
     }
 
     /** Works on a payment now if it is due and nobody else has it. */
     public void wake(TenantId tenant, PaymentId id) {
-        var _ = workers.submit(() -> TenantScope.run(tenant.value(), () -> {
+        var _ = workers.submit(() -> PaymentScope.run(tenant, id, () -> {
             try {
                 payments.claim(id, changes.now(), saga.leaseEnd()).ifPresent(this::run);
             } catch (RuntimeException e) {
@@ -83,17 +89,17 @@ public final class PaymentDispatcher {
         }
     }
 
-    private void runAll(IntFunction<List<Payment>> claim) {
+    private void runAll(IntFunction<List<Claimed>> claim) {
         int free = slots.drainPermits();
         int used = 0;
         try {
             if (free == 0) {
                 return;
             }
-            for (Payment payment : claim.apply(free)) {
+            for (Claimed claimed : claim.apply(free)) {
                 var _ = workers.submit(() -> {
                     try {
-                        run(payment);
+                        run(claimed);
                     } finally {
                         slots.release();
                     }
@@ -105,13 +111,21 @@ public final class PaymentDispatcher {
         }
     }
 
-    /** Every payment is worked on in its own tenant's scope, whichever thread or claim it came from. */
-    private void run(Payment claimed) {
-        try {
-            TenantScope.run(claimed.tenant().value(), () -> saga.run(claimed));
-        } catch (RuntimeException e) {
-            // Nothing is lost: the lease runs out and somebody takes it up again.
-            LOG.error("Payment {} got stuck in {}, it is retried later", claimed.id(), claimed.state(), e);
-        }
+    /**
+     * Every payment is worked on in its own tenant's scope and in its own trace, whichever thread or
+     * claim it came from.
+     */
+    private void run(Claimed claimed) {
+        Payment payment = claimed.payment();
+        PaymentScope.run(payment.tenant(), payment.id(), () -> {
+            try {
+                traces.run(claimed.trace(), STEP, () -> {
+                    var _ = saga.run(payment);
+                });
+            } catch (RuntimeException e) {
+                // Nothing is lost: the lease runs out and somebody takes it up again.
+                LOG.error("Payment {} got stuck in {}, it is retried later", payment.id(), payment.state(), e);
+            }
+        });
     }
 }

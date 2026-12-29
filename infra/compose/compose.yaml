@@ -2,7 +2,7 @@
 # Host ports bind to 127.0.0.1 only, so nothing is exposed to your network.
 # Passwords come from .env and reach the containers as files in /run/secrets, not as environment
 # variables, which `docker inspect` and crash reports show. Keycloak can only read variables.
-# Image versions checked on 2026-11-06; keep postgres, kafka and redis in step with
+# Image versions checked on 2026-11-06, Tempo's on 2026-12-29; keep postgres, kafka and redis in step with
 # libs/test-support ContainerImages.
 
 name: ledgerline
@@ -15,9 +15,14 @@ x-service-build: &service-build
 x-service-settings: &service-settings
   SPRING_CONFIG_IMPORT: configtree:/run/secrets/
 
+# Our own services send their traces to Tempo. mock-psp doesn't: it plays somebody else's system.
+x-traced-settings: &traced-settings
+  <<: *service-settings
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://tempo:4318/v1/traces
+
 # Tokens name Keycloak as your machine sees it. The services fetch keys and tokens inside the network.
 x-token-settings: &token-settings
-  <<: *service-settings
+  <<: *traced-settings
   SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8180/realms/ledgerline
   SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/ledgerline/protocol/openid-connect/certs
 
@@ -129,13 +134,31 @@ services:
     image: prom/prometheus:v3.16.0
     ports:
       - "127.0.0.1:9090:9090"
+    # The image's own settings, plus the retention: the error budgets are about 30 days (docs/slo.md).
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=35d
     volumes:
-      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus:/etc/prometheus:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"]
       interval: 10s
       timeout: 3s
       retries: 10
+
+  # Like Prometheus' numbers, the traces are gone after `make down`.
+  tempo:
+    image: grafana/tempo:3.1.2
+    command: ["-target=all", "-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./tempo:/etc/tempo:ro
+    healthcheck:
+      # The image has no shell, but Tempo can ask itself.
+      test: ["CMD", "/tempo", "-health", "-health.url=http://127.0.0.1:3200/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
 
   grafana:
     image: grafana/grafana:13.3.0
@@ -143,11 +166,13 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?copy .env.example to .env}
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-admin-password
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/overview.json
     secrets: [grafana-admin-password]
     ports:
       - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
     depends_on:
       prometheus:
         condition: service_healthy

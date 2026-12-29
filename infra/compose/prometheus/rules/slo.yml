@@ -1,0 +1,125 @@
+# The service level objectives and the alerts on them (ADR-0039, docs/slo.md).
+#
+# An alert looks at the burn rate: how many times faster than allowed the error budget is used up.
+# At 1, the budget of 30 days lasts exactly 30 days. Levels and windows are those of Google's SRE
+# workbook: https://sre.google/workbook/alerting-on-slos/
+groups:
+  # What counts as good is decided here and nowhere else. Every other rule works for all SLOs.
+  - name: slo-indicators
+    interval: 15s
+    rules:
+      # A merchant's request gets an answer that isn't our failure. Without the PSP's webhooks. A 503
+      # because tokens can't be checked counts, although no endpoint was reached ("UNKNOWN").
+      - record: slo:objective:ratio
+        labels: {slo: payment-api-available}
+        expr: vector(0.999)
+      - record: slo:events:rate1m
+        labels: {slo: payment-api-available}
+        expr: sum(rate(http_server_requests_seconds_count{application="payment-service", uri!="/psp/webhooks"}[1m]))
+      - record: slo:events_bad:rate1m
+        labels: {slo: payment-api-available}
+        # There is no series with status 5xx until the first of them, hence the 0.
+        expr: |
+          sum(rate(http_server_requests_seconds_count{application="payment-service", uri!="/psp/webhooks", status=~"5.."}[1m]))
+          or vector(0)
+
+      # The answer comes in time. A request waits up to 2 s for its payment (payment.api.patience).
+      - record: slo:objective:ratio
+        labels: {slo: payment-api-fast}
+        expr: vector(0.99)
+      - record: slo:events:rate1m
+        labels: {slo: payment-api-fast}
+        expr: sum(rate(http_server_requests_seconds_count{application="payment-service", uri!="/psp/webhooks"}[1m]))
+      - record: slo:events_bad:rate1m
+        labels: {slo: payment-api-fast}
+        expr: |
+          clamp_min(
+            sum(rate(http_server_requests_seconds_count{application="payment-service", uri!="/psp/webhooks"}[1m]))
+            - sum(rate(http_server_requests_seconds_bucket{application="payment-service", uri!="/psp/webhooks", le="2.5"}[1m])),
+            0)
+
+      # A payment has its result within a minute. "Declined" is a result. A payment that isn't
+      # finished isn't counted yet: PaymentsStuck looks after those.
+      - record: slo:objective:ratio
+        labels: {slo: payments-settled}
+        expr: vector(0.99)
+      - record: slo:events:rate1m
+        labels: {slo: payments-settled}
+        expr: sum(rate(payment_duration_seconds_count[1m]))
+      - record: slo:events_bad:rate1m
+        labels: {slo: payments-settled}
+        expr: |
+          clamp_min(
+            sum(rate(payment_duration_seconds_count[1m]))
+            - sum(rate(payment_duration_seconds_bucket{outcome!="UNAVAILABLE", le="60.0"}[1m])),
+            0)
+
+      # An event has its effect in notification-service within 10 s. Events that nobody could handle
+      # count as bad. Events that are still waiting don't count yet: see OutboxStuck, ConsumerStuck.
+      - record: slo:objective:ratio
+        labels: {slo: events-delivered}
+        expr: vector(0.99)
+      - record: slo:events:rate1m
+        labels: {slo: events-delivered}
+        expr: sum(rate(events_delay_seconds_count[1m])) + sum(rate(events_dead_total[1m]))
+      - record: slo:events_bad:rate1m
+        labels: {slo: events-delivered}
+        expr: |
+          clamp_min(
+            sum(rate(events_delay_seconds_count[1m])) + sum(rate(events_dead_total[1m]))
+            - sum(rate(events_delay_seconds_bucket{le="10.0"}[1m])),
+            0)
+
+  # The sum of a rate that is recorded every 15 s, times 15, is the number of events. Dividing two
+  # such sums gives the real share of bad events: a quiet hour counts less than a busy one. The rate
+  # is over 1 minute, because an event counts in full only once it has been in the rate for that long:
+  # with 5 minutes, SloBurnsFast would need 3 minutes to notice that everything fails.
+  - name: slo-burn-rates
+    interval: 15s
+    rules:
+      - record: slo:burn_rate:5m
+        expr: sum_over_time(slo:events_bad:rate1m[5m]) / sum_over_time(slo:events:rate1m[5m]) / (1 - slo:objective:ratio)
+      - record: slo:burn_rate:30m
+        expr: sum_over_time(slo:events_bad:rate1m[30m]) / sum_over_time(slo:events:rate1m[30m]) / (1 - slo:objective:ratio)
+      - record: slo:burn_rate:1h
+        expr: sum_over_time(slo:events_bad:rate1m[1h]) / sum_over_time(slo:events:rate1m[1h]) / (1 - slo:objective:ratio)
+      - record: slo:burn_rate:6h
+        expr: sum_over_time(slo:events_bad:rate1m[6h]) / sum_over_time(slo:events:rate1m[6h]) / (1 - slo:objective:ratio)
+      - record: slo:burn_rate:3d
+        expr: sum_over_time(slo:events_bad:rate1m[3d]) / sum_over_time(slo:events:rate1m[3d]) / (1 - slo:objective:ratio)
+
+  # Two windows each: the long one says that it matters, the short one that it's still going on.
+  # The last line is for quiet hours, when a single failure would be a high share: at least 5 bad
+  # events have to be behind an alert.
+  - name: slo-alerts
+    interval: 15s
+    rules:
+      - alert: SloBurnsFast
+        expr: |
+          slo:burn_rate:1h > 14.4
+          and slo:burn_rate:5m > 14.4
+          and sum_over_time(slo:events_bad:rate1m[1h]) * 15 > 4.5
+        labels: {severity: page, runbook: "slo-{{ $labels.slo }}"}
+        annotations:
+          summary: "{{ $labels.slo }}: 2% of the error budget of 30 days is gone within an hour"
+          runbook_url: "https://github.com/shreyescodes/ledger-line/blob/main/docs/runbooks/slo-{{ $labels.slo }}.md"
+
+      - alert: SloBurns
+        expr: |
+          slo:burn_rate:6h > 6
+          and slo:burn_rate:30m > 6
+          and sum_over_time(slo:events_bad:rate1m[6h]) * 15 > 4.5
+        labels: {severity: page, runbook: "slo-{{ $labels.slo }}"}
+        annotations:
+          summary: "{{ $labels.slo }}: 5% of the error budget of 30 days is gone within 6 hours"
+          runbook_url: "https://github.com/shreyescodes/ledger-line/blob/main/docs/runbooks/slo-{{ $labels.slo }}.md"
+
+      - alert: SloBurnsSlowly
+        expr: |
+          slo:burn_rate:3d > 1
+          and slo:burn_rate:6h > 1
+          and sum_over_time(slo:events_bad:rate1m[3d]) * 15 > 4.5
+        labels: {severity: ticket, runbook: "slo-{{ $labels.slo }}"}
+        annotations:
+          summary: "{{ $labels.slo }}: at this pace the error budget won't last for 30 days"
+          runbook_url: "https://github.com/shreyescodes/ledger-line/blob/main/docs/runbooks/slo-{{ $labels.slo }}.md"

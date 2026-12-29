@@ -11,6 +11,7 @@ dependencies {
     api("org.testcontainers:testcontainers-kafka")
     // @ServiceConnection for the Kafka container, and a plain consumer to read topics with.
     api("org.springframework.boot:spring-boot-kafka")
+    api("io.opentelemetry:opentelemetry-sdk-trace")
     api("org.awaitility:awaitility")
     api(libs.archunit.junit5)
     implementation(libs.json.schema.validator)

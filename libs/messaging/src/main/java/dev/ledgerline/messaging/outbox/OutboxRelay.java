@@ -2,6 +2,7 @@ package dev.ledgerline.messaging.outbox;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -12,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -128,7 +130,7 @@ public final class OutboxRelay {
      */
     private List<Waiting> oldest() {
         return jdbc.sql("""
-                        SELECT seq, event_id, topic, event_key, payload FROM outbox
+                        SELECT seq, event_id, topic, event_key, payload, traceparent FROM outbox
                         WHERE published_at IS NULL ORDER BY seq LIMIT :limit
                         """)
                 .param("limit", batchSize)
@@ -137,7 +139,8 @@ public final class OutboxRelay {
                         rs.getString("event_id"),
                         rs.getString("topic"),
                         rs.getString("event_key"),
-                        rs.getString("payload")))
+                        rs.getString("payload"),
+                        rs.getString("traceparent")))
                 .list();
     }
 
@@ -172,7 +175,7 @@ public final class OutboxRelay {
 
     private CompletableFuture<?> start(Waiting event) {
         try {
-            return publisher.send(event.topic(), event.key(), event.payload());
+            return publisher.send(event.message());
         } catch (RuntimeException e) {
             return CompletableFuture.failedFuture(e);
         }
@@ -202,7 +205,17 @@ public final class OutboxRelay {
                 .update();
     }
 
-    private record Waiting(long seq, String eventId, String topic, String key, String payload) {}
+    private record Waiting(long seq, String eventId, String topic, String key, String payload, String trace) {
+
+        /** With the trace in the header where consumers look for it, so that they go on with it. */
+        ProducerRecord<String, String> message() {
+            ProducerRecord<String, String> message = new ProducerRecord<>(topic, key, payload);
+            if (trace != null) {
+                message.headers().add("traceparent", trace.getBytes(StandardCharsets.US_ASCII));
+            }
+            return message;
+        }
+    }
 
     private record Outcome(int published, OutboxPublishException failure) {
         static final Outcome NOTHING = new Outcome(0, null);

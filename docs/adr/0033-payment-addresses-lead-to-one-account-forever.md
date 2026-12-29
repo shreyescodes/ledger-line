@@ -1,6 +1,6 @@
 # ADR-0033: A payment address leads to one account forever, and only payment-service knows it
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 - **Stage:** 5b
 

@@ -1,7 +1,6 @@
 package dev.ledgerline.payment.application;
 
 import dev.ledgerline.common.money.Money;
-import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.payment.application.PaymentStore.Returned;
 import dev.ledgerline.payment.domain.Chargeback;
 import dev.ledgerline.payment.domain.Incident;
@@ -66,8 +65,9 @@ public final class WebhookService {
             unknown.report(event, type, id, "the PSP says " + answer, changes.now());
             return;
         }
-        boolean moved = TenantScope.call(
-                tenant.get().value(),
+        boolean moved = PaymentScope.call(
+                tenant.get(),
+                id,
                 () -> transactions.inTransaction(() -> {
                     if (!events.record(event, type, tenant.get(), id, changes.now())) {
                         return false;
@@ -90,8 +90,9 @@ public final class WebhookService {
             unknown.report(event, type, id, detail, changes.now());
             return;
         }
-        TenantScope.run(
-                tenant.get().value(),
+        PaymentScope.run(
+                tenant.get(),
+                id,
                 () -> transactions.inTransaction(() -> {
                     if (events.record(event, type, tenant.get(), id, changes.now())) {
                         // The lock also keeps a refund from being accepted at the same moment.

@@ -1,0 +1,42 @@
+# Shared by all services, which import it in their application.yaml. What is set here wins over the
+# service's own file, so only put things here that must be the same everywhere.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-components: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Prometheus counts requests per bucket. Unlike a percentile that each instance works out for
+      # itself, buckets of several instances can be added up. The SLOs use some of these borders, so
+      # don't take any away without looking there (infra/compose/prometheus/rules).
+      slo:
+        "[http.server.requests]": 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s
+        "[http.client.requests]": 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 3s, 5s, 10s
+  observations:
+    enable:
+      # Several steps for each request. They take microseconds and hide the ones that matter.
+      "[spring.security]": false
+      # Jobs that look for work several times a second would each start a trace. What a job then
+      # does for a payment or a webhook has a trace of its own.
+      "[tasks.scheduled.execution]": false
+  tracing:
+    propagation:
+      type: W3C
+    sampling:
+      # Keep every trace, so that each traceId in the logs leads somewhere. With a lot of traffic,
+      # set less: MANAGEMENT_TRACING_SAMPLING_PROBABILITY.
+      probability: 1.0
+
+logging:
+  level:
+    # Each Kafka client prints its 100 settings when it starts, and drowns everything else.
+    org.apache.kafka.common.config.AbstractConfig: warn
+    org.apache.kafka.common.utils.AppInfoParser: warn

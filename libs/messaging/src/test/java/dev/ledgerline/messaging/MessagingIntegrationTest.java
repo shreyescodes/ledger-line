@@ -1,5 +1,6 @@
 package dev.ledgerline.messaging;
 
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.messaging.config.InboxConfiguration;
 import dev.ledgerline.messaging.config.OutboxConfiguration;
 import dev.ledgerline.tenancy.config.TenancyConfiguration;
@@ -14,6 +15,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.time.Clock;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -34,7 +36,9 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 @SpringBootTest(
         classes = MessagingIntegrationTest.App.class,
         properties = {"messaging.outbox.relay-enabled=false"})
-@interface MessagingIntegrationTest {
+public @interface MessagingIntegrationTest {
+
+    String TRACE = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 
     @Configuration(proxyBeanMethods = false)
     @EnableAutoConfiguration
@@ -56,6 +60,22 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
         @Bean
         Clock clock() {
             return Clock.systemUTC();
+        }
+
+        /** Every event is part of the same trace. Services get the real thing from libs/observability. */
+        @Bean
+        Traces traces() {
+            return new Traces() {
+                @Override
+                public String current() {
+                    return TRACE;
+                }
+
+                @Override
+                public <T> T call(String trace, String step, Supplier<T> work) {
+                    return work.get();
+                }
+            };
         }
 
         @Bean

@@ -1,6 +1,8 @@
 spring:
   application:
     name: reconciliation-service
+  config:
+    import: classpath:observability.yaml
   datasource:
     url: jdbc:postgresql://localhost:5432/reconciliation
     username: reconciliation_app
@@ -76,6 +78,8 @@ reconciliation:
   schedule: "0 */10 6-23 * * *"
   # A resolution whose posting was cut off is finished by this.
   resolution-interval: PT10S
+  # How often the number of open breaks is read from the database.
+  gauges-interval: PT30S
   timing-window-days: 2
   require-closed-days: true
   chunk-size: 500
@@ -99,19 +103,10 @@ reconciliation:
     connect-timeout: PT1S
     read-timeout: PT60S
 
+# The rest is the same for all services, see observability.yaml.
 management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, prometheus
   endpoint:
     health:
-      probes:
-        enabled: true
-      show-components: always
       group:
         readiness:
           include: readinessState, db
-  metrics:
-    tags:
-      application: ${spring.application.name}

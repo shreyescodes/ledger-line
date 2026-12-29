@@ -39,7 +39,7 @@ public final class LedgerlineArchitectureRules {
 
     private static final String BASE_PACKAGE = "dev.ledgerline";
     private static final Set<String> SHARED_MODULES =
-            Set.of("common", "tenancy", "security", "messaging", "testsupport");
+            Set.of("common", "observability", "tenancy", "security", "messaging", "testsupport");
 
     /** Services never call each other's code; they talk over HTTP or Kafka. */
     @ArchTest

@@ -5,6 +5,7 @@ import dev.ledgerline.testsupport.containers.KafkaContainerConfiguration;
 import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
 import dev.ledgerline.testsupport.token.TokenIssuerConfiguration;
+import dev.ledgerline.testsupport.trace.RecordedSpans;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -26,6 +27,7 @@ import org.springframework.kafka.config.TopicBuilder;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+            "notification.lag-interval=PT0.2S",
             "notification.retry.attempts=4",
             "notification.retry.delay=200",
             "notification.retry.multiplier=2",
@@ -46,6 +48,11 @@ import org.springframework.kafka.config.TopicBuilder;
 
     @TestConfiguration(proxyBeanMethods = false)
     class Topics {
+
+        @Bean
+        RecordedSpans recordedSpans() {
+            return new RecordedSpans();
+        }
 
         @Bean
         NewTopic ledgerEvents() {

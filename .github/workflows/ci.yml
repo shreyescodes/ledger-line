@@ -40,6 +40,9 @@ jobs:
       - name: Replay DOMAIN.md worked examples
         run: make domain-check
 
+      - name: Alerts are valid, and each has a test and a runbook
+        run: make alerts-check
+
       - name: Dependency lockfiles are up to date
         run: |
           ./gradlew resolveAndLockAll --write-locks

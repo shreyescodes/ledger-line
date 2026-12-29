@@ -1,6 +1,8 @@
 package dev.ledgerline.notification.application;
 
+import dev.ledgerline.common.log.LogContext;
 import dev.ledgerline.common.tenant.TenantScope;
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.common.webhook.StandardWebhook;
 import dev.ledgerline.notification.application.DeliveryStore.Due;
 import dev.ledgerline.notification.domain.Answer;
@@ -41,6 +43,7 @@ public final class DeliveryDispatcher {
     private final ExecutorService workers;
     private final RandomGenerator random;
     private final Clock clock;
+    private final Traces traces;
     private final DeliveryOptions options;
     /** How many are on their way, for each endpoint that has any. */
     private final Map<UUID, Integer> underWay = new ConcurrentHashMap<>();
@@ -56,6 +59,7 @@ public final class DeliveryDispatcher {
             ExecutorService workers,
             RandomGenerator random,
             Clock clock,
+            Traces traces,
             DeliveryOptions options) {
         this.transactions = transactions;
         this.deliveries = deliveries;
@@ -66,6 +70,7 @@ public final class DeliveryDispatcher {
         this.workers = workers;
         this.random = random;
         this.clock = clock;
+        this.traces = traces;
         this.options = options;
     }
 
@@ -87,7 +92,12 @@ public final class DeliveryDispatcher {
             var _ = underWay.merge(endpoint, 1, Integer::sum);
             var _ = workers.submit(() -> {
                 try {
-                    send(due);
+                    TenantScope.run(
+                            due.delivery().tenant(),
+                            () -> LogContext.run(
+                                    LogContext.WEBHOOK,
+                                    due.delivery().id(),
+                                    () -> traces.run(due.trace(), "webhook.attempt", () -> send(due))));
                 } finally {
                     var _ = underWay.computeIfPresent(endpoint, (_, count) -> count == 1 ? null : count - 1);
                 }
@@ -100,7 +110,7 @@ public final class DeliveryDispatcher {
         try {
             Answer answer = sender.send(sign(due));
             WebhookDelivery after = delivery.after(answer, clock.instant(), options.retries(), random);
-            TenantScope.run(delivery.tenant(), () -> save(delivery, answer, after));
+            save(delivery, answer, after);
             meter.attempted(answer, after);
             if (after.state() == State.DEAD) {
                 LOG.warn(

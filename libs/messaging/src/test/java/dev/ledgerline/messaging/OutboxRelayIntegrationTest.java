@@ -14,6 +14,7 @@ import dev.ledgerline.tenancy.EveryTenant;
 import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import dev.ledgerline.testsupport.events.TopicReader;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -110,6 +111,21 @@ class OutboxRelayIntegrationTest {
         assertThat(relay(kafka::send).publishAll()).as("nothing is sent twice").isZero();
     }
 
+    /** The relay is another thread, maybe hours later. Only the row knows where an event came from. */
+    @Test
+    void anEventCarriesTheTraceItWasWrittenIn() {
+        append(1, 1);
+
+        relay(kafka::send).publishAll();
+
+        assertThat(published())
+                .singleElement()
+                .satisfies(record -> assertThat(record.headers().headers("traceparent"))
+                        .singleElement()
+                        .extracting(header -> new String(header.value(), StandardCharsets.US_ASCII))
+                        .isEqualTo(MessagingIntegrationTest.TRACE));
+    }
+
     @Test
     void anEventExistsOnlyIfItsChangeCommitted() {
         inTransaction(status -> {
@@ -131,8 +147,8 @@ class OutboxRelayIntegrationTest {
     void aCrashAfterTheBrokerConfirmedRepeatsEventsButNotTheirEffects() {
         List<EventEnvelope<Step>> events = append(100, 5);
         AtomicInteger sent = new AtomicInteger();
-        EventPublisher diesAfterTheLastEvent = (to, key, payload) -> {
-            CompletableFuture<?> answer = kafka.send(to, key, payload);
+        EventPublisher diesAfterTheLastEvent = message -> {
+            CompletableFuture<?> answer = kafka.send(message);
             if (sent.incrementAndGet() == 100) {
                 answer.join();
                 killTheRelaysConnection();
@@ -180,7 +196,7 @@ class OutboxRelayIntegrationTest {
         append(10, 2);
         CountDownLatch busy = new CountDownLatch(1);
         CompletableFuture<Object> stuck = new CompletableFuture<>();
-        CompletableFuture<Integer> first = CompletableFuture.supplyAsync(() -> relay((to, key, payload) -> {
+        CompletableFuture<Integer> first = CompletableFuture.supplyAsync(() -> relay(message -> {
                     busy.countDown();
                     return stuck;
                 })
@@ -205,11 +221,11 @@ class OutboxRelayIntegrationTest {
     void whenTheBrokerRefusesAnEventItAndTheOnesAfterItStay() {
         append(10, 1);
         AtomicInteger sent = new AtomicInteger();
-        EventPublisher refusesTheFifth = (to, key, payload) -> sent.incrementAndGet() == 5
+        EventPublisher refusesTheFifth = message -> sent.incrementAndGet() == 5
                 ? CompletableFuture.supplyAsync(() -> {
                     throw new IllegalStateException("broker says no");
                 })
-                : kafka.send(to, key, payload);
+                : kafka.send(message);
 
         assertThatThrownBy(() -> relay(refusesTheFifth).publishAll())
                 .isInstanceOf(OutboxPublishException.class)

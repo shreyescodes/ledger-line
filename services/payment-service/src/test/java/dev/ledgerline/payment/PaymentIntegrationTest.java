@@ -3,6 +3,7 @@ package dev.ledgerline.payment;
 import dev.ledgerline.testsupport.containers.PostgresWithAppRoleConfiguration;
 import dev.ledgerline.testsupport.docker.RequiresDocker;
 import dev.ledgerline.testsupport.token.TokenIssuerConfiguration;
+import dev.ledgerline.testsupport.trace.RecordedSpans;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -29,6 +30,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
             "payment.api.patience=PT3S",
             "payment.saga.poll-interval=PT0.05S",
             "payment.collect.poll-interval=PT0.05S",
+            "payment.gauges.interval=PT0.1S",
             "payment.saga.polling.first=PT0.05S",
             "payment.saga.polling.max=PT0.2S",
             "payment.saga.retry.first=PT0.05S",
@@ -58,6 +60,11 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
         @Primary
         FakeLedger fakeLedger() {
             return new FakeLedger();
+        }
+
+        @Bean
+        RecordedSpans recordedSpans() {
+            return new RecordedSpans();
         }
 
         @Bean

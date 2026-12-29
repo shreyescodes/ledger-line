@@ -18,6 +18,7 @@ rootProject.name = "ledgerline"
 
 include(
     "libs:common",
+    "libs:observability",
     "libs:tenancy",
     "libs:security",
     "libs:messaging",

@@ -4,8 +4,7 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 5b, collect requests and webhooks to merchants, built after
-Stage 7 (`v0.7`). The ledger posts double-entry transactions with
+**Status:** Stage 8, observability and SLOs. The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
@@ -15,7 +14,8 @@ ledger with the PSP's daily settlement files, parks what it can't explain, and
 lets people resolve it. notification-service tells merchants about their payments
 through signed webhooks, and keeps trying until they arrive. Every call needs an
 access token, and Postgres itself keeps the tenants apart, even if a query
-forgets to.
+forgets to. Dashboards, alerts and a runbook for each alert say what is wrong when
+something is.
 
 ## Start here
 
@@ -23,6 +23,8 @@ forgets to.
 - [DOMAIN.md](DOMAIN.md): the money model, covering accounts, holds, the
   payment saga, reconciliation, invariants and worked examples.
 - [docs/adr/](docs/adr/README.md): architecture decision records.
+- [docs/slo.md](docs/slo.md) and [docs/runbooks/](docs/runbooks/README.md): what we promise, and
+  what to do when an alert fires.
 - [docs/security.md](docs/security.md): who may do what, what enforces it, and the
   OWASP API Security Top 10.
 
@@ -33,7 +35,7 @@ downloads JDK 25 for the build itself), and `make`.
 
 ```sh
 make up       # build the jars, start everything, wait until all containers are healthy
-make smoke    # check the stack end to end
+make smoke    # check the stack end to end (needs jq)
 make down     # stop (make clean also deletes the database volume)
 ```
 
@@ -277,14 +279,44 @@ give two `payment.collect.changed`, one when the merchant asks and one for the o
   schema never changes; CI checks that
   ([ADR-0018](docs/adr/0018-versioned-event-schemas-in-the-repository.md)).
 - **Messages a consumer can't handle** end up in
-  `ledger.events-notification-dlt` or `payment.events-notification-dlt`. Alert on
-  `events_dead_total`, and on `outbox_lag_seconds` for events that wait too long.
+  `ledger.events-notification-dlt` or `payment.events-notification-dlt`. The runbooks say
+  how to [look at them and send them again](docs/runbooks/README.md#kafka).
+
+## Is it working?
+
+Open [Grafana](http://localhost:3000). It starts with the dashboard **overview**: which alerts
+are firing, whether we keep [our promises](docs/slo.md), and which service or connection is in
+trouble. From there it goes on to **payments**, **ledger and books**, **events and webhooks**, or
+everything about **one service**. Every chart says what is normal.
+
+```sh
+make traffic                            # light traffic for 5 minutes, so there's something to see
+infra/compose/fault-drill.sh start      # breaks something and doesn't say what. Find it!
+infra/compose/fault-drill.sh end        # says what it was, and repairs it
+```
+
+- **Alerts** come from Prometheus. Each has a [runbook](docs/runbooks/README.md) and a test
+  (`make alerts-check`). They are shown, but nobody gets a message.
+- **Logs** are JSON, and each line says which tenant, payment and trace it is about
+  ([ADR-0036](docs/adr/0036-logs-say-what-they-are-about.md)). Everything about one payment:
+
+  ```sh
+  docker compose -f infra/compose/compose.yaml logs --no-log-prefix |
+    jq -Rr 'fromjson? | select(.paymentId == "<id>") | [."@timestamp", .service.name, .message] | @tsv'
+  ```
+- **A trace** shows every step of a payment from the request to the webhook, also through Kafka,
+  waiting and crashes ([ADR-0038](docs/adr/0038-one-trace-from-the-request-to-the-webhook.md)). Put
+  the payment's id into the field at the top of the dashboard **payments**. Tempo keeps the traces for a
+  week, and until `make down` ([ADR-0040](docs/adr/0040-traces-go-to-tempo-and-logs-stay-where-they-are.md)).
+- **After some days without `make clean`**, ReconciliationBehind may fire for a tenant of an
+  earlier test. mock-psp forgets its payments when it restarts, so that tenant's file never comes.
 
 ## Build and test
 
 ```sh
 ./gradlew build    # formatting, static analysis, unit, architecture and integration tests
 make domain-check  # replay the DOMAIN.md worked examples
+make alerts-check  # test the alert rules, and check that each has a runbook
 ```
 
 - Integration tests run against real Postgres through Testcontainers, so they
@@ -316,10 +348,10 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 3 | Idempotency, holds, state machine | done (`v0.3`) |
 | 4 | Events: transactional outbox, Kafka, inbox, DLQ | done (`v0.4`) |
 | 5 | Payments, mock PSP, saga, Resilience4j, webhooks | done (`v0.5`) |
-| 5b | Payment addresses and collect requests (stretch), signed webhooks to merchants | done |
+| 5b | Payment addresses and collect requests (stretch), signed webhooks to merchants | done (`v0.7.1`) |
 | 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
-| 8 | Observability and SLOs | |
+| 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | in progress |
 | 9 | Ops dashboard (React + TypeScript) | |
 | 10 | Performance (k6, hot-account fix) | |
 | 11 | AWS deployment (Terraform, ECS, RDS) | |
@@ -347,6 +379,7 @@ it ran on.
 | One tenant sends 300 requests at once | 113 answered, 187 refused with `429` | [local run](docs/results/stage-7-local-run.md) |
 | 8 approvals, 8 declines and the expiry job hit one collect request at once, 40 times; in 26 of them its time also runs out | exactly one outcome each time (4 approved, 16 declined, 20 expired), a payment only when approved | [local run](docs/results/stage-5b-local-run.md) |
 | notification-service killed 4 times with `SIGKILL` while merchants' servers fail | 240 payments, every one reached its merchant; 11 webhooks came twice, with the same id and body | [local run](docs/results/stage-5b-local-run.md) |
+| 13 faults injected at random, one at a time, and one round without any; diagnosed from the dashboards alone | 14 of 14 right, 13 of them blind; 1 min 17 s to 1 min 52 s after the fault, 7 min to be sure that there was none | [local run](docs/results/stage-8-local-run.md) |
 | Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 | Posting throughput after adding tenant isolation | probably 15 to 20% lower; a first hint from a series cut short, on a warm laptop | [benchmark](docs/results/stage-7-isolation-cost.md) |
 
@@ -364,12 +397,13 @@ it is not a production capacity figure. Acceptance evidence so far:
   [cost of the outbox](docs/results/stage-4-outbox-cost.md)
 - Stage 5: [CI run](docs/results/stage-5-ci.md) and
   [local run](docs/results/stage-5-local-run.md)
-- Stage 5b: [local run](docs/results/stage-5b-local-run.md)
+- Stage 5b: [CI run](docs/results/stage-5b-ci.md) and [local run](docs/results/stage-5b-local-run.md)
 - Stage 6: [CI run](docs/results/stage-6-ci.md) and
   [local run](docs/results/stage-6-local-run.md)
 - Stage 7: [CI run](docs/results/stage-7-ci.md),
   [local run](docs/results/stage-7-local-run.md) and
   [cost of tenant isolation](docs/results/stage-7-isolation-cost.md)
+- Stage 8: [local run](docs/results/stage-8-local-run.md), with the fault drill
 
 ## Repository layout
 
@@ -377,12 +411,13 @@ it is not a production capacity figure. Acceptance evidence so far:
 build-logic/   shared Gradle convention plugins
 libs/          common (plain Java, shared), messaging (outbox, inbox, event schemas),
                tenancy (row-level security), security (tokens, audit log),
+               observability (traces, and the settings for logs and metrics),
                test-support (Testcontainers, ArchUnit rules, a token issuer, a webhook receiver)
 services/      ledger-service, payment-service, mock-psp,
                reconciliation-service, notification-service
 e2e-tests/     failure and crash tests against the real service jars
-infra/         compose (local stack), docker (service image)
-docs/          adr, results (later: runbooks, postmortems, diagrams)
-tools/         domain-check, check-event-schemas.sh
+infra/         compose (local stack, dashboards, alerts, traces), docker (service image)
+docs/          adr, results, runbooks (later: postmortems, diagrams)
+tools/         domain-check, check-event-schemas.sh, check-alerts.sh
 web/, load-tests/, chaos/, infra/terraform   arrive in later stages
 ```

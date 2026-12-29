@@ -9,7 +9,8 @@ CREATE TABLE outbox (
     event_type   text        NOT NULL,
     payload      text        NOT NULL,
     occurred_at  timestamptz NOT NULL,
-    published_at timestamptz
+    published_at timestamptz,
+    traceparent  text
 );
 
 CREATE TABLE inbox (

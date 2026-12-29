@@ -20,5 +20,6 @@ class ArchitectureTest {
             "JdbcCollectStore", // finds collect requests whose time is up
             "JdbcUnknownPayments", // records webhooks that belong to no tenant
             "JdbcRequestStore", // forgets old idempotency keys
+            "JdbcPaymentFigures", // counts what is open, without saying whose it is
             "JdbcWebhookEvents"); // forgets old events
 }

@@ -1,6 +1,8 @@
 spring:
   application:
     name: notification-service
+  config:
+    import: classpath:observability.yaml
   datasource:
     url: jdbc:postgresql://localhost:5432/notification
     username: notification_app
@@ -36,6 +38,9 @@ spring:
     admin:
       # This service can't do anything without Kafka, so don't pretend to start.
       fail-fast: true
+    listener:
+      # Handling an event goes on with the trace of whatever caused it.
+      observation-enabled: true
     consumer:
       # A new consumer group starts with the oldest event. The default, "latest", would silently
       # skip everything published before the group's first start.
@@ -60,6 +65,8 @@ server:
   port: 8085
 
 notification:
+  # How often the broker is asked how many events are waiting.
+  lag-interval: PT10S
   retry:
     # 5 attempts: the first, then after 1 s, 5 s, 25 s and 60 s.
     attempts: 5
@@ -91,19 +98,10 @@ messaging:
   inbox:
     retention: P30D
 
+# The rest is the same for all services, see observability.yaml.
 management:
-  endpoints:
-    web:
-      exposure:
-        include: health, info, prometheus
   endpoint:
     health:
-      probes:
-        enabled: true
-      show-components: always
       group:
         readiness:
           include: readinessState, db
-  metrics:
-    tags:
-      application: ${spring.application.name}

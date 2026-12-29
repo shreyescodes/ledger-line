@@ -5,6 +5,7 @@ import dev.ledgerline.reconciliation.adapter.out.http.HttpPayments;
 import dev.ledgerline.reconciliation.adapter.out.http.HttpPsp;
 import dev.ledgerline.security.ServiceTokens;
 import dev.ledgerline.security.config.ServiceTokenConfiguration;
+import io.micrometer.observation.ObservationRegistry;
 import java.net.http.HttpClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,26 +21,38 @@ import tools.jackson.databind.json.JsonMapper;
 class ClientConfiguration {
 
     @Bean
-    HttpLedger ledger(ReconciliationProperties properties, JsonMapper json, ServiceTokens tokens) {
-        return new HttpLedger(client(properties.ledger(), json)
+    HttpLedger ledger(
+            ReconciliationProperties properties,
+            JsonMapper json,
+            ObservationRegistry observations,
+            ServiceTokens tokens) {
+        return new HttpLedger(client(properties.ledger(), json, observations)
                 .requestInterceptor(tokens.to("ledger"))
                 .build());
     }
 
     @Bean
-    HttpPayments payments(ReconciliationProperties properties, JsonMapper json, ServiceTokens tokens) {
-        return new HttpPayments(client(properties.payments(), json)
+    HttpPayments payments(
+            ReconciliationProperties properties,
+            JsonMapper json,
+            ObservationRegistry observations,
+            ServiceTokens tokens) {
+        return new HttpPayments(client(properties.payments(), json, observations)
                 .requestInterceptor(tokens.to("payments"))
                 .build());
     }
 
     @Bean
-    HttpPsp psp(ReconciliationProperties properties, JsonMapper json) {
-        return new HttpPsp(client(properties.psp(), json).build());
+    HttpPsp psp(ReconciliationProperties properties, JsonMapper json, ObservationRegistry observations) {
+        return new HttpPsp(client(properties.psp(), json, observations).build());
     }
 
-    /** Reads JSON like our own API does: an amount with a fraction is an error and isn't cut off. */
-    private static RestClient.Builder client(ReconciliationProperties.Client service, JsonMapper json) {
+    /**
+     * Reads JSON like our own API does: an amount with a fraction is an error and isn't cut off. With the
+     * registry, each call is measured, and takes the trace along to the other service.
+     */
+    private static RestClient.Builder client(
+            ReconciliationProperties.Client service, JsonMapper json, ObservationRegistry observations) {
         // HTTP/1.1: over plain http the JDK client would otherwise ask for an upgrade to HTTP/2.
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
@@ -48,6 +61,7 @@ class ClientConfiguration {
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(service.readTimeout());
         return RestClient.builder()
+                .observationRegistry(observations)
                 .baseUrl(service.url().toString())
                 .requestFactory(factory)
                 .configureMessageConverters(

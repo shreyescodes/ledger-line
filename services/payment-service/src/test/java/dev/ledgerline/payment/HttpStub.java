@@ -23,7 +23,8 @@ public final class HttpStub implements AutoCloseable {
     private final HttpServer server;
     private volatile Function<Request, Reply> behaviour;
 
-    public record Request(String method, String path, String key, String body) {}
+    /** @param trace the header that makes the call part of our trace */
+    public record Request(String method, String path, String key, String body, String trace) {}
 
     /**
      * A response.
@@ -78,7 +79,8 @@ public final class HttpStub implements AutoCloseable {
                     exchange.getRequestMethod(),
                     exchange.getRequestURI().getPath(),
                     exchange.getRequestHeaders().getFirst("Idempotency-Key"),
-                    new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                    new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
+                    exchange.getRequestHeaders().getFirst("traceparent"));
             requests.add(request);
             Reply reply = behaviour.apply(request);
             Thread.sleep(reply.delay());

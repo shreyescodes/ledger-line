@@ -1,6 +1,7 @@
 package dev.ledgerline.messaging.outbox;
 
 import dev.ledgerline.common.event.EventEnvelope;
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.messaging.EventCodec;
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -19,10 +20,12 @@ public final class Outbox {
 
     private final JdbcTemplate jdbc;
     private final EventCodec codec;
+    private final Traces traces;
 
-    public Outbox(JdbcTemplate jdbc, EventCodec codec) {
+    public Outbox(JdbcTemplate jdbc, EventCodec codec, Traces traces) {
         this.jdbc = jdbc;
         this.codec = codec;
+        this.traces = traces;
     }
 
     /**
@@ -39,6 +42,8 @@ public final class Outbox {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("events must be written in the transaction of the change they describe");
         }
+        // The relay sends the event later, from a thread that knows nothing about this.
+        String trace = traces.current();
         List<Object[]> rows = new ArrayList<>();
         for (EventEnvelope<?> event : events) {
             rows.add(new Object[] {
@@ -48,12 +53,14 @@ public final class Outbox {
                 event.key(),
                 event.type(),
                 codec.write(event),
-                Timestamp.from(event.occurredAt())
+                Timestamp.from(event.occurredAt()),
+                trace
             });
         }
         jdbc.batchUpdate("""
-                INSERT INTO outbox (event_id, tenant_id, topic, event_key, event_type, payload, occurred_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO outbox (event_id, tenant_id, topic, event_key, event_type, payload, occurred_at,
+                                    traceparent)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """, rows);
     }
 }

@@ -8,9 +8,11 @@ import static org.awaitility.Awaitility.await;
 import dev.ledgerline.messaging.EventTopics;
 import dev.ledgerline.testsupport.events.EventSchemas;
 import dev.ledgerline.testsupport.events.TopicReader;
+import dev.ledgerline.testsupport.trace.RecordedSpans;
 import dev.ledgerline.testsupport.webhook.WebhookReceiver;
 import dev.ledgerline.testsupport.webhook.WebhookReceiver.Received;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +45,9 @@ class WebhookDeliveryIntegrationTest {
 
     @Autowired
     private KafkaContainer broker;
+
+    @Autowired
+    private RecordedSpans spans;
 
     @LocalServerPort
     private int port;
@@ -156,6 +162,27 @@ class WebhookDeliveryIntegrationTest {
         assertThat(received).allMatch(webhook -> webhook.isSignedWith(secretOf(endpoint)));
         assertThat(delivery.get("attempts").asInt()).isEqualTo(3);
         assertThat(delivery.get("lastAnswer").asString()).isEqualTo("200");
+    }
+
+    /** The request that paid, the event and every attempt to announce it can be looked at together. */
+    @Test
+    void allAttemptsAreInTheTraceOfThePayment() {
+        String trace = "00-" + UUID.randomUUID().toString().replace("-", "") + "-00f067aa0ba902b7-01";
+        JsonNode endpoint = merchant.register(receiver.url("/hooks"));
+        AtomicInteger calls = new AtomicInteger();
+        receiver.answer(_ -> calls.incrementAndGet() < 3 ? 500 : 200);
+
+        ProducerRecord<String, String> message = new ProducerRecord<>(
+                EventTopics.PAYMENT, "key", completed(UUID.randomUUID(), customer, merchant.account));
+        message.headers().add("traceparent", trace.getBytes(StandardCharsets.US_ASCII));
+        kafka.send(message).join();
+
+        var _ = awaitDelivery(endpoint, "DELIVERED");
+        await().untilAsserted(() -> assertThat(spans.namesIn(trace))
+                .hasSize(4)
+                .contains("payment.events process")
+                .filteredOn("webhook.attempt"::equals)
+                .hasSize(3));
     }
 
     @Test

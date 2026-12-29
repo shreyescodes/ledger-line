@@ -37,6 +37,11 @@ New ADRs start from [template.md](template.md).
 | [0030](0030-tokens-name-the-tenant.md) | Access tokens say who calls, what they may do, and for which tenant | Accepted | 7 |
 | [0031](0031-append-only-audit-log.md) | Every change through an API leaves an entry in an append-only audit log | Accepted | 7 |
 | [0032](0032-rate-limits-in-redis.md) | Each tenant has a token bucket in Redis, and payments go on without it | Accepted | 7 |
-| [0033](0033-payment-addresses-lead-to-one-account-forever.md) | A payment address leads to one account forever, and only payment-service knows it | Proposed | 5b |
-| [0034](0034-collect-requests-are-decided-once.md) | Merchants ask, customers decide once, and approving creates the payment | Proposed | 5b |
-| [0035](0035-signed-webhooks-to-merchants.md) | Webhooks to merchants are queued with the event, signed, and sent until they arrive | Proposed | 5b |
+| [0033](0033-payment-addresses-lead-to-one-account-forever.md) | A payment address leads to one account forever, and only payment-service knows it | Accepted | 5b |
+| [0034](0034-collect-requests-are-decided-once.md) | Merchants ask, customers decide once, and approving creates the payment | Accepted | 5b |
+| [0035](0035-signed-webhooks-to-merchants.md) | Webhooks to merchants are queued with the event, signed, and sent until they arrive | Accepted | 5b |
+| [0036](0036-logs-say-what-they-are-about.md) | Containers log JSON, and every line says which tenant and payment it is about | Proposed | 8 |
+| [0037](0037-metrics-that-stay-true-during-a-fault.md) | Metrics are chosen so that they stay true during a fault | Proposed | 8 |
+| [0038](0038-one-trace-from-the-request-to-the-webhook.md) | A trace is saved with the work, so it survives waiting and crashes | Proposed | 8 |
+| [0039](0039-slos-and-what-may-wake-somebody-up.md) | Promises to users decide what may wake somebody up | Proposed | 8 |
+| [0040](0040-traces-go-to-tempo-and-logs-stay-where-they-are.md) | Traces go to Tempo, and logs stay where they are | Proposed | 8 |

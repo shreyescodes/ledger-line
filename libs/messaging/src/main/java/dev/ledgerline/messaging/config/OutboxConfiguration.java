@@ -1,5 +1,6 @@
 package dev.ledgerline.messaging.config;
 
+import dev.ledgerline.common.trace.Traces;
 import dev.ledgerline.messaging.EventCodec;
 import dev.ledgerline.messaging.outbox.Outbox;
 import dev.ledgerline.messaging.outbox.OutboxRelay;
@@ -36,8 +37,8 @@ public class OutboxConfiguration {
     }
 
     @Bean
-    Outbox outbox(JdbcTemplate jdbc, EventCodec codec) {
-        return new Outbox(jdbc, codec);
+    Outbox outbox(JdbcTemplate jdbc, EventCodec codec, Traces traces) {
+        return new Outbox(jdbc, codec, traces);
     }
 
     /** On the jobs role: it moves every tenant's events, and nothing else may read or change them. */

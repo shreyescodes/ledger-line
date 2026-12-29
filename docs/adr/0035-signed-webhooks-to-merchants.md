@@ -1,6 +1,6 @@
 # ADR-0035: Webhooks to merchants are queued with the event, signed, and sent until they arrive
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 - **Stage:** 5b
 

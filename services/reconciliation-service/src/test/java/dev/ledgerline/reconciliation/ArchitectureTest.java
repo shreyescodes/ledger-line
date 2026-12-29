@@ -15,5 +15,6 @@ class ArchitectureTest {
 
     @ArchTest
     static final ArchRule CROSS_TENANT_CODE = LedgerlineArchitectureRules.onlyTheseWorkAcrossTenants(
-            "JdbcPostingStore"); // finds resolutions that were interrupted
+            "JdbcPostingStore", // finds resolutions that were interrupted
+            "JdbcReconciliationFigures"); // counts what is open, without saying whose it is
 }

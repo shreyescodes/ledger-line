@@ -1,0 +1,173 @@
+# Run with tools/check-alerts.sh.
+rule_files: [../rules/slo.yml]
+evaluation_interval: 15s
+
+tests:
+  - name: every request fails, so the budget of a month would be gone within an hour
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="201"}'
+        values: '0+15x240 3600x40 3600+15x200'
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="500"}'
+        values: '0x240 0+15x40 600x200'
+    promql_expr_test:
+      - expr: ALERTS{alertstate="firing"}
+        eval_time: 60m
+        exp_samples: []
+      # 1.44% of the last hour are enough, so it takes less than two minutes.
+      - expr: ALERTS{alertname="SloBurnsFast"}
+        eval_time: 62m
+        exp_samples:
+          - labels: 'ALERTS{alertname="SloBurnsFast", alertstate="firing", severity="page", slo="payment-api-available", runbook="slo-payment-api-available"}'
+            value: 1
+      # Solved after 10 minutes. The long window still remembers it, the short one doesn't.
+      - expr: slo:burn_rate:1h{slo="payment-api-available"} > bool 14.4
+        eval_time: 77m
+        exp_samples:
+          - {labels: '{slo="payment-api-available"}', value: 1}
+      - expr: ALERTS{alertname="SloBurnsFast"}
+        eval_time: 77m
+        exp_samples: []
+    alert_rule_test:
+      - eval_time: 62m
+        alertname: SloBurnsFast
+        exp_alerts:
+          - exp_labels: {severity: page, slo: payment-api-available, runbook: slo-payment-api-available}
+            exp_annotations:
+              summary: "payment-api-available: 2% of the error budget of 30 days is gone within an hour"
+              runbook_url: https://github.com/shreyescodes/ledger-line/blob/main/docs/runbooks/slo-payment-api-available.md
+
+  - name: one request in 125 fails for hours, too few for the fast alert
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="201"}'
+        values: '0+31x1600'
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="503"}'
+        values: '0+0.25x1600'
+    promql_expr_test:
+      - expr: ALERTS{severity="page"}
+        eval_time: 390m
+        exp_samples:
+          - labels: 'ALERTS{alertname="SloBurns", alertstate="firing", severity="page", slo="payment-api-available", runbook="slo-payment-api-available"}'
+            value: 1
+
+  - name: 0.2% fail, twice as many as the budget allows, which is work for tomorrow
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="201"}'
+        values: '0+49.9x1920'
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="500"}'
+        values: '0+0.1x1920'
+    promql_expr_test:
+      - expr: ALERTS
+        eval_time: 480m
+        exp_samples:
+          - labels: 'ALERTS{alertname="SloBurnsSlowly", alertstate="firing", severity="ticket", slo="payment-api-available", runbook="slo-payment-api-available"}'
+            value: 1
+
+  - name: three failures in a quiet night wake nobody up
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="201"}'
+        values: '0+0.025x480'
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="500"}'
+        values: '0x236 1x3 2x3 3x240'
+    promql_expr_test:
+      - expr: slo:burn_rate:1h{slo="payment-api-available"} > bool 14.4
+        eval_time: 62m
+        exp_samples:
+          - {labels: '{slo="payment-api-available"}', value: 1}
+      - expr: ALERTS
+        eval_time: 62m
+        exp_samples: []
+
+  - name: what isn't our failure doesn't count, and neither do the PSP's webhooks
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="429"}'
+        values: '0+15x280'
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/psp/webhooks", status="500"}'
+        values: '0+15x280'
+      - series: 'http_server_requests_seconds_count{application="ledger-service", uri="/v1/transfers", status="500"}'
+        values: '0+15x280'
+    promql_expr_test:
+      - expr: slo:burn_rate:1h{slo="payment-api-available"}
+        eval_time: 65m
+        exp_samples:
+          - {labels: 'slo:burn_rate:1h{slo="payment-api-available"}', value: 0}
+
+  - name: tokens can't be checked, so requests fail before they reach an endpoint
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="UNKNOWN", status="503"}'
+        values: '0+15x80'
+    promql_expr_test:
+      - expr: ALERTS{alertname="SloBurnsFast"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'ALERTS{alertname="SloBurnsFast", alertstate="firing", severity="page", slo="payment-api-available", runbook="slo-payment-api-available"}'
+            value: 1
+
+  - name: every fifth answer takes longer than 2.5 s
+    interval: 15s
+    input_series:
+      - series: 'http_server_requests_seconds_count{application="payment-service", uri="/v1/payments", status="201"}'
+        values: '0+10x80'
+      - series: 'http_server_requests_seconds_bucket{application="payment-service", uri="/v1/payments", status="201", le="2.5"}'
+        values: '0+8x80'
+    promql_expr_test:
+      - expr: round(slo:burn_rate:5m{slo="payment-api-fast"}, 0.01)
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{slo="payment-api-fast"}', value: 20}
+      - expr: ALERTS{alertname="SloBurnsFast"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'ALERTS{alertname="SloBurnsFast", alertstate="firing", severity="page", slo="payment-api-fast", runbook="slo-payment-api-fast"}'
+            value: 1
+
+  - name: a declined payment is settled, one that the PSP never took isn't
+    interval: 15s
+    input_series:
+      - series: 'payment_duration_seconds_count{type="PAYMENT", outcome="COMPLETED"}'
+        values: '0+10x80'
+      - series: 'payment_duration_seconds_bucket{type="PAYMENT", outcome="COMPLETED", le="60.0"}'
+        values: '0+10x80'
+      - series: 'payment_duration_seconds_count{type="PAYMENT", outcome="DECLINED"}'
+        values: '0+6x80'
+      - series: 'payment_duration_seconds_bucket{type="PAYMENT", outcome="DECLINED", le="60.0"}'
+        values: '0+6x80'
+      - series: 'payment_duration_seconds_count{type="PAYMENT", outcome="UNAVAILABLE"}'
+        values: '0+4x80'
+      - series: 'payment_duration_seconds_bucket{type="PAYMENT", outcome="UNAVAILABLE", le="60.0"}'
+        values: '0+4x80'
+    promql_expr_test:
+      - expr: round(slo:burn_rate:5m{slo="payments-settled"}, 0.01)
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{slo="payments-settled"}', value: 20}
+      - expr: ALERTS{alertname="SloBurnsFast"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'ALERTS{alertname="SloBurnsFast", alertstate="firing", severity="page", slo="payments-settled", runbook="slo-payments-settled"}'
+            value: 1
+
+  - name: events that come late and events that nobody could handle
+    interval: 15s
+    input_series:
+      - series: 'events_delay_seconds_count{consumer="notification-service"}'
+        values: '0+18x80'
+      - series: 'events_delay_seconds_bucket{consumer="notification-service", le="10.0"}'
+        values: '0+16x80'
+      - series: 'events_dead_total{consumer="notification-service"}'
+        values: '0+2x80'
+    promql_expr_test:
+      - expr: round(slo:burn_rate:5m{slo="events-delivered"}, 0.01)
+        eval_time: 10m
+        exp_samples:
+          - {labels: '{slo="events-delivered"}', value: 20}
+      - expr: ALERTS{alertname="SloBurnsFast"}
+        eval_time: 10m
+        exp_samples:
+          - labels: 'ALERTS{alertname="SloBurnsFast", alertstate="firing", severity="page", slo="events-delivered", runbook="slo-events-delivered"}'
+            value: 1

@@ -4,6 +4,7 @@ import dev.ledgerline.common.idempotency.IdempotencyKey;
 import dev.ledgerline.payment.domain.Incident;
 import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentId;
+import dev.ledgerline.payment.domain.PaymentOutcome;
 import dev.ledgerline.payment.domain.PaymentState;
 import dev.ledgerline.payment.domain.PaymentTerms;
 import dev.ledgerline.payment.domain.Posting;
@@ -210,7 +211,7 @@ public final class PaymentSaga {
         Instant asked = changes.now();
         PspAnswer answer = psp.status(payment.terms());
         return answer instanceof PspAnswer.NotFound && payment.pspCanNoLongerExecute(asked, options.pspClockMargin())
-                ? new PspAnswer.Declined("NEVER_REACHED_THE_PSP")
+                ? new PspAnswer.Declined(PaymentOutcome.NEVER_REACHED_THE_PSP)
                 : answer;
     }
 
@@ -260,7 +261,7 @@ public final class PaymentSaga {
 
     /** Safe, because a queued payment never reached the PSP. */
     private Step giveUp(Payment payment) {
-        return fail(payment, "PSP_UNAVAILABLE", "waited too long for the PSP");
+        return fail(payment, PaymentOutcome.PSP_UNAVAILABLE, "waited too long for the PSP");
     }
 
     private Step fail(Payment payment, String code, String why) {

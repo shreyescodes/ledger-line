@@ -1,0 +1,13 @@
+apiVersion: 1
+
+# The dashboards are the files in infra/compose/grafana/dashboards. Grafana reads them again after a
+# change. To change one, edit it in Grafana, export it as JSON and save it over the file: Grafana
+# itself saves nothing, so what isn't in the repository doesn't exist.
+providers:
+  - name: ledgerline
+    type: file
+    folder: Ledgerline
+    allowUiUpdates: false
+    updateIntervalSeconds: 10
+    options:
+      path: /etc/grafana/dashboards

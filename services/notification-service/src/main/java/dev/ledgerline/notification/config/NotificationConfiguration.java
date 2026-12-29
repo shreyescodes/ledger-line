@@ -7,9 +7,11 @@ import dev.ledgerline.notification.application.NotificationService;
 import dev.ledgerline.notification.application.NotificationStore;
 import dev.ledgerline.tenancy.config.TenancyConfiguration;
 import java.time.Clock;
+import org.apache.kafka.clients.admin.Admin;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.kafka.core.KafkaAdmin;
 
 /** Wires the plain-Java application layer to its adapters. */
 @Configuration(proxyBeanMethods = false)
@@ -24,5 +26,11 @@ class NotificationConfiguration {
     @Bean
     NotificationService notificationService(NotificationStore store, IdGenerator ids) {
         return new NotificationService(store, ids);
+    }
+
+    /** For asking the broker how far our consumers are. */
+    @Bean
+    Admin kafkaAdminClient(KafkaAdmin admin) {
+        return Admin.create(admin.getConfigurationProperties());
     }
 }
