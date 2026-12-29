@@ -304,8 +304,10 @@ infra/compose/fault-drill.sh end        # says what it was, and repairs it
   docker compose -f infra/compose/compose.yaml logs --no-log-prefix |
     jq -Rr 'fromjson? | select(.paymentId == "<id>") | [."@timestamp", .service.name, .message] | @tsv'
   ```
-- **A trace** stays with a payment from the request to the webhook, also through Kafka, waiting
-  and crashes ([ADR-0038](docs/adr/0038-one-trace-from-the-request-to-the-webhook.md)).
+- **A trace** shows every step of a payment from the request to the webhook, also through Kafka,
+  waiting and crashes ([ADR-0038](docs/adr/0038-one-trace-from-the-request-to-the-webhook.md)). Put
+  the payment's id into the field at the top of the dashboard **payments**. Tempo keeps the traces for a
+  week, and until `make down` ([ADR-0040](docs/adr/0040-traces-go-to-tempo-and-logs-stay-where-they-are.md)).
 - **After some days without `make clean`**, ReconciliationBehind may fire for a tenant of an
   earlier test. mock-psp forgets its payments when it restarts, so that tenant's file never comes.
 
@@ -414,7 +416,7 @@ libs/          common (plain Java, shared), messaging (outbox, inbox, event sche
 services/      ledger-service, payment-service, mock-psp,
                reconciliation-service, notification-service
 e2e-tests/     failure and crash tests against the real service jars
-infra/         compose (local stack, dashboards, alerts), docker (service image)
+infra/         compose (local stack, dashboards, alerts, traces), docker (service image)
 docs/          adr, results, runbooks (later: postmortems, diagrams)
 tools/         domain-check, check-event-schemas.sh, check-alerts.sh
 web/, load-tests/, chaos/, infra/terraform   arrive in later stages

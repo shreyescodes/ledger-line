@@ -8,7 +8,7 @@
 
 1. **payments** → *Age of the oldest, waiting …* and *Unfinished payments*: one, or many?
 2. Which ones: [unfinished payments](README.md#database).
-3. The whole story of one: [its history](README.md#database) and [its log lines](README.md#logs).
+3. The whole story of one: **payments** → *What happened to this payment*, [its history](README.md#database) and [its log lines](README.md#logs).
 
 ## What it can be, and what to do
 

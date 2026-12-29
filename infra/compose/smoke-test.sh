@@ -6,7 +6,7 @@
 # a payment whose answer the PSP loses being completed and posted exactly once,
 # a mistake in the PSP's settlement file being found, parked and resolved,
 # Prometheus scraping all services, Grafana wired to Prometheus,
-# logs that name the payment, one trace from the request through Kafka,
+# logs that name the payment, one trace from the request through Kafka, which Grafana finds by the payment,
 # alert rules that work, and data in every chart of the dashboards,
 # Keycloak's tokens deciding who may do what, for which tenant,
 # the audit log saying who asked, and Redis counting each tenant's requests,
@@ -256,10 +256,28 @@ all_services_scraped() {
 retry 90 all_services_scraped || fail "prometheus is not scraping all 5 services"
 ok "prometheus scrapes all 5 services"
 
-curl -fsS -u "$GRAFANA_ADMIN_USER:$GRAFANA_ADMIN_PASSWORD" \
-    "http://localhost:${GRAFANA_HOST_PORT:-3000}/api/datasources/uid/prometheus/health" | grep -q '"status":"OK"' ||
-    fail "grafana can't reach its prometheus data source"
-ok "grafana reaches prometheus"
+from_grafana() {
+    curl -fsS -u "$GRAFANA_ADMIN_USER:$GRAFANA_ADMIN_PASSWORD" "http://localhost:${GRAFANA_HOST_PORT:-3000}/api/datasources/$1" "${@:2}"
+}
+for source in prometheus tempo; do
+    from_grafana "uid/$source/health" | grep -q '"status":"OK"' || fail "grafana can't reach its data source $source"
+done
+ok "grafana reaches prometheus and tempo"
+
+# The trace that is in the log and in kafka can be found by the payment's id, and all three services sent their
+# part. They send every few seconds, and tempo needs some more until it finds something.
+found=""
+traced() {
+    found=$(from_grafana proxy/uid/tempo/api/search -G --data-urlencode "q={span.paymentId=\"$payment\"}" |
+        jq -r '[.traces[]?.traceID] | join(",")') || return 1
+    # Tempo leaves out zeros at the beginning.
+    [[ -n "$found" && "$trace" =~ ^0*"$found"$ ]] || return 1
+    found=$(from_grafana "proxy/uid/tempo/api/traces/$trace" -H "Accept: application/json" | jq -r '[.batches[].resource.attributes[] |
+        select(.key == "service.name").value.stringValue] | unique | join(", ")')
+    [[ "$found" == "ledger-service, notification-service, payment-service" ]]
+}
+retry 60 traced || fail "expected trace $trace with three services for payment $payment, found '$found'"
+ok "tempo finds the payment's trace, with the steps of $found"
 
 rules=$(curl -fsS http://localhost:9090/api/v1/rules | jq -r '[.data.groups[].rules[]] |
     "\(map(select(.type == "alerting")) | length) alerts, \(map(select(.health != "ok" and .health != "unknown")) | length) broken rules"')
@@ -270,7 +288,7 @@ ok "prometheus knows our rules: $rules"
 # two are empty when all is well.
 fine_if_empty="Alerts that are firing|Endpoints that failed"
 charts=$(jq -r --arg skip "$fine_if_empty" '.title as $board | .panels[] | select(.targets) |
-    select(.title | test($skip) | not) | .title as $chart | .targets[] | [$board, $chart, .expr] | join("\t")' grafana/dashboards/*.json)
+    select(.title | test($skip) | not) | .title as $chart | .targets[] | select(.expr) | [$board, $chart, .expr] | join("\t")' grafana/dashboards/*.json)
 total=$(wc -l <<< "$charts" | tr -d ' ')
 charts_have_data() {
     local board chart query answer missing=""

@@ -2,7 +2,7 @@
 # Host ports bind to 127.0.0.1 only, so nothing is exposed to your network.
 # Passwords come from .env and reach the containers as files in /run/secrets, not as environment
 # variables, which `docker inspect` and crash reports show. Keycloak can only read variables.
-# Image versions checked on 2026-11-06; keep postgres, kafka and redis in step with
+# Image versions checked on 2026-11-06, Tempo's on 2026-12-29; keep postgres, kafka and redis in step with
 # libs/test-support ContainerImages.
 
 name: ledgerline
@@ -15,9 +15,14 @@ x-service-build: &service-build
 x-service-settings: &service-settings
   SPRING_CONFIG_IMPORT: configtree:/run/secrets/
 
+# Our own services send their traces to Tempo. mock-psp doesn't: it plays somebody else's system.
+x-traced-settings: &traced-settings
+  <<: *service-settings
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://tempo:4318/v1/traces
+
 # Tokens name Keycloak as your machine sees it. The services fetch keys and tokens inside the network.
 x-token-settings: &token-settings
-  <<: *service-settings
+  <<: *traced-settings
   SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:8180/realms/ledgerline
   SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI: http://keycloak:8080/realms/ledgerline/protocol/openid-connect/certs
 
@@ -141,6 +146,19 @@ services:
       interval: 10s
       timeout: 3s
       retries: 10
+
+  # Like Prometheus' numbers, the traces are gone after `make down`.
+  tempo:
+    image: grafana/tempo:3.1.2
+    command: ["-target=all", "-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./tempo:/etc/tempo:ro
+    healthcheck:
+      # The image has no shell, but Tempo can ask itself.
+      test: ["CMD", "/tempo", "-health", "-health.url=http://127.0.0.1:3200/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
 
   grafana:
     image: grafana/grafana:13.3.0

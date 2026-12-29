@@ -15,7 +15,25 @@
   },
   "timezone": "utc",
   "templating": {
-    "list": []
+    "list": [
+      {
+        "name": "payment",
+        "label": "Payment id",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "",
+            "value": ""
+          }
+        ]
+      }
+    ]
   },
   "annotations": {
     "list": []
@@ -1731,6 +1749,61 @@
         }
       },
       "id": 18
+    },
+    {
+      "type": "row",
+      "title": "One payment",
+      "collapsed": false,
+      "panels": [],
+      "id": 19,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "type": "table",
+      "title": "What happened to this payment",
+      "description": "Put its id into the field at the top. A click on the trace shows every step, in all services, and what took how long. A new trace is here after some seconds, and stays for 7 days.",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "w": 24,
+        "h": 5,
+        "x": 0,
+        "y": 40
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "refId": "A",
+          "queryType": "traceql",
+          "query": "{span.paymentId=\"$payment\"}",
+          "limit": 20,
+          "tableType": "traces"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No trace. Is the payment's id in the field at the top?",
+          "custom": {
+            "align": "left"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "id": 20
     }
   ]
 }

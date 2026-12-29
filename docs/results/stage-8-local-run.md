@@ -21,6 +21,7 @@ Apple M5, 10 cores, 16 GiB; macOS 27.3.1
 Docker 29.10.2 (arm64): 10 CPUs, 7.7 GiB
 PostgreSQL 18.6, redis:8.10.3-alpine, apache/kafka:4.4.0
 Smoke test and drill also: Keycloak 26.8.2, Prometheus v3.16.0, Grafana 13.3.0
+Traces: Tempo 3.1.2
 ```
 
 ## The drill
@@ -111,6 +112,31 @@ SMOKE TEST PASSED
 Trivy 0.76.2, with CI's settings, found no high or critical problem that has a fix, neither in the
 repository nor in the five images.
 
+## Traces
+
+Tempo came after the drill, on 2026-12-29, so nobody used traces for the diagnoses above. The code of
+the services didn't change for it, only the local stack. `make smoke` again, with one more check:
+
+```text
+ok    grafana reaches prometheus and tempo
+ok    tempo finds the payment's trace, with the steps of ledger-service, notification-service, payment-service
+SMOKE TEST PASSED
+```
+
+That payment is the one whose answer the PSP loses. The payment in the picture was made while the PSP
+took 2.5 s for each answer, and the breaker was open:
+
+![The trace of a payment that waited](stage-8-trace.png)
+
+The request was answered within 33 ms, with the money reserved. Then the payment waited for 20 s in the
+database, where no thread knew about it. When the breaker let it through, it went on in the same
+trace, up to the events in notification-service.
+
+- **Tempo stopped, 105 requests in 35 s:** all were accepted, and all 106 payments from that time were
+  completed (the script starts with one more). Three services logged three errors each about spans that
+  they couldn't send.
+- **Memory:** Tempo used 78 MiB after a minute of light traffic.
+
 ## The alerts
 
 `make alerts-check`: all rules are valid, each of the 19 alerts has a test in which it fires
@@ -127,5 +153,4 @@ recognised it as a repeat.
 - Error budgets of 30 days say little about a stack that has been running for an hour. After
   the first rounds the alerts about them were firing all the time and gave nothing away.
 - The alerts are shown, but nobody gets a message.
-- Where the time of a single payment goes can't be seen yet. Its trace is recorded and its id
-  is in the logs, but nothing stores and shows the traces.
+- Traces weren't part of the drill. Whether they make a diagnosis faster hasn't been measured.

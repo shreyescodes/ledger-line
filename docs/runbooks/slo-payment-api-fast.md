@@ -10,6 +10,7 @@
 2. **one service** → *Database connections* and *How long threads wait for a connection*.
 3. **one service** → *Share of time spent on garbage collection* and *CPU*.
 4. **payments** → *How long the ledger takes*.
+5. **one service** → *Slow or failed requests, one by one*: open a few. Which step takes the time?
 
 ## What it can be, and what to do
 

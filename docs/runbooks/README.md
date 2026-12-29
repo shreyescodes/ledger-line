@@ -57,6 +57,17 @@ dc logs --no-log-prefix --since 24h |
   jq -Rr 'fromjson? | select(.traceId == "<id>") | [."@timestamp", .service.name, .message] | @tsv' | sort
 ```
 
+## Traces
+
+A trace shows every step of one payment, in all services, and how long each took. The gaps are where
+it waited. In Grafana:
+
+- by the payment's id: **payments** → *What happened to this payment*
+- the slow and failed ones of a service: **one service** → *Slow or failed requests, one by one*
+- by the `traceId` of a log line: Explore → Tempo, and paste it
+
+There are none from the time when Tempo was down ([ADR-0040](../adr/0040-traces-go-to-tempo-and-logs-stay-where-they-are.md)).
+
 ## Database
 
 `dc exec postgres psql -U postgres -d <ledger, payment, notification or reconciliation>`

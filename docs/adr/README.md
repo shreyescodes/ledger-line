@@ -44,3 +44,4 @@ New ADRs start from [template.md](template.md).
 | [0037](0037-metrics-that-stay-true-during-a-fault.md) | Metrics are chosen so that they stay true during a fault | Proposed | 8 |
 | [0038](0038-one-trace-from-the-request-to-the-webhook.md) | A trace is saved with the work, so it survives waiting and crashes | Proposed | 8 |
 | [0039](0039-slos-and-what-may-wake-somebody-up.md) | Promises to users decide what may wake somebody up | Proposed | 8 |
+| [0040](0040-traces-go-to-tempo-and-logs-stay-where-they-are.md) | Traces go to Tempo, and logs stay where they are | Proposed | 8 |
