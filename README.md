@@ -351,8 +351,8 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 5b | Payment addresses and collect requests (stretch), signed webhooks to merchants | done (`v0.7.1`) |
 | 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
-| 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | in progress |
-| 9 | Ops dashboard (React + TypeScript) | |
+| 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | done (`v0.8`) |
+| 9 | Ops dashboard (React + TypeScript) | in progress |
 | 10 | Performance (k6, hot-account fix) | |
 | 11 | AWS deployment (Terraform, ECS, RDS) | |
 | 12 | Chaos experiments and postmortems | |
@@ -403,7 +403,8 @@ it is not a production capacity figure. Acceptance evidence so far:
 - Stage 7: [CI run](docs/results/stage-7-ci.md),
   [local run](docs/results/stage-7-local-run.md) and
   [cost of tenant isolation](docs/results/stage-7-isolation-cost.md)
-- Stage 8: [local run](docs/results/stage-8-local-run.md), with the fault drill
+- Stage 8: [CI run](docs/results/stage-8-ci.md) and
+  [local run](docs/results/stage-8-local-run.md) with the fault drill
 
 ## Repository layout
 

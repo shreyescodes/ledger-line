@@ -1,6 +1,6 @@
 # ADR-0040: Traces go to Tempo, and logs stay where they are
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
 - **Stage:** 8
 

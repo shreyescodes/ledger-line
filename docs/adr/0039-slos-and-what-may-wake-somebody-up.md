@@ -1,6 +1,6 @@
 # ADR-0039: Promises to users decide what may wake somebody up
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
 - **Stage:** 8
 
