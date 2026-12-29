@@ -49,5 +49,5 @@ first and get expensive later, and wrong books are never acceptable.
 - **Few alerts, but some overlap.** When Postgres is down, several fire. The runbooks say where to
   begin.
 - The rules record eight numbers per SLO, and Prometheus keeps them for 35 days.
-- Nobody knows yet whether the thresholds are right. The fault drill in
-  [docs/results](../results) is the first evidence.
+- Nobody knows yet whether the thresholds are right. The
+  [fault drill](../results/stage-8-local-run.md) is the first evidence.
