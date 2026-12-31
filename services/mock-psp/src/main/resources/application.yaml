@@ -16,8 +16,8 @@ server:
   port: 8083
 
 psp:
-  # Anyone who can reach it can break payments on purpose. This is a simulator, so it is on.
-  control-enabled: true
+  # Explicitly enabled in the local Compose stack and simulator tests.
+  control-enabled: false
   silence: PT30S
   dispute-fee: 15000
   webhook:

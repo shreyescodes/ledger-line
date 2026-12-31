@@ -28,6 +28,8 @@ class SecurityConfiguration {
                 .requestMatchers(
                         HttpMethod.GET,
                         "/v1/payments/{id}",
+                        "/v1/payments/recent",
+                        "/v1/payments/feed",
                         "/v1/payment-addresses",
                         "/v1/payment-addresses/{id}",
                         "/v1/collect-requests",
@@ -42,6 +44,12 @@ class SecurityConfiguration {
                         "/v1/collect-requests/{id}/approve",
                         "/v1/collect-requests/{id}/decline")
                 .access(hasScope("payments:write"))
+                .requestMatchers(HttpMethod.GET, "/v1/ops/features", "/v1/ops/metrics")
+                .access(hasScope("ops:monitor"))
+                .requestMatchers(HttpMethod.GET, "/v1/ops/chaos")
+                .access(hasScope("ops:chaos"))
+                .requestMatchers(HttpMethod.PUT, "/v1/ops/chaos")
+                .access(hasScope("ops:chaos"))
                 .requestMatchers(HttpMethod.DELETE, "/v1/payment-addresses/{id}")
                 .access(hasScope("payments:write"));
     }

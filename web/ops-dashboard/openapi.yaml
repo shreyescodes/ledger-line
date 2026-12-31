@@ -1,0 +1,521 @@
+openapi: 3.1.0
+info:
+  title: Ledgerline operations API
+  version: 0.9.0
+  description: Browser-facing subset of the three services, routed by the dashboard proxy.
+security:
+  - bearer: []
+paths:
+  /api/payment/v1/payments:
+    post:
+      operationId: createPayment
+      parameters:
+        - {
+            in: header,
+            name: Idempotency-Key,
+            required: true,
+            schema: { type: string },
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePayment' }
+      responses:
+        '201': { $ref: '#/components/responses/PaymentCreated' }
+        '202': { $ref: '#/components/responses/PaymentCreated' }
+  /api/payment/v1/payments/recent:
+    get:
+      operationId: recentPayments
+      parameters:
+        - { in: query, name: before, schema: { type: string, format: uuid } }
+        - {
+            in: query,
+            name: limit,
+            schema: { type: integer, minimum: 1, maximum: 100 },
+          }
+      responses:
+        '200':
+          description: Recent payments and an exclusive cursor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecentPayments' }
+  /api/payment/v1/payments/feed:
+    get:
+      operationId: paymentFeed
+      responses:
+        '200':
+          description: Snapshot events contain RecentPayments JSON. Heartbeats carry no data.
+          content:
+            text/event-stream:
+              schema: { type: string }
+  /api/payment/v1/payments/{paymentId}:
+    parameters:
+      - {
+          in: path,
+          name: paymentId,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: paymentDetails
+      responses:
+        '200':
+          description: The payment and its saved transitions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentDetails' }
+  /api/payment/v1/ops/features:
+    get:
+      operationId: features
+      responses:
+        '200':
+          description: Enabled server features
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [metricsEnabled, chaosEnabled]
+                properties:
+                  metricsEnabled: { type: boolean }
+                  chaosEnabled: { type: boolean }
+  /api/payment/v1/ops/metrics:
+    get:
+      operationId: metrics
+      responses:
+        '200':
+          description: Deployment-wide samples from the fixed operations query
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Sample' }
+  /api/payment/v1/ops/chaos:
+    get:
+      operationId: getPspBehaviour
+      responses:
+        '200': { $ref: '#/components/responses/PspBehaviour' }
+    put:
+      operationId: setPspBehaviour
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Behaviour' }
+      responses:
+        '200': { $ref: '#/components/responses/PspBehaviour' }
+  /api/ledger/v1/accounts/{accountId}:
+    parameters:
+      - {
+          in: path,
+          name: accountId,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: account
+      responses:
+        '200':
+          description: Account and its three balances
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Account' }
+  /api/ledger/v1/accounts/{accountId}/entries:
+    parameters:
+      - {
+          in: path,
+          name: accountId,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: accountEntries
+      parameters:
+        - { in: query, name: after, schema: { type: integer, format: int64 } }
+      responses:
+        '200':
+          description: Account statement page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/StatementLine' }
+                  nextCursor: { type: [integer, 'null'], format: int64 }
+  /api/ledger/v1/transactions:
+    get:
+      operationId: transactionsByReference
+      parameters:
+        - {
+            in: query,
+            name: reference,
+            required: true,
+            schema: { type: string },
+          }
+      responses:
+        '200':
+          description: Ledger transactions with this reference
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Transaction' }
+  /api/ledger/v1/invariants:
+    get:
+      operationId: checkInvariants
+      responses:
+        '200':
+          description: Fresh tenant ledger check
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvariantReport' }
+  /api/reconciliation/v1/breaks:
+    get:
+      operationId: breaks
+      parameters:
+        - {
+            in: query,
+            name: reason,
+            schema: { $ref: '#/components/schemas/Reason' },
+          }
+        - {
+            in: query,
+            name: status,
+            schema: { $ref: '#/components/schemas/BreakStatus' },
+          }
+        - { in: query, name: date, schema: { type: string, format: date } }
+        - { in: query, name: after, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Filtered break page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Break' }
+                  nextCursor: { type: [string, 'null'], format: uuid }
+  /api/reconciliation/v1/breaks/{breakId}:
+    parameters:
+      - {
+          in: path,
+          name: breakId,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      operationId: breakDetails
+      responses:
+        '200': { $ref: '#/components/responses/BreakDetails' }
+  /api/reconciliation/v1/breaks/{breakId}/resolution:
+    parameters:
+      - {
+          in: path,
+          name: breakId,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    put:
+      operationId: resolveBreak
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Resolve' }
+      responses:
+        '200': { $ref: '#/components/responses/BreakDetails' }
+        '202': { $ref: '#/components/responses/BreakDetails' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    PaymentCreated:
+      description: Stored response from the first request with this key
+      headers:
+        Idempotency-Replayed:
+          schema: { type: string }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Payment' }
+    BreakDetails:
+      description: Break and its audit history
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Break' }
+    PspBehaviour:
+      description: Current simulator configuration
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Behaviour' }
+  schemas:
+    Amount:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          { type: integer, format: int64, description: Integer minor units }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+    PaymentType: { type: string, enum: [TOP_UP, P2P, PAYMENT, PAYOUT, REFUND] }
+    PaymentState:
+      type: string
+      enum:
+        [
+          INITIATED,
+          FUNDS_HELD,
+          PENDING_PSP,
+          PSP_SUBMITTED,
+          PSP_UNKNOWN,
+          PSP_CONFIRMED,
+          POSTED,
+          COMPLETED,
+          COMPENSATING,
+          COMPENSATED,
+          FAILED,
+        ]
+    CreatePayment:
+      allOf:
+        - { $ref: '#/components/schemas/Amount' }
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [TOP_UP, P2P, PAYMENT, PAYOUT] }
+            payerAccountId: { type: string, format: uuid }
+            payeeAccountId: { type: string, format: uuid }
+            reference: { type: string }
+    Payment:
+      allOf:
+        - { $ref: '#/components/schemas/Amount' }
+        - type: object
+          required:
+            [
+              id,
+              type,
+              status,
+              payerAccountId,
+              payeeAccountId,
+              fee,
+              refundOf,
+              reference,
+              failureCode,
+              ledgerTransactionId,
+              createdAt,
+              updatedAt,
+            ]
+          properties:
+            id: { type: string, format: uuid }
+            type: { $ref: '#/components/schemas/PaymentType' }
+            status: { $ref: '#/components/schemas/PaymentState' }
+            payerAccountId: { type: [string, 'null'], format: uuid }
+            payeeAccountId: { type: [string, 'null'], format: uuid }
+            fee: { type: integer, format: int64 }
+            refundOf: { type: [string, 'null'], format: uuid }
+            reference: { type: [string, 'null'] }
+            failureCode: { type: [string, 'null'] }
+            ledgerTransactionId: { type: [string, 'null'], format: uuid }
+            createdAt: { type: string, format: date-time }
+            updatedAt: { type: string, format: date-time }
+    RecentPayments:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+        nextCursor: { type: [string, 'null'], format: uuid }
+    PaymentDetails:
+      allOf:
+        - { $ref: '#/components/schemas/Payment' }
+        - type: object
+          required: [history, escalated, refundedAmount, chargedBackAmount]
+          properties:
+            escalated: { type: boolean }
+            refundedAmount: { type: integer, format: int64 }
+            chargedBackAmount: { type: integer, format: int64 }
+            history:
+              type: array
+              items:
+                type: object
+                required: [from, to, cause, at]
+                properties:
+                  from:
+                    {
+                      oneOf:
+                        [
+                          { $ref: '#/components/schemas/PaymentState' },
+                          { type: 'null' },
+                        ],
+                    }
+                  to: { $ref: '#/components/schemas/PaymentState' }
+                  cause: { type: string }
+                  at: { type: string, format: date-time }
+    Account:
+      type: object
+      required:
+        [id, type, currency, ledgerBalance, heldBalance, availableBalance]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string }
+        currency: { type: string }
+        ledgerBalance: { type: integer, format: int64 }
+        heldBalance: { type: integer, format: int64 }
+        availableBalance: { type: integer, format: int64 }
+    Entry:
+      allOf:
+        - { $ref: '#/components/schemas/Amount' }
+        - type: object
+          required: [side]
+          properties:
+            side: { type: string, enum: [DEBIT, CREDIT] }
+    StatementLine:
+      allOf:
+        - { $ref: '#/components/schemas/Entry' }
+        - type: object
+          required:
+            [entryId, transactionId, transactionType, accountSeq, recordedAt]
+          properties:
+            entryId: { type: string, format: uuid }
+            transactionId: { type: string, format: uuid }
+            transactionType: { type: string }
+            accountSeq: { type: integer, format: int64 }
+            recordedAt: { type: string, format: date-time }
+    Transaction:
+      type: object
+      required: [id, type, recordedAt, entries]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string }
+        recordedAt: { type: string, format: date-time }
+        entries:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Entry' }
+              - type: object
+                required: [accountId, accountType]
+                properties:
+                  accountId: { type: string, format: uuid }
+                  accountType: { type: string }
+    InvariantReport:
+      type: object
+      required: [checkedAt, ok, violations]
+      properties:
+        checkedAt: { type: string, format: date-time }
+        ok: { type: boolean }
+        violations:
+          {
+            type: object,
+            additionalProperties: { type: integer, format: int64 },
+          }
+    Sample:
+      type: object
+      required: [metric, name, state, instance, value, at]
+      properties:
+        metric: { type: string }
+        name: { type: string }
+        state: { type: string }
+        instance: { type: string }
+        value: { type: number }
+        at: { type: string, format: date-time }
+    Reason:
+      type: string
+      enum:
+        [
+          AMOUNT_MISMATCH,
+          CURRENCY_MISMATCH,
+          MISSING_IN_PSP,
+          MISSING_IN_LEDGER,
+          TIMING_DIFF,
+          DUPLICATE_IN_PSP,
+        ]
+    BreakStatus: { type: string, enum: [OPEN, RESOLVING, RESOLVED] }
+    Break:
+      type: object
+      required: [id, date, reason, status, explanation, parked, history]
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        reason: { $ref: '#/components/schemas/Reason' }
+        status: { $ref: '#/components/schemas/BreakStatus' }
+        explanation: { type: string }
+        parked: { type: array, items: { $ref: '#/components/schemas/Amount' } }
+        history:
+          type: [array, 'null']
+          items:
+            type: object
+            required: [at, actor, kind, note]
+            properties:
+              at: { type: string, format: date-time }
+              actor: { type: string }
+              kind: { type: string }
+              note: { type: [string, 'null'] }
+    Resolve:
+      oneOf:
+        - type: object
+          required: [action, note]
+          properties:
+            action: { const: ACCEPT }
+            note: { type: string }
+        - type: object
+          required: [action, note, otherBreakId]
+          properties:
+            action: { const: OFFSET }
+            note: { type: string }
+            otherBreakId: { type: string, format: uuid }
+        - type: object
+          required:
+            [action, note, debitAccountId, creditAccountId, amount, currency]
+          properties:
+            action: { const: CORRECT }
+            note: { type: string }
+            debitAccountId: { type: string, format: uuid }
+            creditAccountId: { type: string, format: uuid }
+            amount: { type: integer, format: int64 }
+            currency: { type: string }
+        - type: object
+          required: [action, note, destinations]
+          properties:
+            action: { const: MOVE }
+            note: { type: string }
+            destinations:
+              type: array
+              items:
+                type: object
+                required: [currency]
+                properties:
+                  currency: { type: string }
+                  accountId: { type: string, format: uuid }
+                  writeOff: { type: boolean }
+    Fault:
+      {
+        type: string,
+        enum:
+          [
+            NONE,
+            TIMEOUT_BEFORE,
+            TIMEOUT_AFTER,
+            ERROR_BEFORE,
+            ERROR_AFTER,
+            DROP_AFTER,
+          ],
+      }
+    Behaviour:
+      type: object
+      properties:
+        fault: { $ref: '#/components/schemas/Fault' }
+        statusFault: { $ref: '#/components/schemas/Fault' }
+        webhooks:
+          {
+            type: string,
+            enum: [DELIVERED, LOST, DUPLICATED, OUT_OF_ORDER, CONTRADICTORY],
+          }
+        latencyMillis: { type: integer, minimum: 0, maximum: 30000 }
+        faultPercent: { type: integer, minimum: 1, maximum: 100 }
+        faultTimes: { type: [integer, 'null'], minimum: 1 }

@@ -4,7 +4,7 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 8, observability and SLOs. The ledger posts double-entry transactions with
+**Status:** Stage 9, operations dashboard. The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
@@ -42,6 +42,7 @@ make down     # stop (make clean also deletes the database volume)
 | What | Where |
 |---|---|
 | ledger-service, payment-service, mock-psp, reconciliation-service, notification-service | http://localhost:8081 to 8085 (`/actuator/health/readiness`, `/actuator/prometheus`) |
+| Operations dashboard | http://localhost:5173 |
 | Prometheus | http://localhost:9090 |
 | Grafana | http://localhost:3000 (credentials in `infra/compose/.env`; port taken? set `GRAFANA_HOST_PORT` there) |
 | Keycloak | http://localhost:8180 (realm `ledgerline`) |
@@ -52,6 +53,11 @@ make down     # stop (make clean also deletes the database volume)
 `make up` creates `infra/compose/.env` from `.env.example`, and adds settings that
 an older one lacks. Those are throwaway local credentials; real secrets never go in
 the repo.
+
+The operations dashboard shows tenant payments, ledger entries and balances,
+and reconciliation breaks. It also shows deployment-wide metrics and includes
+an idempotency test for simulated transfers. For sign-in and demo setup, see
+the [dashboard guide](web/ops-dashboard/README.md).
 
 ## Access tokens
 
@@ -131,6 +137,7 @@ answer is `429` with `Retry-After` ([ADR-0032](docs/adr/0032-rate-limits-in-redi
 | Call | What it does |
 |---|---|
 | `POST /v1/payments` | pay: `{"type": "PAYMENT", "payerAccountId": "...", "payeeAccountId": "...", "amount": 40000, "currency": "INR"}` |
+| `GET /v1/payments/recent` | recent payments for this tenant, ordered by ID; use `limit` (1–100) and `before=<nextCursor>` for older pages ([ADR-0041](docs/adr/0041-recent-payments-for-operators.md)) |
 | `GET /v1/payments/{id}` | a payment with its history, and how much of it was refunded or charged back |
 | `POST /v1/payments/{id}/refunds` | give back all or part of a merchant payment: `{"amount": 15000, "currency": "INR"}` |
 | `POST /v1/payment-addresses` | give an account an address: `{"address": "alice@acme", "accountId": "..."}`. No key needed ([ADR-0033](docs/adr/0033-payment-addresses-lead-to-one-account-forever.md)) |
@@ -351,8 +358,8 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 5b | Payment addresses and collect requests (stretch), signed webhooks to merchants | done (`v0.7.1`) |
 | 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
-| 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | in progress |
-| 9 | Ops dashboard (React + TypeScript) | |
+| 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | done (`v0.8`) |
+| 9 | Ops dashboard (React + TypeScript) | [Local acceptance run](docs/results/stage-9-local-run.md) |
 | 10 | Performance (k6, hot-account fix) | |
 | 11 | AWS deployment (Terraform, ECS, RDS) | |
 | 12 | Chaos experiments and postmortems | |
@@ -403,7 +410,8 @@ it is not a production capacity figure. Acceptance evidence so far:
 - Stage 7: [CI run](docs/results/stage-7-ci.md),
   [local run](docs/results/stage-7-local-run.md) and
   [cost of tenant isolation](docs/results/stage-7-isolation-cost.md)
-- Stage 8: [local run](docs/results/stage-8-local-run.md), with the fault drill
+- Stage 8: [CI run](docs/results/stage-8-ci.md) and
+  [local run](docs/results/stage-8-local-run.md) with the fault drill
 
 ## Repository layout
 

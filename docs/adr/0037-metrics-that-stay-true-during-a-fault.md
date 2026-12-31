@@ -1,6 +1,6 @@
 # ADR-0037: Metrics are chosen so that they stay true during a fault
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
 - **Stage:** 8
 

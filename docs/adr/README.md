@@ -40,8 +40,11 @@ New ADRs start from [template.md](template.md).
 | [0033](0033-payment-addresses-lead-to-one-account-forever.md) | A payment address leads to one account forever, and only payment-service knows it | Accepted | 5b |
 | [0034](0034-collect-requests-are-decided-once.md) | Merchants ask, customers decide once, and approving creates the payment | Accepted | 5b |
 | [0035](0035-signed-webhooks-to-merchants.md) | Webhooks to merchants are queued with the event, signed, and sent until they arrive | Accepted | 5b |
-| [0036](0036-logs-say-what-they-are-about.md) | Containers log JSON, and every line says which tenant and payment it is about | Proposed | 8 |
-| [0037](0037-metrics-that-stay-true-during-a-fault.md) | Metrics are chosen so that they stay true during a fault | Proposed | 8 |
-| [0038](0038-one-trace-from-the-request-to-the-webhook.md) | A trace is saved with the work, so it survives waiting and crashes | Proposed | 8 |
-| [0039](0039-slos-and-what-may-wake-somebody-up.md) | Promises to users decide what may wake somebody up | Proposed | 8 |
-| [0040](0040-traces-go-to-tempo-and-logs-stay-where-they-are.md) | Traces go to Tempo, and logs stay where they are | Proposed | 8 |
+| [0036](0036-logs-say-what-they-are-about.md) | Containers log JSON, and every line says which tenant and payment it is about | Accepted | 8 |
+| [0037](0037-metrics-that-stay-true-during-a-fault.md) | Metrics are chosen so that they stay true during a fault | Accepted | 8 |
+| [0038](0038-one-trace-from-the-request-to-the-webhook.md) | A trace is saved with the work, so it survives waiting and crashes | Accepted | 8 |
+| [0039](0039-slos-and-what-may-wake-somebody-up.md) | Promises to users decide what may wake somebody up | Accepted | 8 |
+| [0040](0040-traces-go-to-tempo-and-logs-stay-where-they-are.md) | Traces go to Tempo, and logs stay where they are | Accepted | 8 |
+| [0041](0041-recent-payments-for-operators.md) | Recent payments use tenant-scoped cursor pages | Accepted | 9 |
+| [0042](0042-dashboard-sessions-and-live-updates.md) | Browser operator login and payment snapshots | Accepted | 9 |
+| [0043](0043-operator-telemetry-and-demo-controls.md) | Operator telemetry and demo controls use server-side allowlists | Accepted | 9 |

@@ -26,6 +26,9 @@ public interface PaymentStore {
     /** Payments the PSP knows under this reference. It should be one, but that is up to the PSP. */
     List<Payment> findByPspRef(TenantId tenant, String pspRef);
 
+    /** Newest IDs first; the exclusive cursor is the last ID of the preceding page. */
+    List<Payment> recent(TenantId tenant, PaymentId before, int limit);
+
     /**
      * Payments whose outcome is unknown and that are no longer asked about, by id.
      *

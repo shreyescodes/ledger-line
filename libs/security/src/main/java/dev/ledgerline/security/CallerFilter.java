@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Collection;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -37,6 +38,13 @@ public final class CallerFilter extends OncePerRequestFilter {
             // An open endpoint: the rules let nobody else through without a token.
             chain.doFilter(request, response);
             return;
+        }
+        // The public browser client can be used by any realm user to sign in. Only operators may call APIs.
+        if ("ops-dashboard".equals(token.getToken().getClaimAsString("azp"))) {
+            Object roles = token.getToken().getClaim("ledgerline_roles");
+            if (!(roles instanceof Collection<?> assigned) || !assigned.contains("dashboard-operator")) {
+                throw new AccessDeniedException("the dashboard requires an operator role");
+            }
         }
         UUID named;
         try {

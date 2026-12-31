@@ -262,6 +262,22 @@
         "include.in.token.scope": "true",
         "display.on.consent.screen": "false"
       }
+    },
+    {
+      "name": "ops:monitor",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "ops:chaos",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
     }
   ],
   "clients": [
@@ -332,6 +348,91 @@
         "reconciliation:run",
         "reconciliation:resolve",
         "tenants:act"
+      ]
+    },
+    {
+      "clientId": "ops-dashboard",
+      "name": "Ledgerline Dashboard",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "serviceAccountsEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "http://localhost:5173/auth/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/"
+      },
+      "defaultClientScopes": [
+        "caller"
+      ],
+      "optionalClientScopes": [
+        "payments:read",
+        "payments:write",
+        "ledger:read",
+        "reconciliation:read",
+        "reconciliation:resolve",
+        "tenants:act",
+        "ops:monitor",
+        "ops:chaos"
+      ],
+      "protocolMappers": [
+        {
+          "name": "dashboard operator role",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "ledgerline_roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "dashboard-operator",
+        "description": "May use the browser operations console"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "operator",
+      "enabled": true,
+      "realmRoles": [
+        "dashboard-operator"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DASHBOARD_OPERATOR_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "firstName": "Demo",
+      "lastName": "Operator",
+      "email": "operator@example.invalid",
+      "emailVerified": true
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "ops-dashboard",
+      "roles": [
+        "dashboard-operator"
       ]
     }
   ]

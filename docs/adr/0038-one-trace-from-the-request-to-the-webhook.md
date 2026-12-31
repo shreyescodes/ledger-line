@@ -1,6 +1,6 @@
 # ADR-0038: A trace is saved with the work, so it survives waiting and crashes
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-29
 - **Stage:** 8
 

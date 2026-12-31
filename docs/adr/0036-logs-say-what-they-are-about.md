@@ -1,6 +1,6 @@
 # ADR-0036: Containers log JSON, and every line says which tenant and payment it is about
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 - **Stage:** 8
 

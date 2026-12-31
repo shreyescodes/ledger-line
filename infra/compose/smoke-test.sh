@@ -11,7 +11,8 @@
 # Keycloak's tokens deciding who may do what, for which tenant,
 # the audit log saying who asked, and Redis counting each tenant's requests,
 # a customer approving a merchant's collect request,
-# and webhooks that can't be sent into our own network.
+# webhooks that can't be sent into our own network,
+# and the dashboard's server passing on the public API and nothing else.
 set -euo pipefail
 cd "$(dirname "$0")"
 command -v jq > /dev/null || {
@@ -213,6 +214,17 @@ done
 [[ "$(sql notification "select count(*) from webhook_endpoint where tenant_id = '$tenant'")" == "0" ]] ||
     fail "a refused webhook endpoint was saved"
 ok "webhooks can't be sent into our own network"
+
+dashboard=http://localhost:5173
+curl -fsSI "$dashboard/payments/any" | grep -qi "^content-security-policy: default-src 'none'" ||
+    fail "the dashboard has no content security policy"
+seen=""
+for path in payment/v1/payments/recent ledger/v1/invariants reconciliation/v1/breaks payment/actuator/prometheus \
+    payment/v1/../actuator/prometheus payment/v1/%2e%2e/actuator/prometheus ledger/v2/any; do
+    seen+=" $(curl -sS --path-as-is -o /dev/null -w '%{http_code}' "$dashboard/api/$path")"
+done
+[[ "$seen" == " 401 401 401 404 404 404 404" ]] || fail "the dashboard's server passes on the wrong requests:$seen"
+ok "the dashboard's server passes on the public API and nothing else:$seen"
 
 # 300 requests at once are more than the limit of 100 and 50 a second (ADR-0032).
 answers=$(curl -sS --parallel --parallel-max 50 -o /dev/null -w '%{http_code}\n' \

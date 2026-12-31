@@ -3,6 +3,7 @@ package dev.ledgerline.testsupport.token;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -53,6 +54,11 @@ public abstract class EndpointSecurityContractTest {
         return Set.of();
     }
 
+    /** Routes whose authorization requires an operator acting for a named tenant. */
+    protected Set<String> operatorEndpoints() {
+        return Set.of();
+    }
+
     @Test
     public void withoutATokenEveryEndpointAnswers401() {
         assertEveryEndpoint(null, status -> status == 401, "401");
@@ -86,15 +92,22 @@ public abstract class EndpointSecurityContractTest {
                 .tenant(UUID.randomUUID())
                 .scopes(scopes())
                 .bearer();
-        assertEveryEndpoint(mayDoEverything, status -> status != 401 && status != 403, "neither 401 nor 403");
+        String operator = TokenIssuer.shared().token(service).scopes(scopes()).bearer();
+        assertEveryEndpoint(mayDoEverything, operator, status -> status != 401 && status != 403, "neither 401 nor 403");
     }
 
     private void assertEveryEndpoint(String authorization, Predicate<Integer> expected, String description) {
+        assertEveryEndpoint(authorization, authorization, expected, description);
+    }
+
+    private void assertEveryEndpoint(
+            String authorization, String operator, Predicate<Integer> expected, String description) {
         List<Endpoint> endpoints = endpoints();
         assertThat(endpoints).as("endpoints found").isNotEmpty();
         SoftAssertions.assertSoftly(softly -> {
             for (Endpoint endpoint : endpoints) {
-                softly.assertThat(status(endpoint, authorization))
+                boolean operatorOnly = operatorEndpoints().contains(endpoint.method() + " " + endpoint.path());
+                softly.assertThat(status(endpoint, operatorOnly ? operator : authorization, operatorOnly))
                         .as("%s %s", endpoint.method(), endpoint.path())
                         .matches(expected, description);
             }
@@ -117,15 +130,19 @@ public abstract class EndpointSecurityContractTest {
     }
 
     /** With an id that doesn't exist and without a body, so that nothing happens if it is let through. */
-    private int status(Endpoint endpoint, String authorization) {
+    private int status(Endpoint endpoint, String authorization, boolean operatorOnly) {
         String path = endpoint.path().replaceAll("\\{[^}]+}", UUID.randomUUID().toString());
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .method(endpoint.method(), BodyPublishers.noBody());
         if (authorization != null) {
             request.header("Authorization", authorization);
         }
+        if (operatorOnly) {
+            request.header("X-Tenant-Id", UUID.randomUUID().toString());
+        }
         try {
-            HttpResponse<Void> response = http.send(request.build(), BodyHandlers.discarding());
+            HttpResponse<InputStream> response = http.send(request.build(), BodyHandlers.ofInputStream());
+            response.body().close();
             return response.statusCode();
         } catch (IOException e) {
             throw new UncheckedIOException(e);

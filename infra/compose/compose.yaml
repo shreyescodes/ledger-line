@@ -117,6 +117,7 @@ services:
       # The realm file refers to these.
       PAYMENT_CLIENT_SECRET: ${PAYMENT_CLIENT_SECRET:?copy it from .env.example to .env}
       RECONCILIATION_CLIENT_SECRET: ${RECONCILIATION_CLIENT_SECRET:?copy it from .env.example to .env}
+      DASHBOARD_OPERATOR_PASSWORD: ${DASHBOARD_OPERATOR_PASSWORD:?copy it from .env.example to .env}
       OPERATIONS_CLIENT_SECRET: ${OPERATIONS_CLIENT_SECRET:?copy it from .env.example to .env}
     ports:
       - "127.0.0.1:8180:8080"
@@ -215,6 +216,8 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PAYMENT_LEDGER_URL: http://ledger-service:8080
       PAYMENT_PSP_URL: http://mock-psp:8080
+      PAYMENT_OPS_PROMETHEUS_URL: http://prometheus:9090
+      PAYMENT_OPS_DEMO_ENABLED: ${DASHBOARD_CHAOS_ENABLED:-false}
       PAYMENT_RATELIMIT_REDIS: redis://redis:6379
     secrets:
       - {source: app-db-password, target: PAYMENT_APP_DB_PASSWORD}
@@ -238,6 +241,7 @@ services:
     image: ledgerline/mock-psp:local
     environment:
       <<: *service-settings
+      PSP_CONTROL_ENABLED: "true" # Only the loopback-bound local simulator
       PSP_WEBHOOK_URL: http://payment-service:8080/psp/webhooks
     secrets:
       - {source: psp-webhook-secret, target: PSP_WEBHOOK_SECRET}
@@ -270,6 +274,22 @@ services:
     depends_on:
       database-roles:
         condition: service_completed_successfully
+
+  ops-dashboard:
+    build:
+      context: ../../web/ops-dashboard
+    image: ledgerline/ops-dashboard:local
+    environment:
+      DASHBOARD_PAYMENT_URL: http://payment-service:8080
+      DASHBOARD_LEDGER_URL: http://ledger-service:8080
+      DASHBOARD_RECONCILIATION_URL: http://reconciliation-service:8080
+    ports:
+      - "127.0.0.1:5173:5173"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   notification-service:
     build:
