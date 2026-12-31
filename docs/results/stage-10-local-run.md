@@ -103,7 +103,7 @@ now work that way, and the [comparison](#the-queue-for-credits-compared-in-turns
 The amount of 23 minor units also hides something. Its fee is zero, and with a fee every merchant
 payment of a tenant writes to the same `FEE_REVENUE` account. That one is hot whoever the merchant is,
 and the queue makes all these payments wait for each other
-([ADR-0044](../adr/0044-queue-contending-credits-before-the-database.md)). It is off by default since.
+([ADR-0044](../adr/0044-queue-contending-credits-before-the-database.md)).
 
 ### Row locks
 
@@ -138,6 +138,8 @@ the same offered rate returned 121 successful acknowledgements, with 121
 completed payments, 121 merchant postings and no drops. Both runs are in the table.
 
 ## The queue for credits, compared in turns
+
+The queue was removed after this ([ADR-0044](../adr/0044-queue-contending-credits-before-the-database.md)).
 
 31 December 2026, commit `c1590f3`, [scripts and profiles](../../load-tests/README.md). The same image with the
 queue off and on, eight turns in the order off, on, on, off, off, on, on, off. Each profile ran 20 seconds per

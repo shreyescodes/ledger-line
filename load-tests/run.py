@@ -255,9 +255,8 @@ def run(args):
     ledger_environment = dict(line.split("=", 1) for line in shell(
         ["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", "ledgerline-perf-ledger-service-1"]
     ).splitlines() if "=" in line)
-    admission = json.loads(ledger_environment.get("SPRING_APPLICATION_JSON", "{}"))
     info = {
-        "credit_admission_override": admission.get("ledger", {}).get("posting", {}).get("credit-admission-enabled"),
+        "ledger_settings": json.loads(ledger_environment.get("SPRING_APPLICATION_JSON", "{}")),
         "profile": args.profile,
         "load": PROFILES[args.profile],
         "amount": AMOUNT,

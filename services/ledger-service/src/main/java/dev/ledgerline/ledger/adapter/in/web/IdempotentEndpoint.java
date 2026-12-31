@@ -11,8 +11,6 @@ import dev.ledgerline.ledger.domain.TenantId;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -36,14 +34,12 @@ class IdempotentEndpoint {
 
     private final IdempotentRequests requests;
     private final AuditTrail audit;
-    private final CreditAdmission admission;
     private final JsonMapper json;
     private final JsonMapper canonical;
 
-    IdempotentEndpoint(IdempotentRequests requests, AuditTrail audit, JsonMapper json, CreditAdmission admission) {
+    IdempotentEndpoint(IdempotentRequests requests, AuditTrail audit, JsonMapper json) {
         this.requests = requests;
         this.audit = audit;
-        this.admission = admission;
         this.json = json.rebuild()
                 .addMixIn(ProblemDetail.class, ProblemDetailJacksonMixin.class)
                 .build();
@@ -63,20 +59,13 @@ class IdempotentEndpoint {
      * @param work does the request; may run more than once if it loses a race
      */
     ResponseEntity<byte[]> handle(HttpServletRequest http, TenantId tenant, Object body, Supplier<Result> work) {
-        return handle(http, tenant, body, List.of(), work);
-    }
-
-    ResponseEntity<byte[]> handle(
-            HttpServletRequest http, TenantId tenant, Object body, List<UUID> credits, Supplier<Result> work) {
         IdempotencyKey key = key(http);
         String path = http.getRequestURI();
         RequestFingerprint fingerprint = RequestFingerprint.of(
                 http.getMethod() + " " + path, body == null ? new byte[0] : canonical.writeValueAsBytes(body));
 
-        IdempotentRequests.Reply reply = admission.await(
-                tenant,
-                credits,
-                () -> requests.handle(tenant, key, fingerprint, () -> done(work), refusal -> stored(refusal, path)));
+        IdempotentRequests.Reply reply =
+                requests.handle(tenant, key, fingerprint, () -> done(work), refusal -> stored(refusal, path));
 
         StoredResponse response = reply.response();
         HttpStatus status = HttpStatus.valueOf(response.status());

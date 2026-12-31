@@ -20,7 +20,6 @@ import dev.ledgerline.ledger.domain.TenantId;
 import dev.ledgerline.security.CurrentTenant;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -94,12 +93,7 @@ class LedgerController {
     ResponseEntity<byte[]> post(
             @CurrentTenant UUID tenant, @Valid @RequestBody PostTransactionRequest request, HttpServletRequest http) {
         TenantId tenantId = new TenantId(tenant);
-        return idempotent.handle(
-                http,
-                tenantId,
-                request,
-                request.creditedAccounts(),
-                () -> posted(ledger.post(request.toDraft(tenantId))));
+        return idempotent.handle(http, tenantId, request, () -> posted(ledger.post(request.toDraft(tenantId))));
     }
 
     @PostMapping("/transfers")
@@ -110,7 +104,6 @@ class LedgerController {
                 http,
                 tenantId,
                 request,
-                List.of(request.toAccountId()),
                 () -> posted(ledger.transfer(
                         tenantId,
                         new AccountId(request.fromAccountId()),

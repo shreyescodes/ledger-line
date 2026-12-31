@@ -85,13 +85,6 @@ final class ApiTypes {
             @Size(max = 128) String reference,
             @NotNull @Size(min = 2, max = 50) List<@Valid @NotNull EntryRequest> entries) {
 
-        List<UUID> creditedAccounts() {
-            return entries.stream()
-                    .filter(entry -> entry.side() == Side.CREDIT)
-                    .map(EntryRequest::accountId)
-                    .toList();
-        }
-
         TransactionDraft toDraft(TenantId tenant) {
             return new TransactionDraft(
                     tenant,
