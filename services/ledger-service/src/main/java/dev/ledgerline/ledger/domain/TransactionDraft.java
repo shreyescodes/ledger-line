@@ -37,4 +37,19 @@ public record TransactionDraft(TenantId tenantId, TransactionType type, String r
             }
         });
     }
+
+    /** The same transaction with some of its accounts replaced by one of their parts. */
+    public TransactionDraft onParts(Map<AccountId, AccountId> parts) {
+        if (parts.isEmpty()) {
+            return this;
+        }
+        return new TransactionDraft(
+                tenantId,
+                type,
+                reference,
+                entries.stream()
+                        .map(entry -> new EntryDraft(
+                                parts.getOrDefault(entry.account(), entry.account()), entry.side(), entry.amount()))
+                        .toList());
+    }
 }

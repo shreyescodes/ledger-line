@@ -49,6 +49,7 @@ final class ApiTypes {
             @NotNull @Pattern(regexp = CURRENCY) String currency,
             @Pattern(regexp = OPAQUE_REF) String holderRef) {}
 
+    /** {@code parts} is empty, except for an account for fees that has several balances (ADR-0047). */
     record AccountResponse(
             UUID id,
             AccountType type,
@@ -58,7 +59,8 @@ final class ApiTypes {
             long heldBalance,
             long availableBalance,
             long version,
-            Instant createdAt) {
+            Instant createdAt,
+            List<UUID> parts) {
 
         static AccountResponse of(AccountView view) {
             return new AccountResponse(
@@ -70,7 +72,8 @@ final class ApiTypes {
                     view.balance().held(),
                     view.balance().available().amount(),
                     view.balance().version(),
-                    view.account().createdAt());
+                    view.account().createdAt(),
+                    view.parts().stream().map(AccountId::value).toList());
         }
     }
 

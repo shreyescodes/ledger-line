@@ -31,6 +31,14 @@ public enum AccountType {
         return this != CUSTOMER_WALLET && this != MERCHANT;
     }
 
+    /**
+     * Whether the account can have parts that share the work (ADR-0047). Only where nobody waits for
+     * the balance: it has no lower limit and doesn't have to come back to zero.
+     */
+    public boolean canHaveParts() {
+        return this == FEE_REVENUE;
+    }
+
     public int normalSign() {
         return category.normalSign();
     }

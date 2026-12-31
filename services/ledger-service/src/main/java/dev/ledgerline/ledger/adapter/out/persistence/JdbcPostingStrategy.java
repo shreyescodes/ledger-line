@@ -15,7 +15,7 @@ import dev.ledgerline.ledger.domain.TransactionDraft;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -70,23 +70,26 @@ abstract class JdbcPostingStrategy implements PostingStrategy {
 
     @Override
     public final PostedTransaction post(TransactionDraft draft) {
-        return post(draft, balances -> PostingRules.plan(draft, balances));
+        return post(draft, null, PostingRules::plan);
     }
 
     @Override
     public final PostedTransaction postCapture(Hold hold, TransactionDraft draft) {
-        return post(draft, balances -> PostingRules.planCapture(hold, draft, balances));
+        return post(draft, hold.accountId(), (actual, balances) -> PostingRules.planCapture(hold, actual, balances));
     }
 
     private PostedTransaction post(
-            TransactionDraft draft, Function<Map<AccountId, AccountBalance>, PostingPlan> rules) {
+            TransactionDraft draft,
+            AccountId held,
+            BiFunction<TransactionDraft, Map<AccountId, AccountBalance>, PostingPlan> rules) {
         PostingSql.Identity identity = sql.newIdentity(draft);
         return inTransaction(() -> {
-            Map<AccountId, AccountBalance> read = sql.balances(draft, lockBalances);
-            PostingPlan plan = rules.apply(read);
+            PostingSql.Touched touched = sql.balances(draft, identity, held, lockBalances);
+            Map<AccountId, AccountBalance> read = touched.balances();
+            PostingPlan plan = rules.apply(touched.draft(), read);
             // Balances first: whoever moves a balance row owns the next sequence numbers on it.
             writeBalances(plan, read, identity);
-            PostedTransaction posted = sql.insert(draft, plan, identity);
+            PostedTransaction posted = sql.insert(touched.draft(), plan, identity);
             // Here, so that no posting can forget it, and after the balances are locked or written, so
             // that an account's events are in the order of its entries.
             events.transactionPosted(posted, types(read));

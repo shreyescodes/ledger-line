@@ -24,7 +24,19 @@ public interface AccountStore {
 
     Optional<Account> find(TenantId tenant, AccountId account);
 
-    /** The tenant's only account of a system type in this currency. */
+    /**
+     * Stores a further part of an account (ADR-0047), with its zero opening balance.
+     *
+     * @param first the account it is a part of
+     * @param number from 1; the first account itself is number 0
+     * @return false if the account already has this part
+     */
+    boolean createPart(Account part, AccountId first, int number);
+
+    /** The balance of an account and those of its parts, in the order of their numbers. */
+    List<AccountBalance> balances(TenantId tenant, AccountId account);
+
+    /** The tenant's only account of a system type in this currency. If it has parts, the first. */
     Optional<Account> findSystem(TenantId tenant, AccountType type, CurrencyCode currency);
 
     List<Account> findAll(TenantId tenant, Collection<AccountId> accounts);

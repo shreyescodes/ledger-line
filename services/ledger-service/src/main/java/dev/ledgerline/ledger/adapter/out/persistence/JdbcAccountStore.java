@@ -35,22 +35,38 @@ class JdbcAccountStore implements AccountStore {
     @Override
     @Transactional
     public void create(Account account) {
+        String unlessThere = "(tenant_id, type, currency)"
+                + " WHERE type NOT IN ('CUSTOMER_WALLET', 'MERCHANT') AND part_of IS NULL";
+        if (!insert(account, null, null, unlessThere)) {
+            throw new SystemAccountExistsException(account.type(), account.currency());
+        }
+    }
+
+    @Override
+    @Transactional
+    public boolean createPart(Account part, AccountId first, int number) {
+        return insert(part, first.value(), number, "(part_of, part) WHERE part_of IS NOT NULL");
+    }
+
+    /** @param conflict the unique index that says whether the account is there already */
+    private boolean insert(Account account, UUID partOf, Integer part, String conflict) {
         Timestamp createdAt = Timestamp.from(account.createdAt());
         int created = jdbc.sql("""
-                        INSERT INTO account (id, tenant_id, type, currency, holder_ref, created_at)
-                        VALUES (:id, :tenant, :type, :currency, :holderRef, :createdAt)
-                        ON CONFLICT (tenant_id, type, currency)
-                            WHERE type NOT IN ('CUSTOMER_WALLET', 'MERCHANT') DO NOTHING
-                        """)
+                        INSERT INTO account (id, tenant_id, type, currency, holder_ref, created_at, part_of, part)
+                        VALUES (:id, :tenant, :type, :currency, :holderRef, :createdAt, :partOf, :part)
+                        ON CONFLICT %s DO NOTHING
+                        """.formatted(conflict))
                 .param("id", account.id().value())
                 .param("tenant", account.tenantId().value())
                 .param("type", account.type().name())
                 .param("currency", account.currency().code())
                 .param("holderRef", account.holderRef())
                 .param("createdAt", createdAt)
+                .param("partOf", partOf)
+                .param("part", part)
                 .update();
         if (created == 0) {
-            throw new SystemAccountExistsException(account.type(), account.currency());
+            return false;
         }
         jdbc.sql("""
                         INSERT INTO account_balance
@@ -64,6 +80,16 @@ class JdbcAccountStore implements AccountStore {
                 .param("nonNegative", account.type().nonNegative())
                 .param("updatedAt", createdAt)
                 .update();
+        return true;
+    }
+
+    @Override
+    public List<AccountBalance> balances(TenantId tenant, AccountId account) {
+        return jdbc.sql(BalanceRows.SELECT + "AND (a.id = :id OR a.part_of = :id) ORDER BY a.part NULLS FIRST")
+                .param("tenant", tenant.value())
+                .param("id", account.value())
+                .query(BalanceRows::map)
+                .list();
     }
 
     @Override
@@ -80,7 +106,7 @@ class JdbcAccountStore implements AccountStore {
         if (!type.system()) {
             throw new IllegalArgumentException(type + " isn't a system account type");
         }
-        return jdbc.sql(SELECT_ACCOUNT + "AND type = :type AND currency = :currency")
+        return jdbc.sql(SELECT_ACCOUNT + "AND type = :type AND currency = :currency AND part_of IS NULL")
                 .param("tenant", tenant.value())
                 .param("type", type.name())
                 .param("currency", currency.code())
