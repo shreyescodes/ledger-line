@@ -37,6 +37,7 @@ import dev.ledgerline.payment.application.UnknownPayments;
 import dev.ledgerline.payment.application.WebhookEvents;
 import dev.ledgerline.payment.application.WebhookService;
 import dev.ledgerline.tenancy.config.TenancyConfiguration;
+import io.micrometer.observation.ObservationPredicate;
 import java.time.Clock;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -50,6 +51,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.server.observation.ServerRequestObservationContext;
 import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -62,6 +64,16 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 class PaymentConfiguration {
 
     static final String WORKERS = "paymentWorkers";
+
+    /**
+     * The dashboard's live feed lasts as long as somebody watches. Counted as a request, it would be a
+     * slow one several times a minute for each open dashboard, and page somebody (SLO payment-api-fast).
+     */
+    @Bean
+    ObservationPredicate theFeedIsNoRequest() {
+        return (_, context) -> !(context instanceof ServerRequestObservationContext request
+                && request.getCarrier().getRequestURI().equals("/v1/payments/feed"));
+    }
 
     @Bean
     IdGenerator idGenerator(Clock clock) {

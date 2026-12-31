@@ -30,7 +30,9 @@ writing to the browser. The server bounds concurrent streams, closes each
 stream after a short interval, and checks token lifetime before writing data.
 The browser reconnects with a current bearer token. This approach keeps
 the feed independent of Kafka and gives each replica the same source of
-truth. One database read per open feed per refresh is a cost to revisit
+truth. A stream isn't counted as a request and has no trace: it takes as long
+as somebody watches, and one open dashboard would otherwise use up the budget
+of the SLO `payment-api-fast` and page somebody. One database read per open feed per refresh is a cost to revisit
 before exposing the console to a large operator population.
 
 ## References
