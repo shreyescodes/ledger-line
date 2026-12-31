@@ -2,8 +2,10 @@
 
 What protects what in Ledgerline, where to find it, and what isn't protected. The
 decisions behind it are in ADRs [0028](adr/0028-postgres-keeps-tenants-apart.md) to
-[0032](adr/0032-rate-limits-in-redis.md), and
-[0035](adr/0035-signed-webhooks-to-merchants.md) for webhooks.
+[0032](adr/0032-rate-limits-in-redis.md),
+[0035](adr/0035-signed-webhooks-to-merchants.md) for webhooks, and
+[0042](adr/0042-dashboard-sessions-and-live-updates.md) and
+[0043](adr/0043-operator-telemetry-and-demo-controls.md) for the dashboard.
 
 ## The way of a request
 
@@ -31,6 +33,7 @@ it is merged.
 | payment-service | `ledger:*`, `tenants:act` | the ledger, for any tenant |
 | reconciliation-service | `ledger:*`, `payments:read`, `payments:settle`, `tenants:act`; one token for each service | the ledger and payment-service, for any tenant |
 | Operators and our scripts | `reconciliation:*`, `ledger:*`, `payments:read`, `tenants:act` | everything except paying, settling and webhooks |
+| A person at the dashboard | signed in with PKCE, role `dashboard-operator`; `payments:read`, `payments:write`, `ledger:read`, `reconciliation:read`, `reconciliation:resolve`, `ops:monitor`, `ops:chaos`, `tenants:act` | payments, books and breaks of any tenant, and test payments. The chaos switch only where `payment.ops.demo-enabled` is set |
 | The PSP | none; its webhooks are signed ([ADR-0022](adr/0022-psp-webhooks-and-chargebacks.md)) | `POST /psp/webhooks` |
 
 In the database each service has three roles
@@ -38,12 +41,17 @@ In the database each service has three roles
 migrations, the app role works for one tenant at a time, and the jobs role may look
 across tenants but change almost nothing.
 
+The dashboard's client in Keycloak is public, since a page can't keep a secret, and
+anybody in the realm may sign in through it. So its tokens count only with the role
+`dashboard-operator`, which `CallerFilter` checks in every service. The page's server
+passes on `/v1/` of three services and nothing else. The audit log names the person.
+
 ## OWASP API Security Top 10 (2023)
 
 | Risk | What we do | Checked by |
 |---|---|---|
 | **1. Broken object level authorization** | The tenant comes from the token. Row-level security applies to every query. Another tenant's payment is a `404`, like one that doesn't exist | `TenantIsolationIntegrationTest` in each service, `BuggyQueryIntegrationTest` |
-| **2. Broken authentication** | Signature, issuer, audience and lifetime of every token. Tokens live for five minutes. Each is for one service | `ApiSecurityTest`, `IdentityProviderOutageTest` |
+| **2. Broken authentication** | Signature, issuer, audience and lifetime of every token. Tokens live for five minutes. Each is for one service, except the dashboard's, which is for three | `ApiSecurityTest`, `IdentityProviderOutageTest` |
 | **3. Broken object property level authorization** | Requests and responses are their own types with only the fields meant for the caller, never database rows | review |
 | **4. Unrestricted resource consumption** | Rate limit per tenant, limits on body, page and transaction size, time limits on calls to other services, a bulkhead for the PSP | `RedisRateLimiterTest`, `RateLimitIntegrationTest`, `ApiSecurityTest` |
 | **5. Broken function level authorization** | A scope for each endpoint; without a rule it is closed | `EndpointSecurityIntegrationTest` calls every endpoint of a service without a token, with one for another service, and without scopes |
@@ -70,6 +78,10 @@ Known, and accepted for now:
 
 - **`tenants:act` is the key to everything.** Whoever has the secret of
   payment-service or of our scripts can act for every tenant.
+- **There is one kind of operator.** Whoever may look at the dashboard may also resolve
+  breaks and make test payments, for every tenant.
+- **The dashboard's tokens lie in the browser tab's storage**, where any script of the page
+  could read them. The page runs only its own scripts, by its content security policy.
 - **A stolen token works until it expires**, up to five minutes and one more for clocks
   that disagree. Nothing checks for revoked tokens.
 - **SQL injection would get around row-level security**, because injected SQL can set

@@ -21,6 +21,9 @@ To turn on the chaos panel for a local simulation, run
 `DASHBOARD_CHAOS_ENABLED=true make up`. The control applies to the whole
 mock PSP, and the default dashboard setup has it disabled.
 
+In the container nginx serves the built files and passes the public API on, see
+[nginx/](nginx) and [ADR-0042](../../docs/adr/0042-dashboard-sessions-and-live-updates.md).
+
 For frontend development, stop the Compose `ops-dashboard` container and
 run these commands in this directory. Keep the Compose backend online.
 

@@ -13,6 +13,14 @@ rules. Tokens issued to `ops-dashboard` also need the signed
 under the existing `tenants:act` scope. The SPA clears cached query data
 when the tenant changes or the session ends.
 
+In a container, nginx serves the built files and passes `/api/<service>/v1/`
+on to the services, so page and API have one origin and no service has to
+allow requests from other sites. Nothing else is passed on, `/actuator` in
+particular. A content security policy lets the page run its own scripts only,
+and talk to its own origin and Keycloak only, because the tokens lie in tab
+storage where any script of the page could read them. The image has no Node:
+`vite preview` isn't meant for production, and npm came with 29 known holes.
+
 The checked-in OpenAPI contract covers browser routes through a same-origin
 proxy. It generates TypeScript types for the fetch client, while the
 individual Spring services continue to own their application APIs. Changing

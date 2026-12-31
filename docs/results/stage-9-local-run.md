@@ -78,3 +78,33 @@ the affected module builds and passed the PSP restart test on its own:
 PspFailureTest > paymentsWaitWhileThePspIsDown() PASSED
 BUILD SUCCESSFUL in 29s
 ```
+
+## Review, later the same day
+
+The first full build of this stage, on the branch of Stage 10 with these fixes merged, was
+`./gradlew --max-workers=2 build` on the same laptop, with the local stack running beside it:
+
+```text
+BUILD SUCCESSFUL in 8m 5s
+108 classes (30 run now), 1083 tests, 0 failures, 0 errors, 0 skipped
+```
+
+The other classes came from Gradle's cache, because nothing they depend on had changed. The review found:
+
+| Found | Shown by | Now |
+| --- | --- | --- |
+| The dashboard's server passed on `/api/payment/v1/../actuator/prometheus`: 187 KB of metrics without a token | `curl --path-as-is` | `404`, checked by the smoke test |
+| Its image had 42 high findings with a fix, 29 of them in npm. The image scan in CI would have failed | Trivy 0.76.2 | nginx instead of `vite preview`: no findings, 35 MB instead of 669 MB |
+| The live feed counted as a slow request. One open dashboard next to 30 payments a minute fired `SloBurns`, which pages somebody | `promtool test rules` with that traffic | not counted, `DashboardIntegrationTest` |
+| `V12` added an index that `UNIQUE (tenant_id, id)` already is | `EXPLAIN` | dropped by `V13` |
+
+The browser demo passed against the new image, with the services of the first run:
+
+```text
+  ✓  1 e2e/demo.spec.ts:23:1 › an operator follows a live payment, checks the books, and resolves a settlement break (5.8s)
+  1 passed (9.9s)
+```
+
+Not checked: the smoke test as a whole with the new image, and CI, which hasn't seen this stage yet.
+Nothing notices yet when a service's answers and `openapi.yaml` drift apart. On this day they matched for
+seven of the read endpoints.
