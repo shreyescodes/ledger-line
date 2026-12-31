@@ -4,7 +4,7 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 10, local performance. The ledger posts double-entry transactions with
+**Status:** Stage 10, performance. The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
@@ -359,8 +359,8 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
 | 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | done (`v0.8`) |
-| 9 | Ops dashboard (React + TypeScript) | [Local acceptance run](docs/results/stage-9-local-run.md) |
-| 10 | Performance (k6, hot-account admission queue) | [Local acceptance run](docs/results/stage-10-local-run.md) |
+| 9 | Ops dashboard (React + TypeScript) | done (`v0.9`) |
+| 10 | Performance (k6, hot-account fix) | in progress |
 | 11 | AWS deployment (Terraform, ECS, RDS) | |
 | 12 | Chaos experiments and postmortems | |
 | 13 | Packaging: README, ADRs, runbooks, demo | |
@@ -387,7 +387,7 @@ it ran on.
 | 8 approvals, 8 declines and the expiry job hit one collect request at once, 40 times; in 26 of them its time also runs out | exactly one outcome each time (4 approved, 16 declined, 20 expired), a payment only when approved | [local run](docs/results/stage-5b-local-run.md) |
 | notification-service killed 4 times with `SIGKILL` while merchants' servers fail | 240 payments, every one reached its merchant; 11 webhooks came twice, with the same id and body | [local run](docs/results/stage-5b-local-run.md) |
 | 13 faults injected at random, one at a time, and one round without any; diagnosed from the dashboards alone | 14 of 14 right, 13 of them blind; 1 min 17 s to 1 min 52 s after the fault, 7 min to be sure that there was none | [local run](docs/results/stage-8-local-run.md) |
-| Hot merchant, before and after a queue for credits in ledger-service | no verdict yet: one run of 12 s each, and the same code differed by a factor of 2 to 9 between runs. Only the row-lock waits in Postgres are clearly gone (89 samples, then none) | [k6 runs](docs/results/stage-10-local-run.md#what-these-runs-dont-show) |
+| Hot merchant, before and after a queue for credits in ledger-service (off by default) | no verdict yet: one run of 12 s each, and the same code differed by a factor of 2 to 9 between runs. Only the row-lock waits in Postgres are clearly gone (89 samples, then none) | [k6 runs](docs/results/stage-10-local-run.md#what-these-runs-dont-show) |
 | Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 | Posting throughput after adding tenant isolation | probably 15 to 20% lower; a first hint from a series cut short, on a warm laptop | [benchmark](docs/results/stage-7-isolation-cost.md) |
 
@@ -413,6 +413,8 @@ it is not a production capacity figure. Acceptance evidence so far:
   [cost of tenant isolation](docs/results/stage-7-isolation-cost.md)
 - Stage 8: [CI run](docs/results/stage-8-ci.md) and
   [local run](docs/results/stage-8-local-run.md) with the fault drill
+- Stage 9: [CI run](docs/results/stage-9-ci.md) and
+  [local run](docs/results/stage-9-local-run.md)
 
 ## Repository layout
 
@@ -428,5 +430,7 @@ e2e-tests/     failure and crash tests against the real service jars
 infra/         compose (local stack, dashboards, alerts, traces), docker (service image)
 docs/          adr, results, runbooks (later: postmortems, diagrams)
 tools/         domain-check, check-event-schemas.sh, check-alerts.sh
-web/, load-tests/, chaos/, infra/terraform   arrive in later stages
+web/           ops-dashboard (React)
+load-tests/    k6 profiles, and a script that compares two versions in turns
+chaos/, infra/terraform   arrive in later stages
 ```
