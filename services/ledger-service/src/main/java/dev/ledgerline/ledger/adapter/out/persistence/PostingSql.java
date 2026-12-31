@@ -15,7 +15,6 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,81 +70,39 @@ class PostingSql {
         return byId;
     }
 
-    /** Flushes an ordered-lock posting in one statement while the balance rows are locked. */
-    PostedTransaction writeLocked(TransactionDraft draft, PostingPlan plan, Identity identity) {
-        return insertPosting(draft, plan, identity, true);
-    }
-
-    /** Inserts the transaction row and its entries after a strategy has written the balances. */
+    /** Inserts the transaction row and its entries. */
     PostedTransaction insert(TransactionDraft draft, PostingPlan plan, Identity identity) {
-        return insertPosting(draft, plan, identity, false);
-    }
-
-    private PostedTransaction insertPosting(
-            TransactionDraft draft, PostingPlan plan, Identity identity, boolean writeLockedBalances) {
         Timestamp recordedAt = Timestamp.from(identity.recordedAt());
-        UUID tenant = draft.tenantId().value();
-        List<Object> args = new ArrayList<>();
-        String balances = "";
-        String requireBalances = "";
-        if (writeLockedBalances) {
-            // All target rows were locked in order by balances(). A missing update must prevent a posting.
-            String rows = parameterRows(plan.newBalances().size(), "(?::uuid, ?::bigint, ?::bigint, ?::bigint)");
-            balances = """
-                    changed_balances AS (
-                        UPDATE account_balance AS b
-                        SET raw_balance = next.raw, held = next.held, version = next.version, updated_at = ?
-                        FROM (VALUES %s) AS next(account_id, raw, held, version)
-                        WHERE b.account_id = next.account_id AND b.tenant_id = ?
-                        RETURNING b.account_id
-                    ),
-                    """.formatted(rows);
-            requireBalances = "WHERE (SELECT count(*) FROM changed_balances) = ?";
-            args.add(recordedAt);
-            for (AccountBalance balance : plan.newBalances().values()) {
-                Collections.addAll(args, balance.accountId().value(), balance.raw(), balance.held(), balance.version());
-            }
-            args.add(tenant);
-        }
-        Collections.addAll(
-                args, identity.transactionId().value(), tenant, draft.type().name(), draft.reference(), recordedAt);
-        if (writeLockedBalances) {
-            args.add(plan.newBalances().size());
-        }
-
+        template.update(
+                "INSERT INTO ledger_transaction (id, tenant_id, type, reference, recorded_at) VALUES (?, ?, ?, ?, ?)",
+                identity.transactionId().value(),
+                draft.tenantId().value(),
+                draft.type().name(),
+                draft.reference(),
+                recordedAt);
+        List<Object[]> rows = new ArrayList<>();
         List<PostedEntry> posted = new ArrayList<>();
         for (int i = 0; i < plan.entries().size(); i++) {
             PostingPlan.PlannedEntry planned = plan.entries().get(i);
             EntryDraft entry = planned.draft();
             EntryId entryId = identity.entryIds().get(i);
             Money amount = entry.amount();
-            Collections.addAll(
-                    args,
-                    entryId.value(),
-                    entry.account().value(),
-                    amount.currency().code(),
-                    entry.side().name(),
-                    amount.amount(),
-                    planned.accountSeq());
+            rows.add(new Object[] {
+                entryId.value(),
+                draft.tenantId().value(),
+                identity.transactionId().value(),
+                entry.account().value(),
+                amount.currency().code(),
+                entry.side().name(),
+                amount.amount(),
+                planned.accountSeq()
+            });
             posted.add(new PostedEntry(entryId, entry.account(), entry.side(), amount, planned.accountSeq()));
         }
-        String rows = parameterRows(posted.size(), "(?::uuid, ?::uuid, ?::char(3), ?::text, ?::bigint, ?::bigint)");
-        int inserted = template.update("""
-                WITH %s
-                posted AS (
-                    INSERT INTO ledger_transaction (id, tenant_id, type, reference, recorded_at)
-                    SELECT ?::uuid, ?::uuid, ?::text, ?::text, ?::timestamptz
-                    %s
-                    RETURNING id, tenant_id
-                )
-                INSERT INTO entry (id, tenant_id, transaction_id, account_id, currency, side, amount, account_seq)
-                SELECT next.id, posted.tenant_id, posted.id, next.account_id, next.currency,
-                       next.side, next.amount, next.account_seq
-                FROM posted CROSS JOIN (VALUES %s) AS next(id, account_id, currency, side, amount, account_seq)
-                """.formatted(balances, requireBalances, rows), args.toArray());
-        if (inserted != posted.size()) {
-            throw new IllegalStateException("a posting lost a balance row before writing its entries");
-        }
+        template.batchUpdate(
+                "INSERT INTO entry (id, tenant_id, transaction_id, account_id, currency, side, amount, account_seq)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                rows);
         return new PostedTransaction(
                 identity.transactionId(),
                 draft.tenantId(),
@@ -153,10 +110,6 @@ class PostingSql {
                 draft.reference(),
                 identity.recordedAt(),
                 posted);
-    }
-
-    private static String parameterRows(int count, String pattern) {
-        return String.join(", ", Collections.nCopies(count, pattern));
     }
 
     /** Writes new balances without conditions: the caller already holds the rows' locks. */

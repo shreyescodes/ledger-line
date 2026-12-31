@@ -48,4 +48,3 @@ New ADRs start from [template.md](template.md).
 | [0041](0041-recent-payments-for-operators.md) | Recent payments use tenant-scoped cursor pages | Accepted | 9 |
 | [0042](0042-dashboard-sessions-and-live-updates.md) | Browser operator login and payment snapshots | Accepted | 9 |
 | [0043](0043-operator-telemetry-and-demo-controls.md) | Operator telemetry and demo controls use server-side allowlists | Accepted | 9 |
-| [0044](0044-batch-the-posting-while-balances-are-locked.md) | Batch the posting while balances are locked | Accepted | 10 |

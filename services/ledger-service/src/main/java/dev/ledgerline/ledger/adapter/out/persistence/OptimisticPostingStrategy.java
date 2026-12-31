@@ -5,9 +5,7 @@ import dev.ledgerline.ledger.application.PostingOptions;
 import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
-import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.PostingPlan;
-import dev.ledgerline.ledger.domain.TransactionDraft;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -41,11 +39,7 @@ class OptimisticPostingStrategy extends JdbcPostingStrategy {
     }
 
     @Override
-    PostedTransaction write(
-            TransactionDraft draft,
-            PostingPlan plan,
-            Map<AccountId, AccountBalance> read,
-            PostingSql.Identity identity) {
+    void writeBalances(PostingPlan plan, Map<AccountId, AccountBalance> read, PostingSql.Identity identity) {
         // A lost race shows up here (and is retried), before any entry claims a sequence number
         // that someone else already holds.
         for (AccountBalance balance : plan.newBalances().values()) {
@@ -54,6 +48,5 @@ class OptimisticPostingStrategy extends JdbcPostingStrategy {
                         "balance of " + balance.accountId() + " changed after it was read");
             }
         }
-        return sql.insert(draft, plan, identity);
     }
 }
