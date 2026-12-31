@@ -1,6 +1,6 @@
 # ADR-0044: Queue contending credits before the database
 
-- **Status:** Accepted
+- **Status:** Proposed. The runs so far [don't show a gain](../results/stage-10-local-run.md#what-these-runs-dont-show)
 - **Date:** 2026-12-31
 - **Stage:** 10
 

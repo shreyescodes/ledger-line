@@ -387,7 +387,7 @@ it ran on.
 | 8 approvals, 8 declines and the expiry job hit one collect request at once, 40 times; in 26 of them its time also runs out | exactly one outcome each time (4 approved, 16 declined, 20 expired), a payment only when approved | [local run](docs/results/stage-5b-local-run.md) |
 | notification-service killed 4 times with `SIGKILL` while merchants' servers fail | 240 payments, every one reached its merchant; 11 webhooks came twice, with the same id and body | [local run](docs/results/stage-5b-local-run.md) |
 | 13 faults injected at random, one at a time, and one round without any; diagnosed from the dashboards alone | 14 of 14 right, 13 of them blind; 1 min 17 s to 1 min 52 s after the fault, 7 min to be sure that there was none | [local run](docs/results/stage-8-local-run.md) |
-| Hot merchant, same ledger image with the credit queue off and on | End-to-end p95 fell from 1,181 ms to 342 ms at about 18 payments/s. In the direct hot probe, sampled PostgreSQL row-lock waits fell from 89 to zero | [k6 run](docs/results/stage-10-local-run.md) |
+| Hot merchant, before and after a queue for credits in ledger-service | no verdict yet: one run of 12 s each, and the same code differed by a factor of 2 to 9 between runs. Only the row-lock waits in Postgres are clearly gone (89 samples, then none) | [k6 runs](docs/results/stage-10-local-run.md#what-these-runs-dont-show) |
 | Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 | Posting throughput after adding tenant isolation | probably 15 to 20% lower; a first hint from a series cut short, on a warm laptop | [benchmark](docs/results/stage-7-isolation-cost.md) |
 

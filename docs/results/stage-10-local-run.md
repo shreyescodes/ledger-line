@@ -69,6 +69,38 @@ BUILD SUCCESSFUL in 2m 11s
 | queue-on | `ledger-hot` [raw](stage-10/queue-on/ledger-hot/report.json) | 1,697.3 | 4,764.6 | 5,005.2 | 160.8 | 0.0% | 711 | 51.0% |
 | queue-on retry | `slow-psp` [raw](stage-10/queue-on-retry/slow-psp/report.json) | 264.2 | 1,044.0 | 1,352.7 | 10.1 | 0.0% | 0 | 43.0% |
 
+### What these runs don't show
+
+They don't show that the queue makes payments faster. With the queue off, the ledger runs the same code
+as the baseline, so those two should agree. They don't:
+
+| Same code, p95 | Baseline, 06:52 UTC | Queue off, 07:05 UTC | Factor |
+| --- | ---: | ---: | ---: |
+| `hot-account` | 502 ms | 1,181 ms | 2.4 |
+| `ledger-hot` | 544 ms | 4,717 ms | 8.7 |
+
+So chance alone moved these numbers by a factor of 2 to 9. The gain on `hot-account` with the queue on is
+a factor of 3.5, which is inside that range, and `ledger-hot` didn't gain. Against the baseline, the version with the queue was slower in four of the six profiles, and it
+dropped 711 iterations of `ledger-hot` where the baseline dropped none:
+
+| p95 | Baseline | Queue on |
+| --- | ---: | ---: |
+| `steady` | 203 ms | 1,019 ms |
+| `duplicates` | 234 ms | 124 ms |
+| `hot-account` | 502 ms | 342 ms |
+| `slow-psp` | 358 ms | 12,001 ms, then 1,044 ms in a second run |
+| `ledger-distributed` | 33 ms | 720 ms |
+| `ledger-hot` | 544 ms | 4,765 ms |
+
+Either the laptop was busier later on, or the queue costs more than it saves. One run of 12 s per
+profile can't tell which. The SQL batch was rejected on the same thin evidence. To settle it: several
+runs of each version in turns, longer than a minute, with nothing else running.
+
+The amount of 23 minor units also hides something. Its fee is zero, and with a fee every merchant
+payment of a tenant writes to the same `FEE_REVENUE` account. That one is hot whoever the merchant is.
+
+### Row locks
+
 The same-image comparison uses ledger row-lock observations for PostgreSQL
 `tuple` and `transactionid` waits, summed across the periodic samples.
 
