@@ -7,6 +7,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Collection;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -24,6 +26,11 @@ public final class CallerFilter extends OncePerRequestFilter {
     static final String CALLER = Caller.class.getName();
 
     private static final String TENANT_CLAIM = "tenant_id";
+    private static final String DASHBOARD = "ops-dashboard";
+    private static final String ROLES_CLAIM = "ledgerline_roles";
+    private static final String OPERATOR = "dashboard-operator";
+    private static final String VIEWER = "dashboard-viewer";
+    private static final Set<String> READING = Set.of("GET", "HEAD");
 
     private final SecurityProblems problems;
 
@@ -39,12 +46,8 @@ public final class CallerFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
             return;
         }
-        // The public browser client can be used by any realm user to sign in. Only operators may call APIs.
-        if ("ops-dashboard".equals(token.getToken().getClaimAsString("azp"))) {
-            Object roles = token.getToken().getClaim("ledgerline_roles");
-            if (!(roles instanceof Collection<?> assigned) || !assigned.contains("dashboard-operator")) {
-                throw new AccessDeniedException("the dashboard requires an operator role");
-            }
+        if (DASHBOARD.equals(token.getToken().getClaimAsString("azp"))) {
+            checkRole(token.getToken(), request.getMethod());
         }
         UUID named;
         try {
@@ -68,6 +71,23 @@ public final class CallerFilter extends OncePerRequestFilter {
         }
         request.setAttribute(CALLER, caller(token.getToken(), tenant, own != null));
         inScopeOf(tenant, request, response, chain);
+    }
+
+    /**
+     * Any user of the realm can sign in at the dashboard, and gets all its scopes. What they may do
+     * depends on their role: everything there, only look, or nothing (ADR-0045).
+     */
+    private static void checkRole(Jwt token, String method) {
+        Collection<?> roles = token.getClaim(ROLES_CLAIM) instanceof Collection<?> assigned ? assigned : List.of();
+        if (roles.contains(OPERATOR)) {
+            return;
+        }
+        if (!roles.contains(VIEWER)) {
+            throw new AccessDeniedException("the dashboard requires the role " + OPERATOR + " or " + VIEWER);
+        }
+        if (!READING.contains(method)) {
+            throw new AccessDeniedException("the role " + VIEWER + " may only look");
+        }
     }
 
     private void refuse(HttpServletRequest request, HttpServletResponse response, String why) throws IOException {
