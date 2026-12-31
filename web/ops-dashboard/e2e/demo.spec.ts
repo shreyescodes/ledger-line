@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 const local = fileURLToPath(
   new URL('../../../infra/compose/', import.meta.url),
@@ -15,10 +15,20 @@ test.beforeAll(() => {
     }),
   );
 });
-const password = readFileSync(local + '.env', 'utf8').match(
-  /^DASHBOARD_OPERATOR_PASSWORD=(.*)$/m,
-)?.[1];
-if (!password) throw new Error('Local operator password missing. Run make up.');
+const env = readFileSync(local + '.env', 'utf8');
+function passwordOf(role: 'OPERATOR' | 'VIEWER') {
+  const line = new RegExp(`^DASHBOARD_${role}_PASSWORD=(.+)$`, 'm').exec(env);
+  if (!line) throw new Error(`Local ${role} password missing. Run make up.`);
+  return line[1];
+}
+async function signIn(page: Page, username: string, password: string) {
+  await page.getByRole('button', { name: 'Sign in with Keycloak' }).click();
+  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Tenant ID' }).fill(demo.tenant);
+  await page.getByRole('button', { name: 'Open tenant' }).click();
+}
 
 test('an operator follows a live payment, checks the books, and resolves a settlement break', async ({
   page,
@@ -33,21 +43,28 @@ test('an operator follows a live payment, checks the books, and resolves a settl
           '/protocol/openid-connect/auth',
         ),
       );
-      await page.getByRole('button', { name: 'Sign in with Keycloak' }).click();
+      await signIn(page, 'operator', passwordOf('OPERATOR'));
       expect(
         new URL((await authorization).url()).searchParams.get(
           'code_challenge_method',
         ),
       ).toBe('S256');
-      await page.getByLabel('Username', { exact: true }).fill('operator');
-      await page.getByLabel('Password', { exact: true }).fill(password ?? '');
-      await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-      await page.getByRole('textbox', { name: 'Tenant ID' }).fill(demo.tenant);
-      await page.getByRole('button', { name: 'Open tenant' }).click();
       await expect(
         page.getByRole('status').filter({ hasText: 'Live' }),
       ).toBeVisible();
       await expect(page.getByRole('link', { name: demo.topup })).toBeVisible();
+    });
+
+    await test.step('filter the payments by status', async () => {
+      const status = page.getByRole('combobox', { name: 'Status' });
+      await status.selectOption('FAILED');
+      await expect(
+        page.getByText('No payments with this status.'),
+      ).toBeVisible();
+      await status.selectOption('COMPLETED');
+      await expect(page.getByRole('link', { name: demo.topup })).toBeVisible();
+      await status.selectOption('');
+      await expect(page.getByText('Live', { exact: true })).toBeVisible();
     });
 
     await test.step('inspect the saga and the tenant ledger', async () => {
@@ -151,4 +168,38 @@ test('an operator follows a live payment, checks the books, and resolves a settl
   } finally {
     await request.put(faults, { data: {} });
   }
+});
+
+test('a viewer sees the same data, and the services refuse their writes', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const authorized = page.waitForRequest(
+    (request) => !!request.headers()['x-tenant-id'],
+  );
+  await signIn(page, 'viewer', passwordOf('VIEWER'));
+  await expect(page.getByRole('link', { name: demo.topup })).toBeVisible();
+  await expect(page.getByText('viewer · read-only')).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Idempotency tester' }),
+  ).toHaveCount(0);
+
+  // The page only hides the buttons. What counts is that the token itself can't write.
+  const { authorization, 'x-tenant-id': tenant } = (await authorized).headers();
+  const headers = { Authorization: authorization, 'X-Tenant-Id': tenant };
+  const read = await page.request.get('/api/payment/v1/payments/recent', {
+    headers,
+  });
+  expect(read.status()).toBe(200);
+  const write = await page.request.post('/api/payment/v1/payments', {
+    headers: { ...headers, 'Idempotency-Key': crypto.randomUUID() },
+    data: {
+      type: 'P2P',
+      payerAccountId: demo.payer,
+      payeeAccountId: demo.payee,
+      amount: 100,
+      currency: 'INR',
+    },
+  });
+  expect(write.status()).toBe(403);
 });
