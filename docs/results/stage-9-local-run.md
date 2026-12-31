@@ -81,8 +81,9 @@ BUILD SUCCESSFUL in 29s
 
 ## Review, later the same day
 
-The first full build of this stage, on the branch of Stage 10 with these fixes merged, was
-`./gradlew --max-workers=2 build` on the same laptop, with the local stack running beside it:
+`./gradlew --max-workers=2 build` ran twice on the same laptop, on the branch of Stage 10 and with the
+local stack beside it: as the stages were (1082 tests, no failures, 7m 36s), and with the two fixes in
+payment-service. The nginx image isn't part of this build.
 
 ```text
 BUILD SUCCESSFUL in 8m 5s
