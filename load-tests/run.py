@@ -207,7 +207,12 @@ def run(args):
     expected = totals["transactions"] == accepted and totals["credits"] == accepted and totals["minor_units"] == accepted * 23
     if not args.profile.startswith("ledger-"):
         expected = expected and result["payment_states"] == {"COMPLETED": accepted}
+    ledger_environment = dict(line.split("=", 1) for line in shell(
+        ["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", "ledgerline-perf-ledger-service-1"]
+    ).splitlines() if "=" in line)
+    admission = json.loads(ledger_environment.get("SPRING_APPLICATION_JSON", "{}"))
     info = {
+        "credit_admission_override": admission.get("ledger", {}).get("posting", {}).get("credit-admission-enabled"),
         "profile": args.profile,
         "target_iterations_per_second": args.rate,
         "scheduled_seconds": args.seconds,

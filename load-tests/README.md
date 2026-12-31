@@ -13,7 +13,9 @@ load-tests/stack.sh down
 
 Set `LEDGERLINE_PERF_IMAGE` to choose another prebuilt ledger image. Recreate
 the ledger container by running `load-tests/stack.sh up` with the new image.
-Keep the other services and test settings fixed between runs. The normal
+Set `LEDGERLINE_PERF_ADMISSION=false` when starting the stack to measure the
+current ledger with the local credit queue disabled. Keep the other services
+and test settings fixed between runs. The normal
 development stack can stay online. Record any other work it does during the
 benchmark.
 

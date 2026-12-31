@@ -68,6 +68,7 @@ class HoldController {
                 http,
                 tenantId,
                 request,
+                request.creditedAccounts(),
                 () -> Result.created(
                         target(new HoldId(holdId)),
                         CaptureResponse.of(holds.capture(new HoldId(holdId), request.toDraft(tenantId)))));
