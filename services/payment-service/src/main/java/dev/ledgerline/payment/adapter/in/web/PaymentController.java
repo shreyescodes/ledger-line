@@ -65,6 +65,10 @@ class PaymentController {
             @CurrentTenant UUID tenant,
             @RequestParam(required = false) UUID before,
             @RequestParam(defaultValue = "50") int limit) {
+        return recentPage(payments, tenant, before, limit);
+    }
+
+    static RecentPayments recentPage(PaymentService payments, UUID tenant, UUID before, int limit) {
         int pageSize = Math.clamp(limit, 1, MAX_PAGE);
         List<Payment> found =
                 payments.recent(new TenantId(tenant), before == null ? null : new PaymentId(before), pageSize + 1);

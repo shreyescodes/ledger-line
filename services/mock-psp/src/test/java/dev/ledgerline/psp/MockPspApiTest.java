@@ -39,7 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** What a client sees over HTTP, and what arrives at its webhook address. */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"psp.silence=PT2S", "psp.webhook.first-pause=PT0.05S"})
+        properties = {"psp.control-enabled=true", "psp.silence=PT2S", "psp.webhook.first-pause=PT0.05S"})
 class MockPspApiTest {
 
     private static final String SECRET = "mock-psp-test-secret-mock-psp-test-secret";

@@ -46,3 +46,5 @@ New ADRs start from [template.md](template.md).
 | [0039](0039-slos-and-what-may-wake-somebody-up.md) | Promises to users decide what may wake somebody up | Accepted | 8 |
 | [0040](0040-traces-go-to-tempo-and-logs-stay-where-they-are.md) | Traces go to Tempo, and logs stay where they are | Accepted | 8 |
 | [0041](0041-recent-payments-for-operators.md) | Recent payments use tenant-scoped cursor pages | Accepted | 9 |
+| [0042](0042-dashboard-sessions-and-live-updates.md) | Browser operator login and payment snapshots | Accepted | 9 |
+| [0043](0043-operator-telemetry-and-demo-controls.md) | Operator telemetry and demo controls use server-side allowlists | Accepted | 9 |

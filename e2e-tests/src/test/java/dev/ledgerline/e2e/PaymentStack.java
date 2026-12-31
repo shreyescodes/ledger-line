@@ -35,7 +35,9 @@ final class PaymentStack implements AutoCloseable {
         ledger = infrastructure.service("ledger-service", "ledger");
         psp = infrastructure.service("mock-psp");
         payments = infrastructure.service("payment-service", "payment");
-        psp.with("psp.webhook.url", payments.url("/psp/webhooks")).with("psp.webhook.secret", WEBHOOK_SECRET);
+        psp.with("psp.control-enabled", "true")
+                .with("psp.webhook.url", payments.url("/psp/webhooks"))
+                .with("psp.webhook.secret", WEBHOOK_SECRET);
         payments.with("payment.ledger.url", ledger.url(""))
                 .with("payment.psp.url", psp.url(""))
                 .with("payment.webhooks.secrets", WEBHOOK_SECRET)
