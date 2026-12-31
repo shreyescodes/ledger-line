@@ -9,7 +9,7 @@ query for breaker state, the PSP retry queue, consumer lag, and scheduled
 ledger verification. It requires an operator with `ops:monitor`. The
 browser labels these figures as deployment-wide. The separate “Verify now”
 action runs the existing ledger check for the selected tenant. Missing or
-non-finite measurements give an unavailable reading rather than a zero.
+non-finite measurements show as unavailable.
 The queue is the set of payments explicitly parked in `PENDING_PSP`. Consumer
 lag uses the maximum report from the consumer's replicas so it doesn't count
 a shared consumer group twice.

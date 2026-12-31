@@ -4,7 +4,7 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 8, observability and SLOs. The ledger posts double-entry transactions with
+**Status:** Stage 9, operations dashboard. The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
@@ -42,6 +42,7 @@ make down     # stop (make clean also deletes the database volume)
 | What | Where |
 |---|---|
 | ledger-service, payment-service, mock-psp, reconciliation-service, notification-service | http://localhost:8081 to 8085 (`/actuator/health/readiness`, `/actuator/prometheus`) |
+| Operations dashboard | http://localhost:5173 |
 | Prometheus | http://localhost:9090 |
 | Grafana | http://localhost:3000 (credentials in `infra/compose/.env`; port taken? set `GRAFANA_HOST_PORT` there) |
 | Keycloak | http://localhost:8180 (realm `ledgerline`) |
@@ -52,6 +53,11 @@ make down     # stop (make clean also deletes the database volume)
 `make up` creates `infra/compose/.env` from `.env.example`, and adds settings that
 an older one lacks. Those are throwaway local credentials; real secrets never go in
 the repo.
+
+The operations dashboard shows tenant payments, ledger entries and balances,
+and reconciliation breaks. It also shows deployment-wide metrics and includes
+an idempotency test for simulated transfers. For sign-in and demo setup, see
+the [dashboard guide](web/ops-dashboard/README.md).
 
 ## Access tokens
 
@@ -353,7 +359,7 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
 | 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | done (`v0.8`) |
-| 9 | Ops dashboard (React + TypeScript) | in progress |
+| 9 | Ops dashboard (React + TypeScript) | [Local acceptance run](docs/results/stage-9-local-run.md) |
 | 10 | Performance (k6, hot-account fix) | |
 | 11 | AWS deployment (Terraform, ECS, RDS) | |
 | 12 | Chaos experiments and postmortems | |

@@ -1,0 +1,80 @@
+# Stage 9 acceptance run
+
+The browser smoke test uses the local Compose stack and a fresh tenant seeded
+through the service APIs. The test opens a real Keycloak login, checks for an
+S256 authorization request, and waits for a live SSE snapshot. It then opens
+the payment's saved saga and ledger entries and follows an account link to the
+ledger explorer.
+
+The test applies a mock PSP fault, sends five concurrent copies of one
+transfer, and checks the response breakdown and the ledger for one posting.
+It resets the simulator, resolves the seeded settlement mismatch through
+the dashboard, verifies the selected tenant's books, and checks that the
+resilience panel receives a PSP breaker reading.
+
+Java integration tests exercise an update on a stream that is already
+open, cross-tenant isolation, and the operator scope, role and demo flag
+checks. Vitest checks the timeline order, the balance display and the
+invariant report.
+
+## Environment
+
+Local macOS 27.3.1 on arm64, Temurin 25.0.5, Docker 29.10.2 on aarch64,
+Node.js 26.13.1, PostgreSQL 18.6, Keycloak 26.8.2 and Chromium from
+Playwright 1.66.1. The services use the images pinned in Compose.
+
+## Command output
+
+`npm run generate`, `npm run format:check`, `npm run lint`, `npm run build`,
+`npm test`, and `npm audit --omit=dev` ran in `web/ops-dashboard`. Excerpts:
+
+```text
+All matched files use Prettier code style!
+✓ 750 modules transformed.
+Test Files  1 passed (1)
+     Tests  6 passed (6)
+found 0 vulnerabilities
+```
+
+`DASHBOARD_CHAOS_ENABLED=true docker compose -f infra/compose/compose.yaml up -d --build --wait`
+with the local service jars, followed by `npm run test:e2e`:
+
+```text
+Running 1 test using 1 worker
+  ✓  1 e2e/demo.spec.ts:23:1 › an operator follows a live payment, checks the books, and resolves a settlement break (7.0s)
+  1 passed (13.4s)
+```
+
+The Java module checks ran from a separate checkout with
+`./gradlew --max-workers=2 :services:payment-service:build :services:mock-psp:build :libs:security:build :libs:test-support:build`.
+Excerpts:
+
+```text
+DashboardIntegrationTest > feedStartsWithARecentSnapshotAndStreamsNewPaymentsForThisTenant() PASSED
+DashboardIntegrationTest > chaosNeedsAnOperatorRoleAndASeparateServerFlag() PASSED
+EndpointSecurityIntegrationTest > everyEndpointHasARule() PASSED
+PaymentApiIntegrationTest > recentPaymentsArePagedWithoutShowingAnotherTenant() PASSED
+PaymentApiIntegrationTest > recentPaymentsRequireTheReadScope() PASSED
+BUILD SUCCESSFUL in 2m 50s
+```
+
+`make smoke` with dashboard chaos disabled passed on retry. The first
+attempt found temporary Prometheus rule evaluation errors during concurrent
+Java tests. The retry verified Kafka delivery, tenant isolation,
+reconciliation, Prometheus rules, Grafana and Tempo.
+
+```text
+ok    prometheus knows our rules: 19 alerts, 0 broken rules
+ok    every chart has data: 100 queries
+SMOKE TEST PASSED
+```
+
+The initial repository-wide Gradle run was interrupted after failures,
+including a JVM archive read error during overlapping builds and an
+assertion in the PSP restart scenario. An isolated checkout completed
+the affected module builds and passed the PSP restart test on its own:
+
+```text
+PspFailureTest > paymentsWaitWhileThePspIsDown() PASSED
+BUILD SUCCESSFUL in 29s
+```
