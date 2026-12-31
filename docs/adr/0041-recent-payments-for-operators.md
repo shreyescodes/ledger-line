@@ -15,8 +15,9 @@ scope. The payment table grows without bound and belongs to many tenants.
 Expose `GET /v1/payments/recent` under the `payments:read` scope. Read through
 the normal tenant-scoped transaction and row-level security, with an explicit
 tenant predicate. Return at most 100 items, in descending UUIDv7 order; fetch
-one extra row to decide whether to return an exclusive `nextCursor`. An index
-on `(tenant_id, id DESC)` supports the query.
+one extra row to decide whether to return an exclusive `nextCursor`. The unique
+key on `(tenant_id, id)` supports the query: Postgres reads it backwards. (V12
+added a second index in the other direction, and V13 drops it again.)
 
 The cursor identifies a position, not a snapshot or a delivery guarantee.
 UUIDv7 gives an approximate creation order, but concurrent transactions can

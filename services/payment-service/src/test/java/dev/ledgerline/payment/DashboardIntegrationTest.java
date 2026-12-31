@@ -1,8 +1,11 @@
 package dev.ledgerline.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import dev.ledgerline.testsupport.token.TokenIssuer;
+import io.micrometer.core.instrument.LongTaskTimer;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -23,6 +26,9 @@ class DashboardIntegrationTest {
 
     @Autowired
     private FakeLedger ledger;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @LocalServerPort
     private int port;
@@ -53,6 +59,29 @@ class DashboardIntegrationTest {
             assertThat(snapshot(reader)).contains(first).doesNotContain(privateId);
             String second = shop.pay("P2P", shop.alice, shop.bob, 200).get("id").asString();
             assertThat(snapshot(reader)).contains(second, first).doesNotContain(privateId);
+        }
+    }
+
+    /**
+     * It lasts as long as somebody watches. Counted as a request it would be a slow one, and an open
+     * dashboard alone would set off the alerts of the SLO payment-api-fast.
+     */
+    @Test
+    void theFeedIsNotCountedAsASlowRequest() throws Exception {
+        String token = TokenIssuer.shared()
+                .token("payment-service")
+                .scopes("payments:read", "tenants:act")
+                .bearer();
+        var response = http.send(
+                call("/v1/payments/feed", UUID.randomUUID(), token).build(), HttpResponse.BodyHandlers.ofInputStream());
+        try (var reader = new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+            assertThat(snapshot(reader)).as("the stream is open").contains("\"items\":[]");
+            await().atMost(Duration.ofSeconds(5))
+                    .untilAsserted(() -> assertThat(meters.find("http.server.requests.active").longTaskTimers().stream()
+                                    .mapToInt(LongTaskTimer::activeTasks)
+                                    .sum())
+                            .as("requests under way")
+                            .isZero());
         }
     }
 
