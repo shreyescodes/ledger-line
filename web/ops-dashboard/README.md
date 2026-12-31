@@ -1,7 +1,7 @@
 # Operations dashboard — work in progress
 
 Stage 9 has started. This directory currently contains tested presentation
-components for payment history and account balances; it is not a runnable
+components for payment history, account balances and invariant reports; it is not a runnable
 application yet. Authentication, service integration, the live feed, remaining
 operational screens and the end-to-end demo are still to be built.
 
