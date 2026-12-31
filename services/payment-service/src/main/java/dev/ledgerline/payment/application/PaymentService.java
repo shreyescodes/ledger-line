@@ -101,9 +101,13 @@ public final class PaymentService {
     /** A payment with its history. */
     public record View(Payment payment, List<Transition> history, Returned returned) {}
 
-    /** A tenant's recent payments. The caller requests one extra row to detect another page. */
-    public List<Payment> recent(TenantId tenant, PaymentId before, int limit) {
-        return transactions.inTransaction(() -> payments.recent(tenant, before, limit));
+    /**
+     * A tenant's recent payments. The caller requests one extra row to detect another page.
+     *
+     * @param status null for all
+     */
+    public List<Payment> recent(TenantId tenant, PaymentState status, PaymentId before, int limit) {
+        return transactions.inTransaction(() -> payments.recent(tenant, status, before, limit));
     }
 
     public View view(TenantId tenant, PaymentId id) {

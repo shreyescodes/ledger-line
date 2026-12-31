@@ -10,6 +10,7 @@ import dev.ledgerline.payment.application.PaymentService;
 import dev.ledgerline.payment.application.PaymentService.NewPayment;
 import dev.ledgerline.payment.domain.Payment;
 import dev.ledgerline.payment.domain.PaymentId;
+import dev.ledgerline.payment.domain.PaymentState;
 import dev.ledgerline.payment.domain.TenantId;
 import dev.ledgerline.security.CurrentTenant;
 import jakarta.servlet.http.HttpServletRequest;
@@ -59,19 +60,21 @@ class PaymentController {
 
     record RecentPayments(List<PaymentResponse> items, UUID nextCursor) {}
 
-    /** Newest first. Pass nextCursor as before to request the next page. */
+    /** Newest first, of one status or of all. Pass nextCursor as before to request the next page. */
     @GetMapping("/recent")
     RecentPayments recent(
             @CurrentTenant UUID tenant,
+            @RequestParam(required = false) PaymentState status,
             @RequestParam(required = false) UUID before,
             @RequestParam(defaultValue = "50") int limit) {
-        return recentPage(payments, tenant, before, limit);
+        return recentPage(payments, tenant, status, before, limit);
     }
 
-    static RecentPayments recentPage(PaymentService payments, UUID tenant, UUID before, int limit) {
+    static RecentPayments recentPage(
+            PaymentService payments, UUID tenant, PaymentState status, UUID before, int limit) {
         int pageSize = Math.clamp(limit, 1, MAX_PAGE);
-        List<Payment> found =
-                payments.recent(new TenantId(tenant), before == null ? null : new PaymentId(before), pageSize + 1);
+        List<Payment> found = payments.recent(
+                new TenantId(tenant), status, before == null ? null : new PaymentId(before), pageSize + 1);
         List<Payment> shown = found.subList(0, Math.min(pageSize, found.size()));
         return new RecentPayments(
                 shown.stream().map(PaymentResponse::of).toList(),
