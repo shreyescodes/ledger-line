@@ -2,6 +2,7 @@
 """Run one benchmark against the isolated Ledgerline Compose stack."""
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -25,10 +26,20 @@ ISSUER = "http://localhost:18180"
 LEDGER = "http://127.0.0.1:18081/v1"
 PSP = "http://127.0.0.1:18083/control/behaviour"
 APP = "http://127.0.0.1:18082/v1"
+# "rate" sends so many requests a second, "clients" so many at a time. See README.md.
 PROFILES = {
-    "steady": 12, "duplicates": 10, "hot-account": 18, "slow-psp": 10,
-    "ledger-hot": 220, "ledger-distributed": 220,
+    "steady": {"rate": 12},
+    "duplicates": {"rate": 10},
+    "slow-psp": {"rate": 10},
+    "hot-account": {"clients": 16},
+    "ledger-distributed": {"clients": 32, "bystanders": 20},
+    "ledger-hot": {"clients": 32, "bystanders": 20},
+    "ledger-fees": {"clients": 32, "bystanders": 20},
 }
+# Payment-service takes 2%, so that a payment writes to the account for fees like a real one does.
+AMOUNT = 2_500
+FEE = 50
+FUNDS = 1_000_000_000  # per wallet, more than a run can spend
 POLL_INTERVAL = 0.75
 
 
@@ -77,21 +88,34 @@ def setup():
     tenant = str(uuid4())
     ops, shop = credentials(tenant)
 
-    def account(kind):
-        return api(f"{LEDGER}/accounts", ops, tenant, {"type": kind, "currency": "INR"})["id"]
+    def system_account(kind):
+        return api(f"{LEDGER}/system-accounts/{kind}/INR", ops, tenant, method="PUT")["id"]
 
-    wallets = [account("CUSTOMER_WALLET") for _ in range(64)]
-    merchants = [account("MERCHANT") for _ in range(16)]
-    clearing = api(f"{LEDGER}/system-accounts/PSP_CLEARING/INR", ops, tenant, method="PUT")["id"]
-    for start in range(0, len(wallets), 32):
-        group = wallets[start:start + 32]
+    def accounts(kind, number):
+        return list(pool.map(
+            lambda _: api(f"{LEDGER}/accounts", ops, tenant, {"type": kind, "currency": "INR"})["id"],
+            range(number)))
+
+    with ThreadPoolExecutor(8) as pool:
+        def group(number):
+            return {"wallets": accounts("CUSTOMER_WALLET", number), "merchants": accounts("MERCHANT", number),
+                    "others": accounts("MERCHANT", number)}
+
+        busy, bystanders = group(64), group(16)
+    clearing, fees = system_account("PSP_CLEARING"), system_account("FEE_REVENUE")
+    payers = busy["wallets"] + bystanders["wallets"]
+    for start in range(0, len(payers), 40):
+        funded = payers[start:start + 40]
         api(f"{LEDGER}/transactions", ops, tenant, {
             "type": "TOP_UP", "reference": "load-fixture", "entries": [
-                {"accountId": clearing, "side": "DEBIT", "amount": len(group) * 1_000_000, "currency": "INR"},
-                *[{"accountId": wallet, "side": "CREDIT", "amount": 1_000_000, "currency": "INR"} for wallet in group],
+                {"accountId": clearing, "side": "DEBIT", "amount": len(funded) * FUNDS, "currency": "INR"},
+                *[{"accountId": wallet, "side": "CREDIT", "amount": FUNDS, "currency": "INR"} for wallet in funded],
             ],
         })
-    return ops, {"tenant": tenant, "token": shop, "wallets": wallets, "merchants": merchants}
+    return ops, {
+        "tenant": tenant, "token": shop, "amount": AMOUNT, "fee": FEE, "fees": fees,
+        **busy, "bystanders": bystanders,
+    }
 
 
 def cpu_usage():
@@ -140,17 +164,27 @@ def reconcile(profile, tenant, ops):
         if counts.keys() <= final or time.monotonic() - began >= 45:
             break
         time.sleep(1)
-    credit = json.loads(db("ledger", f"""
-        SELECT json_build_object('transactions', count(DISTINCT e.transaction_id),
-                                 'credits', count(*), 'minor_units', coalesce(sum(e.amount), 0))
-          FROM entry e JOIN account a ON a.id = e.account_id AND a.tenant_id = e.tenant_id
-         WHERE e.tenant_id = '{tenant}' AND a.type = 'MERCHANT' AND e.side = 'CREDIT'
+    postings = json.loads(db("ledger", f"""
+        SELECT json_build_object('transactions', count(DISTINCT t.id),
+                                 'minor_units', coalesce(sum(e.amount), 0),
+                                 'fees', coalesce(sum(e.amount) FILTER (WHERE a.type = 'FEE_REVENUE'), 0))
+          FROM ledger_transaction t
+          JOIN entry e ON e.transaction_id = t.id AND e.tenant_id = t.tenant_id
+          JOIN account a ON a.id = e.account_id AND a.tenant_id = e.tenant_id
+         WHERE t.tenant_id = '{tenant}' AND t.type = 'PAYMENT' AND e.side = 'CREDIT'
     """))
     invariants = api(f"{LEDGER}/invariants", ops, tenant)
     return {
         "payment_states": counts, "drain_seconds": time.monotonic() - began,
-        "merchant_postings": credit, "ledger_invariants": invariants,
+        "postings": postings, "ledger_invariants": invariants,
     }
+
+
+def expected_postings(profile, accepted, bystanders):
+    """What the books must show if every accepted request was posted exactly once."""
+    with_fee = accepted if not profile.startswith("ledger-") or profile == "ledger-fees" else 0
+    return {"transactions": accepted + bystanders, "minor_units": (accepted + bystanders) * AMOUNT,
+            "fees": with_fee * FEE}
 
 
 def metric(summary, name, stat="count"):
@@ -174,9 +208,11 @@ def run(args):
         with tempfile.TemporaryDirectory(prefix="ledgerline-perf-") as temp:
             local_fixture = Path(temp) / "fixture.json"
             local_fixture.write_text(json.dumps(fixture))
-            env = dict(os.environ, LEDGERLINE_PROFILE=args.profile, LEDGERLINE_RATE=str(args.rate),
+            load = {f"LEDGERLINE_{name.upper()}": str(value) for name, value in PROFILES[args.profile].items()}
+            env = dict(os.environ, **load, LEDGERLINE_PROFILE=args.profile,
                        LEDGERLINE_SECONDS=str(args.seconds), LEDGERLINE_FIXTURE=str(local_fixture),
                        LEDGERLINE_SUMMARY=str(out / "k6.json"))
+            busy = os.getloadavg()[0]
             before = cpu_usage()
             start = time.monotonic()
             sampler.start()
@@ -203,8 +239,8 @@ def run(args):
     for line in lines:
         waits.update(json.loads(line).get("backends", {}))
     accepted = metric(summary, "originals_accepted")
-    totals = result["merchant_postings"]
-    expected = totals["transactions"] == accepted and totals["credits"] == accepted and totals["minor_units"] == accepted * 23
+    bystanders = metric(summary, "bystanders_accepted")
+    expected = result["postings"] == expected_postings(args.profile, accepted, bystanders)
     if not args.profile.startswith("ledger-"):
         expected = expected and result["payment_states"] == {"COMPLETED": accepted}
     ledger_environment = dict(line.split("=", 1) for line in shell(
@@ -214,7 +250,9 @@ def run(args):
     info = {
         "credit_admission_override": admission.get("ledger", {}).get("posting", {}).get("credit-admission-enabled"),
         "profile": args.profile,
-        "target_iterations_per_second": args.rate,
+        "load": PROFILES[args.profile],
+        "amount": AMOUNT,
+        "load_average_before": busy,
         "scheduled_seconds": args.seconds,
         "measurement_wall_seconds": duration,
         "cpu_before_usec": before,
@@ -231,11 +269,14 @@ def run(args):
         "payment_image_id": shell(["docker", "inspect", "-f", "{{.Image}}", "ledgerline-perf-payment-service-1"]),
         "postgres_version": db("postgres", "SHOW server_version"),
         "latency_ms": {key: metric(summary, "write_latency", key) for key in ("p(50)", "p(95)", "p(99)")},
-        "writes": metric(summary, "http_reqs"),
-        "writes_per_scheduled_second": metric(summary, "http_reqs") / args.seconds,
+        "bystander_latency_ms": {
+            key: metric(summary, "bystander_latency", key) for key in ("p(50)", "p(95)", "p(99)")
+        } if bystanders else None,
+        "requests": metric(summary, "http_reqs"),
         "write_error_rate": metric(summary, "write_errors", "rate"),
         "accepted_originals": accepted,
-        "accepted_originals_per_scheduled_second": accepted / args.seconds,
+        "accepted_originals_per_second": accepted / args.seconds,
+        "accepted_bystanders": bystanders,
         "accepted_pending_responses": metric(summary, "writes_pending"),
         "duplicate_requests": metric(summary, "duplicate_requests"),
         "duplicate_mismatches": metric(summary, "duplicate_mismatches"),
@@ -250,15 +291,12 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", required=True, choices=PROFILES)
-    parser.add_argument("--rate", type=int)
-    parser.add_argument("--seconds", type=int, default=15)
+    parser.add_argument("--seconds", type=int, default=20)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--k6", default=shutil.which("k6"))
     args = parser.parse_args()
     if not args.k6:
         parser.error("Install k6 or supply --k6 /path/to/k6.")
-    if args.rate is None:
-        args.rate = PROFILES[args.profile]
-    if args.rate < 1 or not 1 <= args.seconds <= 120:
-        parser.error("Use a positive request rate and a duration from 1 through 120 seconds.")
+    if not 1 <= args.seconds <= 120:
+        parser.error("Use a duration from 1 to 120 seconds.")
     raise SystemExit(run(args))

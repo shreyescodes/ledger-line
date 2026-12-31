@@ -1,71 +1,75 @@
-# Stage 10 load tests
+# Load tests
 
-Only the simulated stack on loopback ports 18081–18083 is targeted. The
-benchmark uses a separate Docker Compose project and database volume. Start it
-after building the local service images with `make up`. Use the
-[k6 v2.4.0 release](https://github.com/grafana/k6/releases/tag/v2.4.0):
+[k6](https://github.com/grafana/k6/releases/tag/v2.4.0) sends payments to a stack of its own: ports
+18081 to 18083 and 18180, another database, simulated money. Afterwards the driver checks that the
+books show every accepted request exactly once.
+
+## Compare two versions
+
+One run proves nothing on a laptop: in December the same code differed by a factor of 2 to 9 between
+two runs ([results](../docs/results/stage-10-local-run.md#what-these-runs-dont-show)). So
+`compare.py` lets the versions take turns:
 
 ```sh
-load-tests/stack.sh up
-K6_BIN=k6 load-tests/suite.sh /tmp/ledgerline-baseline
+make env down   # the normal stack has to be off; its database stays
+./gradlew bootJar
+docker compose -f infra/compose/compose.yaml build ledger-service payment-service mock-psp
+caffeinate -i load-tests/compare.py --out /tmp/queue \
+    --variant off LEDGERLINE_PERF_ADMISSION=false \
+    --variant on LEDGERLINE_PERF_ADMISSION=true
 load-tests/stack.sh down
 ```
 
-Set `LEDGERLINE_PERF_IMAGE` to choose another prebuilt ledger image. Recreate
-the ledger container by running `load-tests/stack.sh up` with the new image.
-Set `LEDGERLINE_PERF_ADMISSION=false` when starting the stack to measure the
-current ledger with the local credit queue disabled. Keep the other services
-and test settings fixed between runs. The normal
-development stack can stay online. Record any other work it does during the
-benchmark.
+- **Add `--plan` first.** It prints the order and roughly how long it takes, and starts nothing.
+  The example takes about 26 minutes and heats a laptop. Plug it in and close other programs.
+- **The order is** off, on, on, off, and so on. Something that grows steadily, like heat, then hits
+  both alike.
+- **Every turn** starts ledger-service afresh, warms it up for 25 seconds and runs each profile once.
+  Then the laptop rests.
+- **A version counts as better** only if all its runs beat all runs of the other, with at least four
+  each. If there were no difference, that would happen by chance in 2 of 70 comparisons. With many
+  rows in the table, expect one such fluke now and then.
+- **It refuses to start** while the normal stack runs, and names other containers that might disturb.
+- **`summary.md`** is rewritten after each turn, so you can stop early and keep what is there.
 
-`load-tests/run.py --profile hot-account --out /tmp/hot` runs a single scenario.
-Each scenario creates a fresh tenant, funds 64 customer wallets, and opens 16
-merchant accounts through the APIs. Each write transfers 23 INR minor units,
-so the 2% merchant fee rounds to zero. That isolates merchant balance contention
-from writes to the shared fee account.
+A version is a name with settings for [compose.yaml](compose.yaml): `LEDGERLINE_PERF_ADMISSION`
+switches the queue for credits ([ADR-0044](../docs/adr/0044-queue-contending-credits-before-the-database.md)),
+`LEDGERLINE_PERF_IMAGE` names another image of ledger-service.
 
-| Scenario | Offered work |
-| --- | --- |
-| `steady` | 12 new payments per second across 16 merchants |
-| `duplicates` | 10 new payments per second. Every ninth iteration sends two concurrent copies with the same key, targeting 10% duplicate HTTP writes |
-| `hot-account` | 18 new payments per second to one merchant |
-| `slow-psp` | 10 new payments per second across 16 merchants, with 200 ms of simulated PSP latency |
-| `ledger-distributed` | 220 direct ledger transfers per second across 16 merchants |
-| `ledger-hot` | 220 direct ledger transfers per second to one merchant |
+## Profiles
 
-The direct pair isolates the ledger from the payment saga and PSP. The benchmark
-stack raises the payment API's per-tenant limit and disables trace sampling to
-keep the benchmark focused on service and database work. Kafka and the outbox
-relays stay on. The benchmark keeps reconciliation and notifications off.
+| Profile | Load | Question |
+|---|---|---|
+| `steady` | 12 payments a second, 64 merchants | how long does a payment take? |
+| `duplicates` | 10 payments a second, 10% of the requests are duplicates | do retries cost anything, and does each payment happen once? |
+| `slow-psp` | 10 payments a second, the PSP takes 200 ms longer | who else gets slow? |
+| `hot-account` | 16 clients, all pay one merchant | how many payments can one merchant take? |
+| `ledger-distributed` | 32 clients post straight to the ledger, 64 merchants, no fee | the best case: hardly anybody shares an account |
+| `ledger-hot` | the same, all to one merchant | what does a busy merchant cost? |
+| `ledger-fees` | the same, 64 merchants, every posting pays into the one account for fees | what does the account for fees cost? |
 
-k6 uses [constant arrival rate](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-arrival-rate/).
-An HTTP success is a 201 or 202 acknowledgement. The driver also checks every
-acknowledged original against the committed merchant ledger entries, final saga
-outcomes and the invariant verifier. A dropped iteration generated no HTTP
-request and is reported separately from HTTP errors. Writes per second use the
-scheduled window as the denominator and include requests draining during grace.
-Postgres CPU is measured from the benchmark container's cgroup during the k6
-process. The Docker Postgres container needs cgroup v2 for that reading. A reading of 100% is one CPU. Wait samples count observations of active
-backends and serve as diagnostics. Each sample is a snapshot of active backends. `k6.json` contains the k6 output, `waits.jsonl` the database
-samples, and `report.json` the accounting checks and environment. The saved
-results contain no access tokens.
+- **Payments are 25 rupees,** with the usual fee of 2%, so 50 paise go to the tenant's account for fees.
+- **The three `ledger-` profiles** always post one debit and two credits, so they differ only in who
+  shares an account. Beside them, 20 postings a second go between accounts that nobody else uses.
+  They show whether a busy account slows down the others (`bystanders`).
+- **"Clients"** send the next request when the last one is answered. That measures how much gets
+  through. A fixed rate measures how long a request takes.
 
-The default measurement window is 15 seconds. Use `BENCH_SECONDS` to set the
-same duration on both sides of a comparison. Run multiple pairs before treating
-the results as capacity estimates.
-
-To compare two ledger builds on the same runtime image, replace just the JAR:
+One profile alone, without a comparison:
 
 ```sh
-./gradlew :services:ledger-service:bootJar
-docker build -t ledgerline/ledger-service:perf-candidate -f - . <<'DOCKERFILE'
-FROM ledgerline/ledger-service:local
-COPY --chmod=0644 services/ledger-service/build/libs/ledger-service.jar /app/app.jar
-DOCKERFILE
-export LEDGERLINE_PERF_IMAGE=ledgerline/ledger-service:perf-candidate
-LEDGERLINE_PERF_ADMISSION=false load-tests/stack.sh up
-BENCH_SECONDS=12 load-tests/suite.sh /tmp/ledgerline-queue-off
-LEDGERLINE_PERF_ADMISSION=true load-tests/stack.sh up
-BENCH_SECONDS=12 load-tests/suite.sh /tmp/ledgerline-queue-on
+load-tests/stack.sh up
+load-tests/run.py --profile ledger-fees --out /tmp/fees
 ```
+
+Each run leaves `report.json` (results, environment and the check of the books), `k6.json` (k6's own
+summary) and `waits.jsonl` (what Postgres was waiting for, sampled about once a second). Tokens aren't
+saved.
+
+## What the stack leaves out
+
+Reconciliation, notifications, the dashboard and monitoring don't run, and traces are off. The limit
+on requests per tenant is raised. Kafka and the outbox relays stay on. `load-tests/stack.sh clean`
+deletes the benchmark's database, and only that.
+
+The scripts' own logic is tested without containers: `python3 -m unittest discover -s load-tests`.

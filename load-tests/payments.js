@@ -3,41 +3,100 @@ import { Counter, Rate, Trend } from 'k6/metrics';
 import exec from 'k6/execution';
 import { SharedArray } from 'k6/data';
 
-const target = __ENV.LEDGERLINE_PROFILE;
-const rate = Number(__ENV.LEDGERLINE_RATE);
+// run.py sets these and prepares the tenant, see README.md for what each profile is about.
+const profile = __ENV.LEDGERLINE_PROFILE;
 const seconds = Number(__ENV.LEDGERLINE_SECONDS);
+const rate = Number(__ENV.LEDGERLINE_RATE || 0);
+const clients = Number(__ENV.LEDGERLINE_CLIENTS || 0);
+const bystanders = Number(__ENV.LEDGERLINE_BYSTANDERS || 0);
 const fixture = new SharedArray('fixture', () => [JSON.parse(open(__ENV.LEDGERLINE_FIXTURE))]);
-const postLatency = new Trend('write_latency', true);
-const postErrors = new Rate('write_errors');
-const accepted = new Counter('writes_accepted');
+
+const writeLatency = new Trend('write_latency', true);
+const bystanderLatency = new Trend('bystander_latency', true);
+const writeErrors = new Rate('write_errors');
 const pending = new Counter('writes_pending');
 const originals = new Counter('originals_accepted');
+const bystandersAccepted = new Counter('bystanders_accepted');
 const duplicates = new Counter('duplicate_requests');
-const unexpectedReplay = new Counter('duplicate_mismatches');
-const statusCodes = new Counter('write_responses');
-const durations = ['avg', 'min', 'med', 'max', 'p(50)', 'p(95)', 'p(99)'];
+const mismatches = new Counter('duplicate_mismatches');
+
+const scenarios = {
+  // A fixed rate shows how long a request takes. A fixed number of clients, each sending its next
+  // request when the last one is answered, shows how much gets through.
+  writes: rate
+    ? {
+        executor: 'constant-arrival-rate',
+        rate,
+        timeUnit: '1s',
+        duration: seconds + 's',
+        preAllocatedVUs: Math.max(40, Math.min(2 * rate, 400)),
+        gracefulStop: '15s',
+      }
+    : { executor: 'constant-vus', vus: clients, duration: seconds + 's', gracefulStop: '15s' },
+};
+if (bystanders) {
+  scenarios.bystanders = {
+    executor: 'constant-arrival-rate',
+    exec: 'bystander',
+    rate: bystanders,
+    timeUnit: '1s',
+    duration: seconds + 's',
+    preAllocatedVUs: 4 * bystanders,
+    gracefulStop: '15s',
+  };
+}
 
 export const options = {
-  scenarios: {
-    writes: {
-      executor: 'constant-arrival-rate',
-      rate,
-      timeUnit: '1s',
-      duration: seconds + 's',
-      preAllocatedVUs: Math.max(40, Math.min(2 * rate, 400)),
-      gracefulStop: '15s',
-    },
-  },
-  summaryTrendStats: durations,
+  scenarios,
+  summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(50)', 'p(95)', 'p(99)'],
   thresholds: { duplicate_mismatches: ['count==0'] },
 };
 
-function result(response) {
+const at = (list, index) => list[index % list.length];
+
+function payment(data, index) {
+  const payee = profile === 'hot-account' ? data.merchants[0] : at(data.merchants, index);
+  return {
+    type: 'PAYMENT',
+    payerAccountId: at(data.wallets, index),
+    payeeAccountId: payee,
+    amount: data.amount,
+    currency: 'INR',
+    reference: 'perf-' + index,
+  };
+}
+
+// Always one debit and two credits, so that the profiles differ only in who shares an account.
+function posting(data, index, from, to, other) {
+  const entry = (accountId, side, amount) => ({ accountId, side, amount, currency: 'INR' });
+  return {
+    type: 'PAYMENT',
+    reference: 'perf-' + index,
+    entries: [
+      entry(from, 'DEBIT', data.amount),
+      entry(to, 'CREDIT', data.amount - data.fee),
+      entry(other, 'CREDIT', data.fee),
+    ],
+  };
+}
+
+function request(data, body) {
+  const direct = 'entries' in body;
+  const url = direct ? 'http://127.0.0.1:18081/v1/transactions' : 'http://127.0.0.1:18082/v1/payments';
+  const headers = {
+    Authorization: 'Bearer ' + data.token,
+    'Content-Type': 'application/json',
+    // The two scenarios count their iterations separately.
+    'Idempotency-Key': [data.tenant, exec.scenario.name, exec.scenario.iterationInTest].join('-'),
+  };
+  if (direct) headers['X-Tenant-Id'] = data.tenant;
+  return ['POST', url, JSON.stringify(body), { headers, timeout: '12s' }];
+}
+
+function accepted(response, latency) {
   const ok = response.status === 201 || response.status === 202;
-  postLatency.add(response.timings.duration);
-  postErrors.add(!ok);
-  statusCodes.add(1, { code: String(response.status) });
-  if (ok) accepted.add(1);
+  latency.add(response.timings.duration);
+  writeErrors.add(!ok);
   if (response.status === 202) pending.add(1);
   return ok;
 }
@@ -45,41 +104,39 @@ function result(response) {
 export default function () {
   const [data] = fixture;
   const index = exec.scenario.iterationInTest;
-  const from = data.wallets[index % data.wallets.length];
-  const to = target.endsWith('-hot') || target === 'hot-account'
-    ? data.merchants[0]
-    : data.merchants[(31 * index + Math.floor(index / data.wallets.length)) % data.merchants.length];
-  const reference = 'perf-' + index;
-  const ledger = target.startsWith('ledger-');
-  const endpoint = ledger ? 'http://127.0.0.1:18081/v1/transfers' : 'http://127.0.0.1:18082/v1/payments';
-  const body = JSON.stringify(ledger
-    ? { fromAccountId: from, toAccountId: to, amount: 23, currency: 'INR', reference }
-    : { type: 'PAYMENT', payerAccountId: from, payeeAccountId: to, amount: 23, currency: 'INR', reference });
-  const params = {
-    headers: {
-      Authorization: 'Bearer ' + data.token,
-      'Content-Type': 'application/json',
-      'Idempotency-Key': data.tenant + '-' + index,
-      ...(ledger ? { 'X-Tenant-Id': data.tenant } : {}),
-    },
-    timeout: '12s',
-  };
-  // Nine originals and one replay yield 10% duplicates among HTTP writes.
-  if (target === 'duplicates' && index % 9 === 0) {
+  const body = profile.startsWith('ledger-')
+    ? posting(
+        data,
+        index,
+        at(data.wallets, index),
+        profile === 'ledger-hot' ? data.merchants[0] : at(data.merchants, index),
+        profile === 'ledger-fees' ? data.fees : at(data.others, index),
+      )
+    : payment(data, index);
+  // Every ninth payment is sent twice at once, which makes 10% of the requests duplicates.
+  const copies = profile === 'duplicates' && index % 9 === 0 ? 2 : 1;
+  const responses = http.batch(Array(copies).fill(request(data, body)));
+  const ok = responses.map((response) => accepted(response, writeLatency));
+  if (ok.includes(true)) originals.add(1);
+  if (copies === 2) {
     duplicates.add(1);
-    const [first, second] = http.batch([['POST', endpoint, body, params], ['POST', endpoint, body, params]]);
-    const ok1 = result(first);
-    const ok2 = result(second);
-    const replays = [first, second].filter((response) => response.headers['Idempotency-Replayed'] === 'true');
-    if (ok1 || ok2) originals.add(1);
-    unexpectedReplay.add(Number(ok1 && ok2 && (first.body !== second.body || replays.length !== 1)));
-  } else {
-    if (result(http.post(endpoint, body, params))) originals.add(1);
-    unexpectedReplay.add(0);
+    const replays = responses.filter((response) => response.headers['Idempotency-Replayed'] === 'true');
+    const same = responses[0].body === responses[1].body && replays.length === 1;
+    mismatches.add(Number(!ok.includes(false) && !same));
   }
 }
 
+/** Pays between accounts that nobody else uses, to see whether they suffer from the busy one. */
+export function bystander() {
+  const [data] = fixture;
+  const index = exec.scenario.iterationInTest;
+  const { wallets, merchants, others } = data.bystanders;
+  const body = posting(data, index, at(wallets, index), at(merchants, index), at(others, index));
+  const [response] = http.batch([request(data, body)]);
+  if (accepted(response, bystanderLatency)) bystandersAccepted.add(1);
+}
+
 export function handleSummary(data) {
-  // Preserve the actual summary without request bodies, keys or authorization headers.
+  // The summary has no request bodies, keys or tokens.
   return { [__ENV.LEDGERLINE_SUMMARY]: JSON.stringify(data, null, 2) + '\n' };
 }

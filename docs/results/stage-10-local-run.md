@@ -22,8 +22,8 @@ them to merchant postings. PostgreSQL CPU is an average over the k6 process.
 A value of 100% means one core. A backend sampled as waiting may appear in
 more than one sample.
 
-See the [load-test guide](../../load-tests/README.md) for the commands and
-metric definitions. The saved reports include the exact image IDs.
+The load tests have changed since. Those used here are in commit `e2b7284`,
+under `load-tests/`. The saved reports include the exact image IDs.
 
 ## Rejected experiment
 
@@ -94,10 +94,13 @@ dropped 711 iterations of `ledger-hot` where the baseline dropped none:
 
 Either the laptop was busier later on, or the queue costs more than it saves. One run of 12 s per
 profile can't tell which. The SQL batch was rejected on the same thin evidence. To settle it: several
-runs of each version in turns, longer than a minute, with nothing else running.
+runs of each version in turns, with nothing else running. The [load tests](../../load-tests/README.md)
+now work that way, but this comparison hasn't been run yet.
 
 The amount of 23 minor units also hides something. Its fee is zero, and with a fee every merchant
-payment of a tenant writes to the same `FEE_REVENUE` account. That one is hot whoever the merchant is.
+payment of a tenant writes to the same `FEE_REVENUE` account. That one is hot whoever the merchant is,
+and the queue makes all these payments wait for each other
+([ADR-0044](../adr/0044-queue-contending-credits-before-the-database.md)). It is off by default since.
 
 ### Row locks
 
