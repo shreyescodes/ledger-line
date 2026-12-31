@@ -1,0 +1,48 @@
+# The page and the API have the same origin, so no service has to allow requests from other sites.
+server {
+    listen 5173;
+    root /usr/share/nginx/html;
+
+    # With names in variables, nginx starts without the services and notices when one gets a new address.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    set $payment ${DASHBOARD_PAYMENT_URL};
+    set $ledger ${DASHBOARD_LEDGER_URL};
+    set $reconciliation ${DASHBOARD_RECONCILIATION_URL};
+
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ${DASHBOARD_OIDC_ORIGIN}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header_inherit merge;
+
+    # Only the public API. /actuator and mock-psp's /control stay out of the browser's reach.
+    location /api/payment/v1/ {
+        rewrite ^/api/payment(/.*)$ $1 break;
+        proxy_pass $payment;
+        include /etc/nginx/api.conf;
+    }
+    location /api/ledger/v1/ {
+        rewrite ^/api/ledger(/.*)$ $1 break;
+        proxy_pass $ledger;
+        include /etc/nginx/api.conf;
+    }
+    location /api/reconciliation/v1/ {
+        rewrite ^/api/reconciliation(/.*)$ $1 break;
+        proxy_pass $reconciliation;
+        include /etc/nginx/api.conf;
+    }
+    location /api/ {
+        return 404;
+    }
+
+    # Their names change with their content.
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # Every other address is a page of the app, which index.html knows how to show.
+    location / {
+        try_files $uri /index.html;
+        add_header Cache-Control no-cache;
+    }
+}
