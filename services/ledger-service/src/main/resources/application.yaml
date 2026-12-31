@@ -55,6 +55,8 @@ ledger:
   posting:
     strategy: ORDERED_LOCKS
     max-attempts: 10
+    # A queue per receiving account, in front of the database. Not shown to help yet (ADR-0044).
+    credit-admission-enabled: false
   verifier:
     enabled: true
     interval: PT1M

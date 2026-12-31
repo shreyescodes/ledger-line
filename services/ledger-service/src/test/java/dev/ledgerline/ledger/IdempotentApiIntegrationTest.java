@@ -6,9 +6,11 @@ import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.testsupport.containers.DatabaseOwner;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -93,6 +95,33 @@ class IdempotentApiIntegrationTest {
         assertThat(parse(response).get("entries")).hasSize(2);
         assertThat(count("ledger_transaction") - before).isEqualTo(1);
         assertThat(account(bob).get("ledgerBalance").asLong()).isEqualTo(700);
+        assertInvariants();
+    }
+
+    /** The fee makes every payment of a tenant write to the same account, whoever the merchant is. */
+    @Test
+    void fortyConcurrentPaymentsWithAFeeAllPost() throws Exception {
+        String fees = open("FEE_REVENUE");
+        List<String> merchants = List.of(open("MERCHANT"), open("MERCHANT"), open("MERCHANT"), open("MERCHANT"));
+        List<Callable<ResponseEntity<String>>> payments = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            String body = """
+                    {"type": "PAYMENT", "entries": [
+                      {"accountId": "%s", "side": "DEBIT", "amount": 1000, "currency": "INR"},
+                      {"accountId": "%s", "side": "CREDIT", "amount": 980, "currency": "INR"},
+                      {"accountId": "%s", "side": "CREDIT", "amount": 20, "currency": "INR"}]}
+                    """.formatted(alice, merchants.get(i % 4), fees);
+            payments.add(() -> send(newKey(), "/v1/transactions", body));
+        }
+
+        List<ResponseEntity<String>> answers = Together.run(40, payments);
+
+        assertThat(answers).allMatch(answer -> answer.getStatusCode().value() == 201);
+        assertThat(account(alice).get("ledgerBalance").asLong()).isEqualTo(60_000);
+        assertThat(account(fees).get("ledgerBalance").asLong()).isEqualTo(800);
+        for (String merchant : merchants) {
+            assertThat(account(merchant).get("ledgerBalance").asLong()).isEqualTo(9_800);
+        }
         assertInvariants();
     }
 

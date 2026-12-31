@@ -22,8 +22,17 @@ The normal database transactions, locks, balance checks, entry sequence and
 outbox order remain authoritative. Requests arriving at different service
 instances and work that enters through other service paths still synchronize
 in Postgres. Optimistic and serializable strategies continue to use their
-existing admission behavior. The local queue can be disabled with
-`ledger.posting.credit-admission-enabled=false`.
+existing admission behavior.
+
+The queue is **off by default** and switched on with
+`ledger.posting.credit-admission-enabled=true`. It sits on the path of all
+money, and no measurement shows a gain so far. There is also a reason to expect
+a loss: a payment with a fee credits the tenant's one `FEE_REVENUE` account as
+well, so with the queue all merchant payments of a tenant wait for each other,
+whoever the merchant is. In Postgres they wait for that row too, but only from
+its lock to the commit, while the queue covers the whole transaction. The first load tests used payments too small to have a fee.
+The [comparison](../../load-tests/README.md) that decides is written and hasn't
+been run. If the queue doesn't win it, the queue goes.
 
 We tested a SQL batch for the balance, posting and entries. It regressed the
 hot run and we reverted it. Physical balance buckets would need a new statement

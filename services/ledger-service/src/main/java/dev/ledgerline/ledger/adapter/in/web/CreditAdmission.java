@@ -19,6 +19,10 @@ import org.springframework.web.ErrorResponseException;
 /**
  * Parks competing credits before the JDBC transaction needs a pool connection. Postgres still owns
  * the locks that protect the books. Other replicas, debits and scheduled work can reach it directly.
+ *
+ * <p>Off by default: no measurement shows a gain so far. A payment with a fee also credits the
+ * tenant's one account for fees, so all of a tenant's merchant payments wait for each other here
+ * (ADR-0044).
  */
 @Component
 final class CreditAdmission {
@@ -29,7 +33,7 @@ final class CreditAdmission {
 
     CreditAdmission(
             @Value("${ledger.posting.strategy:ORDERED_LOCKS}") PostingStrategyName strategy,
-            @Value("${ledger.posting.credit-admission-enabled:true}") boolean enabled,
+            @Value("${ledger.posting.credit-admission-enabled:false}") boolean enabled,
             @Value("${ledger.posting.credit-admission-timeout:PT4S}") String timeout) {
         this.enabled = enabled && strategy == PostingStrategyName.ORDERED_LOCKS;
         this.maxWaitNanos = Duration.parse(timeout).toNanos();
