@@ -40,7 +40,7 @@ describe('payment timeline', () => {
 });
 
 describe('account balances', () => {
-  it('distinguishes ledger, held and available amounts in minor units', () => {
+  it('distinguishes ledger, held and available amounts as money', () => {
     render(
       <AccountBalances
         account={{
@@ -51,9 +51,9 @@ describe('account balances', () => {
         }}
       />,
     );
-    expect(screen.getByText('10,000 INR minor units')).toBeInTheDocument();
-    expect(screen.getByText('2,500 INR minor units')).toBeInTheDocument();
-    expect(screen.getByText('7,500 INR minor units')).toBeInTheDocument();
+    expect(screen.getByText('₹100.00')).toBeInTheDocument();
+    expect(screen.getByText('₹25.00')).toBeInTheDocument();
+    expect(screen.getByText('₹75.00')).toBeInTheDocument();
   });
 
   it('does not present an unsafe integer as an exact amount', () => {

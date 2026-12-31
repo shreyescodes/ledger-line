@@ -5,12 +5,6 @@ export const UUID_PATTERN =
 export const isUuid = (text: string) =>
   new RegExp('^' + UUID_PATTERN + '$').test(text);
 
-export function minorUnits(amount: number, currency: string): string {
-  if (!Number.isSafeInteger(amount))
-    return 'Amount exceeds the browser’s safe integer range';
-  return `${amount.toLocaleString('en-US')} ${currency} minor units`;
-}
-
 export function field(data: FormData, name: string) {
   const value = data.get(name);
   return typeof value === 'string' ? value.trim() : '';
@@ -42,6 +36,14 @@ export function PageTitle({
       <h1>{title}</h1>
       {children}
     </div>
+  );
+}
+
+export function ReadOnly({ what }: { what: string }) {
+  return (
+    <p className="notice">
+      Your account can look but not change anything. {what} needs an operator.
+    </p>
   );
 }
 
