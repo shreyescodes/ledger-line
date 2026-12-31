@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Compare versions of ledger-service in turns, so that a warm or busy laptop hits them all alike.
 
-Example: two images.
+Example: an account for fees with one balance and with eight.
 
-  load-tests/compare.py --out /tmp/images \\
-      --variant before LEDGERLINE_PERF_IMAGE=ledgerline/ledger-service:before \\
-      --variant after LEDGERLINE_PERF_IMAGE=ledgerline/ledger-service:after
+  load-tests/compare.py --out /tmp/parts \\
+      --variant one LEDGERLINE_PERF_FEE_PARTS=1 --variant eight LEDGERLINE_PERF_FEE_PARTS=8
 
 Every turn starts ledger-service afresh, warms it up and runs every profile once. summary.md is
 rewritten after each turn, so a run that is stopped early leaves what it has.

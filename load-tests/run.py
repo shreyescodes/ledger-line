@@ -256,7 +256,7 @@ def run(args):
         ["docker", "inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", "ledgerline-perf-ledger-service-1"]
     ).splitlines() if "=" in line)
     info = {
-        "ledger_settings": json.loads(ledger_environment.get("SPRING_APPLICATION_JSON", "{}")),
+        "ledger_settings": {name: value for name, value in ledger_environment.items() if name.startswith("LEDGER_POSTING_")},
         "profile": args.profile,
         "load": PROFILES[args.profile],
         "amount": AMOUNT,

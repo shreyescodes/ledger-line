@@ -14,15 +14,15 @@ two runs ([results](../docs/results/stage-10-local-run.md#what-these-runs-dont-s
 make env down   # the normal stack has to be off; its database stays
 ./gradlew bootJar
 docker compose -f infra/compose/compose.yaml build ledger-service payment-service mock-psp
-caffeinate -i load-tests/compare.py --out /tmp/images \
-    --variant before LEDGERLINE_PERF_IMAGE=ledgerline/ledger-service:before \
-    --variant after LEDGERLINE_PERF_IMAGE=ledgerline/ledger-service:after
+caffeinate -i load-tests/compare.py --out /tmp/parts \
+    --variant one LEDGERLINE_PERF_FEE_PARTS=1 \
+    --variant eight LEDGERLINE_PERF_FEE_PARTS=8
 load-tests/stack.sh down
 ```
 
 - **Add `--plan` first.** It prints the order and roughly how long it takes, and starts nothing.
   The example takes about 26 minutes and heats a laptop. Plug it in and close other programs.
-- **The order is** before, after, after, before, and so on. Something that grows steadily, like heat,
+- **The order is** one, eight, eight, one, and so on. Something that grows steadily, like heat,
   then hits both alike.
 - **Every turn** starts ledger-service afresh, warms it up for 25 seconds and runs each profile once.
   Then the laptop rests.
@@ -32,8 +32,9 @@ load-tests/stack.sh down
 - **It refuses to start** while the normal stack runs, and names other containers that might disturb.
 - **`summary.md`** is rewritten after each turn, so you can stop early and keep what is there.
 
-A version is a name with settings for [compose.yaml](compose.yaml). `LEDGERLINE_PERF_IMAGE` names another
-image of ledger-service.
+A version is a name with settings for [compose.yaml](compose.yaml). `LEDGERLINE_PERF_FEE_PARTS` sets how many
+balances the account for fees has ([ADR-0047](../docs/adr/0047-the-account-for-fees-has-several-balances.md)),
+`LEDGERLINE_PERF_IMAGE` names another image of ledger-service.
 
 ## Profiles
 

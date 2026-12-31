@@ -19,6 +19,7 @@ services:
     environment:
       <<: *no-tracing
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:18180/realms/ledgerline
+      LEDGER_POSTING_FEEPARTS: ${LEDGERLINE_PERF_FEE_PARTS:-1}
   payment-service:
     ports: !override ["127.0.0.1:18082:8080"]
     environment:
