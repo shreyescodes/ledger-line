@@ -28,6 +28,7 @@ class SecurityConfiguration {
                 .requestMatchers(
                         HttpMethod.GET,
                         "/v1/payments/{id}",
+                        "/v1/payments/recent",
                         "/v1/payment-addresses",
                         "/v1/payment-addresses/{id}",
                         "/v1/collect-requests",

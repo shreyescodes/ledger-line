@@ -121,6 +121,20 @@ class JdbcPaymentStore implements PaymentStore {
     }
 
     @Override
+    public List<Payment> recent(TenantId tenant, PaymentId before, int limit) {
+        return jdbc.sql("""
+                        SELECT * FROM payment
+                        WHERE tenant_id = :tenant AND (:before::uuid IS NULL OR id < :before)
+                        ORDER BY id DESC LIMIT :limit
+                        """)
+                .param("tenant", tenant.value())
+                .param("before", before == null ? null : before.value())
+                .param("limit", limit)
+                .query(JdbcPaymentStore::payment)
+                .list();
+    }
+
+    @Override
     public List<Payment> escalated(TenantId tenant, PaymentId after, int limit) {
         return jdbc.sql("""
                         SELECT * FROM payment

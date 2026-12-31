@@ -9,8 +9,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.ledgerline.payment.application.RequestStore;
 import dev.ledgerline.payment.application.WebhookEvents;
 import dev.ledgerline.testsupport.containers.DatabaseOwner;
+import dev.ledgerline.testsupport.token.TokenIssuer;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -75,6 +79,44 @@ class PaymentApiIntegrationTest {
     }
 
     // --- idempotency ---
+
+    @Test
+    void recentPaymentsArePagedWithoutShowingAnotherTenant() {
+        List<String> expected = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            expected.add(id(shop.pay("P2P", shop.alice, shop.bob, 100)).toString());
+        }
+        expected.sort(java.util.Comparator.reverseOrder());
+        Shop other = new Shop(ledger, port);
+        other.pay("P2P", other.alice, other.bob, 100);
+
+        var first = json(shop.get("/v1/payments/recent?limit=2"));
+        assertThat(first.get("items").size()).isEqualTo(2);
+        assertThat(first.get("items").get(0).get("id").asString()).isEqualTo(expected.get(0));
+        assertThat(first.get("items").get(1).get("id").asString()).isEqualTo(expected.get(1));
+        String cursor = first.get("nextCursor").asString();
+        assertThat(cursor).isEqualTo(expected.get(1));
+        var second = json(shop.get("/v1/payments/recent?limit=2&before=" + cursor));
+        assertThat(second.get("items").size()).isEqualTo(1);
+        assertThat(second.get("items").get(0).get("id").asString()).isEqualTo(expected.get(2));
+        assertThat(second.get("nextCursor").isNull()).isTrue();
+    }
+
+    @Test
+    void recentPaymentsRequireTheReadScope() throws Exception {
+        String token = TokenIssuer.shared()
+                .token("payment-service")
+                .tenant(shop.tenant.value())
+                .scopes("payments:write")
+                .bearer();
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/payments/recent"))
+                .header("Authorization", token)
+                .build();
+        assertThat(HttpClient.newHttpClient()
+                        .send(request, HttpResponse.BodyHandlers.ofString())
+                        .statusCode())
+                .isEqualTo(403);
+    }
 
     @Test
     void aRetryGetsTheSameAnswerAndPaysOnce() {
