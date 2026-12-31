@@ -1,0 +1,60 @@
+{
+  "profile": "steady",
+  "target_iterations_per_second": 12,
+  "scheduled_seconds": 12,
+  "measurement_wall_seconds": 12.660452875001283,
+  "cpu_before_usec": 51795496,
+  "cpu_after_usec": 55083479,
+  "mean_postgres_cpu_percent_of_one_core": 25.970500680053014,
+  "wait_snapshot_count": 13,
+  "wait_samples": {
+    "payment/IO/WalSync": 1,
+    "payment/running/none": 1,
+    "ledger/Client/ClientRead": 2
+  },
+  "host": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+  "host_logical_cpu": 10,
+  "docker_vm_cpus": 10,
+  "k6_version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "git_head": "ae0ab25c9117fcec2bf586fb1f08d4f0c144cafd",
+  "ledger_image_id": "sha256:c71b4ae852715de10fbd479f9ef0b47c32dea215045bddb78dfb7520b01efd87",
+  "payment_image_id": "sha256:ed96e14776fdfbc494feed7602742e7fd945cc0f1c076b9679f8f9ac588f33bd",
+  "postgres_version": "18.6",
+  "latency_ms": {
+    "p(50)": 48.707,
+    "p(95)": 202.5024,
+    "p(99)": 240.95707999999996
+  },
+  "writes": 145,
+  "writes_per_scheduled_second": 12.083333333333334,
+  "write_error_rate": 0,
+  "accepted_originals": 145,
+  "accepted_originals_per_scheduled_second": 12.083333333333334,
+  "accepted_pending_responses": 0,
+  "duplicate_requests": 0,
+  "duplicate_mismatches": 0,
+  "dropped_iterations": 0,
+  "payment_states": {
+    "COMPLETED": 145
+  },
+  "drain_seconds": 0.23874174999946263,
+  "merchant_postings": {
+    "transactions": 145,
+    "credits": 145,
+    "minor_units": 3335
+  },
+  "ledger_invariants": {
+    "checkedAt": "2026-12-31T06:51:56.313453425Z",
+    "ok": true,
+    "violations": {
+      "balances_match_entries": 0,
+      "books_sum_to_zero": 0,
+      "captures_within_holds": 0,
+      "held_matches_active_holds": 0,
+      "no_overdrawn_accounts": 0,
+      "sequences_match_versions": 0,
+      "transactions_balance": 0
+    }
+  },
+  "accepted_writes_match_ledger": true
+}

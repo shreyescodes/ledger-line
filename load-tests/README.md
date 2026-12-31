@@ -46,12 +46,26 @@ outcomes and the invariant verifier. A dropped iteration generated no HTTP
 request and is reported separately from HTTP errors. Writes per second use the
 scheduled window as the denominator and include requests draining during grace.
 Postgres CPU is measured from the benchmark container's cgroup during the k6
-process. A reading of 100% is one CPU. Wait samples count observations of active
-backends and serve as diagnostics. They give a count of observations rather
-than time spent waiting. `k6.json` contains the k6 output, `waits.jsonl` the database
+process. The Docker Postgres container needs cgroup v2 for that reading. A reading of 100% is one CPU. Wait samples count observations of active
+backends and serve as diagnostics. Each sample is a snapshot of active backends. `k6.json` contains the k6 output, `waits.jsonl` the database
 samples, and `report.json` the accounting checks and environment. The saved
 results contain no access tokens.
 
 The default measurement window is 15 seconds. Use `BENCH_SECONDS` to set the
 same duration on both sides of a comparison. Run multiple pairs before treating
 the results as capacity estimates.
+
+To compare two ledger builds on the same runtime image, replace just the JAR:
+
+```sh
+./gradlew :services:ledger-service:bootJar
+docker build -t ledgerline/ledger-service:perf-candidate -f - . <<'DOCKERFILE'
+FROM ledgerline/ledger-service:local
+COPY --chmod=0644 services/ledger-service/build/libs/ledger-service.jar /app/app.jar
+DOCKERFILE
+export LEDGERLINE_PERF_IMAGE=ledgerline/ledger-service:perf-candidate
+LEDGERLINE_PERF_ADMISSION=false load-tests/stack.sh up
+BENCH_SECONDS=12 load-tests/suite.sh /tmp/ledgerline-queue-off
+LEDGERLINE_PERF_ADMISSION=true load-tests/stack.sh up
+BENCH_SECONDS=12 load-tests/suite.sh /tmp/ledgerline-queue-on
+```

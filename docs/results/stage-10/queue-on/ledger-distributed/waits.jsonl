@@ -1,0 +1,11 @@
+{"at" : "2026-12-31T07:07:42.998129+00:00", "backends" : {}}
+{"at" : "2026-12-31T07:07:44.496651+00:00", "backends" : { "ledger/IO/WalSync" : 1, "ledger/LWLock/WALWrite" : 1, "ledger/running/none" : 1 }}
+{"at" : "2026-12-31T07:07:45.79399+00:00", "backends" : { "ledger/LWLock/WALWrite" : 4, "ledger/running/none" : 2 }}
+{"at" : "2026-12-31T07:07:47.179661+00:00", "backends" : { "ledger/LWLock/WALWrite" : 3, "ledger/running/none" : 2 }}
+{"at" : "2026-12-31T07:07:48.224081+00:00", "backends" : { "ledger/running/none" : 1 }}
+{"at" : "2026-12-31T07:07:49.312002+00:00", "backends" : { "ledger/IO/WalSync" : 1, "ledger/LWLock/WALWrite" : 2 }}
+{"at" : "2026-12-31T07:07:50.841966+00:00", "backends" : { "ledger/IO/WalSync" : 1, "ledger/LWLock/WALWrite" : 1, "ledger/running/none" : 1 }}
+{"at" : "2026-12-31T07:07:51.975363+00:00", "backends" : {}}
+{"at" : "2026-12-31T07:07:52.875254+00:00", "backends" : {}}
+{"at" : "2026-12-31T07:07:53.785176+00:00", "backends" : {}}
+{"at" : "2026-12-31T07:07:54.693341+00:00", "backends" : {}}
