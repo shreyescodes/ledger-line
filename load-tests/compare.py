@@ -87,6 +87,9 @@ def summary(names, reports):
     wrong = sum(not clean(r) for _, r in reports)
     lines.append(f"Runs with failed requests: {errors}. Requests not sent in time: {dropped:,.0f}. "
                  f"Runs whose books don't match the accepted requests: {wrong}.")
+    power = sorted({r["power"] for _, r in reports})
+    lines.append(f"Power: {power[0]}." if len(power) == 1 else
+                 f"**The power changed on the way ({'; '.join(power)}), so the runs can't be compared.**")
     return "\n".join(lines) + "\n"
 
 

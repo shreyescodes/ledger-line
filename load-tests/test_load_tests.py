@@ -5,11 +5,11 @@ import compare
 import run
 
 
-def report(profile, accepted=100.0, p95=50.0, bystanders=None, ok=True, load=None):
+def report(profile, accepted=100.0, p95=50.0, bystanders=None, ok=True, load=None, power="mains"):
     return {
         "profile": profile, "load": load or run.PROFILES[profile], "accepted_originals_per_second": accepted,
         "latency_ms": {"p(95)": p95}, "bystander_latency_ms": bystanders and {"p(95)": bystanders},
-        "dropped_iterations": 0, "write_error_rate": 0,
+        "dropped_iterations": 0, "write_error_rate": 0, "power": power,
         "accepted_writes_match_ledger": ok, "ledger_invariants": {"ok": True},
     }
 
@@ -52,6 +52,11 @@ class CompareTest(unittest.TestCase):
     def test_the_summary_works_after_the_first_turn_and_counts_wrong_books(self):
         table = compare.summary(["off", "on"], [("off", report("hot-account", ok=False))])
         self.assertIn("books don't match the accepted requests: 1.", table)
+
+    def test_the_summary_warns_if_the_power_changed(self):
+        runs = [("off", report("hot-account")), ("on", report("hot-account", power="battery"))]
+        self.assertIn("The power changed", compare.summary(["off", "on"], runs))
+        self.assertIn("Power: mains.", compare.summary(["off", "on"], runs[:1]))
 
     def test_variants_need_settings_like_key_value(self):
         self.assertEqual(compare.variant(["on", "A=1", "B=x=y"]), ("on", {"A": "1", "B": "x=y"}))

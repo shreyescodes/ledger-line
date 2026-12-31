@@ -118,6 +118,15 @@ def setup():
     }
 
 
+def power():
+    """Where a Mac gets its power from, and if it saves some. Both change how fast it is."""
+    if platform.system() != "Darwin":
+        return "unknown"
+    source = "battery" if "'Battery Power'" in shell(["pmset", "-g", "batt"]) else "mains"
+    saving = any(line.split() == ["lowpowermode", "1"] for line in shell(["pmset", "-g"]).splitlines())
+    return f"{source}, low power mode {'on' if saving else 'off'}"
+
+
 def cpu_usage():
     values = dict(line.split() for line in shell(
         COMPOSE + ["exec", "-T", "postgres", "cat", "/sys/fs/cgroup/cpu.stat"], timeout=10,
@@ -253,6 +262,7 @@ def run(args):
         "load": PROFILES[args.profile],
         "amount": AMOUNT,
         "load_average_before": busy,
+        "power": power(),
         "scheduled_seconds": args.seconds,
         "measurement_wall_seconds": duration,
         "cpu_before_usec": before,
