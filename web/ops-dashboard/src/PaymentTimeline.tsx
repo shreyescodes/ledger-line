@@ -1,12 +1,13 @@
-export type PaymentTransition = {
-  from: string | null;
-  to: string;
-  cause: string;
-  at: string;
-};
+import type { Schema } from './api';
+
+type PaymentTransition = Schema['PaymentDetails']['history'][number];
 
 /** Shows the persisted saga history in the order returned by payment-service. */
-export function PaymentTimeline({ history }: { history: readonly PaymentTransition[] }) {
+export function PaymentTimeline({
+  history,
+}: {
+  history: readonly PaymentTransition[];
+}) {
   return (
     <section aria-labelledby="payment-timeline-title">
       <h2 id="payment-timeline-title">Saga timeline</h2>
