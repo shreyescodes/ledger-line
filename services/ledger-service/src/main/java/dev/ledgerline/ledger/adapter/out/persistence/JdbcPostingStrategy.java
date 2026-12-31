@@ -60,8 +60,12 @@ abstract class JdbcPostingStrategy implements PostingStrategy {
         this.retry = new ConcurrencyRetry(name, options.maxAttempts(), meters);
     }
 
-    /** Writes the plan's new balances, or fails with a retryable error if a race was lost. */
-    abstract void writeBalances(PostingPlan plan, Map<AccountId, AccountBalance> read, PostingSql.Identity identity);
+    /** Writes the projection and ledger entries, or fails if the strategy lost a race. */
+    abstract PostedTransaction write(
+            TransactionDraft draft,
+            PostingPlan plan,
+            Map<AccountId, AccountBalance> read,
+            PostingSql.Identity identity);
 
     @Override
     public final PostingStrategyName name() {
@@ -85,8 +89,7 @@ abstract class JdbcPostingStrategy implements PostingStrategy {
             Map<AccountId, AccountBalance> read = sql.balances(draft, lockBalances);
             PostingPlan plan = rules.apply(read);
             // Balances first: whoever moves a balance row owns the next sequence numbers on it.
-            writeBalances(plan, read, identity);
-            PostedTransaction posted = sql.insert(draft, plan, identity);
+            PostedTransaction posted = write(draft, plan, read, identity);
             // Here, so that no posting can forget it, and after the balances are locked or written, so
             // that an account's events are in the order of its entries.
             events.transactionPosted(posted, types(read));

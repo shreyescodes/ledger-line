@@ -5,7 +5,9 @@ import dev.ledgerline.ledger.application.PostingOptions;
 import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
+import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.PostingPlan;
+import dev.ledgerline.ledger.domain.TransactionDraft;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -38,7 +40,12 @@ class SerializablePostingStrategy extends JdbcPostingStrategy {
     }
 
     @Override
-    void writeBalances(PostingPlan plan, Map<AccountId, AccountBalance> read, PostingSql.Identity identity) {
+    PostedTransaction write(
+            TransactionDraft draft,
+            PostingPlan plan,
+            Map<AccountId, AccountBalance> read,
+            PostingSql.Identity identity) {
         sql.updateBalances(plan, identity);
+        return sql.insert(draft, plan, identity);
     }
 }

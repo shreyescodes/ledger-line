@@ -81,6 +81,34 @@ class LedgerApiIntegrationTest {
     }
 
     @Test
+    void aMaximumSizePostingUpdatesOneWalletAndPreservesEveryEntrySequence() {
+        String clearing = open("PSP_CLEARING");
+        String wallet = open("CUSTOMER_WALLET");
+        List<Map<String, Object>> entries = new ArrayList<>();
+        entries.add(Map.of("accountId", clearing, "side", "DEBIT", "amount", 49, "currency", "INR"));
+        for (int i = 0; i < 49; i++) {
+            entries.add(Map.of("accountId", wallet, "side", "CREDIT", "amount", 1, "currency", "INR"));
+        }
+
+        var response = post(tenant, "/v1/transactions", Map.of("type", "TOP_UP", "entries", entries));
+
+        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        assertThat(response.getBody().get("entries")).hasSize(50);
+        assertThat(balance(wallet)).isEqualTo(49);
+        var statement =
+                get(tenant, "/v1/accounts/" + wallet + "/entries?limit=50").getBody();
+        List<Long> sequences = new ArrayList<>();
+        statement
+                .get("items")
+                .forEach(entry -> sequences.add(entry.get("accountSeq").asLong()));
+        assertThat(sequences)
+                .containsExactlyElementsOf(
+                        java.util.stream.LongStream.rangeClosed(1, 49).boxed().toList());
+        assertThat(get(tenant, "/v1/invariants").getBody().get("ok").asBoolean())
+                .isTrue();
+    }
+
+    @Test
     void statementsPageThroughEveryEntryExactlyOnce() {
         String clearing = open("PSP_CLEARING");
         String alice = open("CUSTOMER_WALLET");
