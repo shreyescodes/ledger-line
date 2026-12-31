@@ -1,5 +1,8 @@
 # Stage 10 local performance run
 
+The [comparison in turns](#the-queue-for-credits-compared-in-turns) is the one to rely on. The runs above
+it came first and were too few and too short to decide anything.
+
 ## Method
 
 Both versions ran against the same isolated Docker Compose project on
@@ -95,7 +98,7 @@ dropped 711 iterations of `ledger-hot` where the baseline dropped none:
 Either the laptop was busier later on, or the queue costs more than it saves. One run of 12 s per
 profile can't tell which. The SQL batch was rejected on the same thin evidence. To settle it: several
 runs of each version in turns, with nothing else running. The [load tests](../../load-tests/README.md)
-now work that way, but this comparison hasn't been run yet.
+now work that way, and the [comparison](#the-queue-for-credits-compared-in-turns) is below.
 
 The amount of 23 minor units also hides something. Its fee is zero, and with a fee every merchant
 payment of a tenant writes to the same `FEE_REVENUE` account. That one is hot whoever the merchant is,
@@ -133,3 +136,45 @@ payments eventually completed, including the payments whose callers did not
 receive an acknowledgement. The ledger invariants held. A separate retry at
 the same offered rate returned 121 successful acknowledgements, with 121
 completed payments, 121 merchant postings and no drops. Both runs are in the table.
+
+## The queue for credits, compared in turns
+
+31 December 2026, commit `c1590f3`, [scripts and profiles](../../load-tests/README.md). The same image with the
+queue off and on, eight turns in the order off, on, on, off, off, on, on, off. Each profile ran 20 seconds per
+turn, so each figure is the median of four runs, with the lowest and highest behind it. Payments were 25
+rupees, with a fee. All 32 runs finished without a failed request, and each time the books showed every
+accepted request exactly once.
+
+| Profile | Measure | Queue off | Queue on | Clearly better |
+|---|---|---:|---:|---|
+| `hot-account`: payments to one merchant | accepted/s | 96 (86 to 114) | 78 (74 to 88) | not clear |
+| | p95 | 304 ms (266 to 358) | 419 ms (411 to 442) | **off** |
+| `ledger-hot`: straight to the ledger, one merchant | accepted/s | 293 (216 to 389) | 302 (123 to 332) | not clear |
+| | p95 | 308 ms (203 to 421) | 245 ms (184 to 661) | not clear |
+| | bystanders p95 | 352 ms (138 to 559) | 23 ms (19 to 88) | **on** |
+| `ledger-fees`: one account for fees, 64 merchants | accepted/s | 348 (286 to 421) | 332 (270 to 344) | not clear |
+| | p95 | 250 ms (192 to 328) | 175 ms (163 to 320) | not clear |
+| | bystanders p95 | 240 ms (159 to 341) | 25 ms (12 to 73) | **on** |
+| `ledger-distributed`: 64 merchants, no fee | accepted/s | 619 (449 to 808) | 727 (537 to 753) | not clear |
+| | p95 | 130 ms (101 to 176) | 106 ms (103 to 171) | not clear |
+| | bystanders p95 | 235 ms (133 to 375) | 190 ms (132 to 295) | not clear |
+
+"Clearly better" means that all four runs beat all four of the other version. Every report is in
+[stage-10/queue/](stage-10/queue/).
+
+What this says:
+
+- **The queue doesn't let more payments through.** One row still takes one payment after the other,
+  wherever the others wait.
+- **It slows down payments to a busy merchant.** These go through payment-service, as real ones do.
+- **It protects everybody else.** `bystanders` are postings between accounts that nobody else uses. With the
+  queue off, about eight database connections were waiting for the busy row whenever we looked, so the others
+  had to wait for a free connection. With the queue on, none were.
+- **The account for fees costs as much as a busy merchant.** `ledger-fees` spreads its payments over 64
+  merchants and is still about as slow as `ledger-hot`, at roughly half of what `ledger-distributed` gets
+  through. Every tenant that charges fees has this problem, not only one with a busy merchant.
+
+How far to trust it: the laptop ran on battery in low power mode the whole time, so the absolute numbers are
+low, and only the comparison counts. Containers of other projects were running
+([list](stage-10/queue/setup.json)), and code was being edited meanwhile. What one version got through
+differed by up to a factor of 2.7 between its turns, which is why most rows stay undecided.

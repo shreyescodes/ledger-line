@@ -1,6 +1,6 @@
 # ADR-0044: Queue contending credits before the database
 
-- **Status:** Proposed. The runs so far [don't show a gain](../results/stage-10-local-run.md#what-these-runs-dont-show)
+- **Status:** Proposed. [Measured](../results/stage-10-local-run.md#the-queue-for-credits-compared-in-turns): it doesn't speed up payments, but it keeps a busy account from slowing down the others
 - **Date:** 2026-12-31
 - **Stage:** 10
 
@@ -26,13 +26,17 @@ existing admission behavior.
 
 The queue is **off by default** and switched on with
 `ledger.posting.credit-admission-enabled=true`. It sits on the path of all
-money, and no measurement shows a gain so far. There is also a reason to expect
-a loss: a payment with a fee credits the tenant's one `FEE_REVENUE` account as
+money. There was also a reason to expect a loss: a payment with a fee credits the tenant's one `FEE_REVENUE` account as
 well, so with the queue all merchant payments of a tenant wait for each other,
 whoever the merchant is. In Postgres they wait for that row too, but only from
 its lock to the commit, while the queue covers the whole transaction. The first load tests used payments too small to have a fee.
-The [comparison](../../load-tests/README.md) that decides is written and hasn't
-been run. If the queue doesn't win it, the queue goes.
+
+We said beforehand: if the queue doesn't win the
+[comparison](../results/stage-10-local-run.md#the-queue-for-credits-compared-in-turns), it goes.
+It didn't win. Throughput was the same within what chance explains, and payments to a busy
+merchant took longer (p95 419 ms instead of 304 ms). The loss we expected from fees didn't show.
+It has one clear merit: postings that have nothing to do with the busy account took 23 to 25 ms
+instead of 240 to 352 ms, because they no longer wait for a database connection.
 
 We tested a SQL batch for the balance, posting and entries. It regressed the
 hot run and we reverted it. Physical balance buckets would need a new statement
