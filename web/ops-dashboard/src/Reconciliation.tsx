@@ -2,13 +2,15 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { request, type Schema } from './api';
+import { useMayChange } from './access';
+import { money, parseAmount } from './money';
 import {
   field,
   formData,
   isUuid,
-  minorUnits,
   PageTitle,
   Problem,
+  ReadOnly,
   Status,
   Time,
   UUID_PATTERN,
@@ -116,9 +118,7 @@ export function Breaks({ tenant }: { tenant: string }) {
                     </td>
                     <td>
                       {item.parked
-                        .map(({ amount, currency }) =>
-                          minorUnits(amount, currency),
-                        )
+                        .map(({ amount, currency }) => money(amount, currency))
                         .join(' · ') || '—'}
                     </td>
                   </tr>
@@ -156,14 +156,12 @@ function resolution(
     case 'OFFSET':
       return { action, note, otherBreakId: field(data, 'otherBreakId') };
     case 'CORRECT': {
-      const amount = Number(field(data, 'amount'));
-      if (!Number.isSafeInteger(amount) || amount <= 0)
-        throw new Error('Enter an exact positive amount in minor units.');
+      const currency = field(data, 'currency');
       return {
         action,
         note,
-        amount,
-        currency: field(data, 'currency'),
+        amount: parseAmount(field(data, 'amount'), currency),
+        currency,
         debitAccountId: field(data, 'debitAccountId'),
         creditAccountId: field(data, 'creditAccountId'),
       };
@@ -273,8 +271,13 @@ function ResolveForm({
               <input name="creditAccountId" pattern={UUID_PATTERN} required />
             </label>
             <label>
-              Amount in minor units
-              <input type="number" name="amount" min="1" step="1" required />
+              Amount
+              <input
+                name="amount"
+                inputMode="decimal"
+                placeholder="1250.00"
+                required
+              />
             </label>
             <label>
               Currency
@@ -303,6 +306,7 @@ function ResolveForm({
 
 export function BreakDetails({ tenant }: { tenant: string }) {
   const { id = '' } = useParams();
+  const mayChange = useMayChange();
   const query = useQuery({
     queryKey: [tenant, 'break', id],
     queryFn: ({ signal }) =>
@@ -331,15 +335,18 @@ export function BreakDetails({ tenant }: { tenant: string }) {
             <p>{item.explanation}</p>
             <p>Settlement date {item.date}</p>
             {item.parked.map(({ amount, currency }) => (
-              <p key={currency}>Parked {minorUnits(amount, currency)}</p>
+              <p key={currency}>Parked {money(amount, currency)}</p>
             ))}
             {item.status === 'RESOLVING' && (
               <p role="status">The ledger is applying the resolution.</p>
             )}
           </section>
-          {item.status === 'OPEN' && (
-            <ResolveForm key={item.id} tenant={tenant} item={item} />
-          )}
+          {item.status === 'OPEN' &&
+            (mayChange ? (
+              <ResolveForm key={item.id} tenant={tenant} item={item} />
+            ) : (
+              <ReadOnly what="Resolving a break" />
+            ))}
           <section className="panel">
             <h2>Audit history</h2>
             {item.history?.length ? (

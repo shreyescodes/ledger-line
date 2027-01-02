@@ -15,6 +15,8 @@ dependencies {
     api("org.awaitility:awaitility")
     api(libs.archunit.junit5)
     implementation(libs.json.schema.validator)
+    // The dashboard's contract is YAML (ADR-0046).
+    implementation("tools.jackson.dataformat:jackson-dataformat-yaml")
     // Signs the tokens of the fake identity provider.
     implementation("org.springframework.security:spring-security-oauth2-jose")
     // Only for the Postgres configuration and the endpoint checks, whose users have them anyway.

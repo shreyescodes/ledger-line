@@ -386,7 +386,7 @@
       ],
       "protocolMappers": [
         {
-          "name": "dashboard operator role",
+          "name": "dashboard roles",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-usermodel-realm-role-mapper",
           "config": {
@@ -404,7 +404,11 @@
     "realm": [
       {
         "name": "dashboard-operator",
-        "description": "May use the browser operations console"
+        "description": "May do everything in the browser operations console"
+      },
+      {
+        "name": "dashboard-viewer",
+        "description": "May look at everything in the browser operations console, and change nothing"
       }
     ]
   },
@@ -426,13 +430,32 @@
       "lastName": "Operator",
       "email": "operator@example.invalid",
       "emailVerified": true
+    },
+    {
+      "username": "viewer",
+      "enabled": true,
+      "realmRoles": [
+        "dashboard-viewer"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DASHBOARD_VIEWER_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "firstName": "Demo",
+      "lastName": "Viewer",
+      "email": "viewer@example.invalid",
+      "emailVerified": true
     }
   ],
   "scopeMappings": [
     {
       "client": "ops-dashboard",
       "roles": [
-        "dashboard-operator"
+        "dashboard-operator",
+        "dashboard-viewer"
       ]
     }
   ]

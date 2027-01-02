@@ -4,8 +4,9 @@ What protects what in Ledgerline, where to find it, and what isn't protected. Th
 decisions behind it are in ADRs [0028](adr/0028-postgres-keeps-tenants-apart.md) to
 [0032](adr/0032-rate-limits-in-redis.md),
 [0035](adr/0035-signed-webhooks-to-merchants.md) for webhooks, and
-[0042](adr/0042-dashboard-sessions-and-live-updates.md) and
-[0043](adr/0043-operator-telemetry-and-demo-controls.md) for the dashboard.
+[0042](adr/0042-dashboard-sessions-and-live-updates.md),
+[0043](adr/0043-operator-telemetry-and-demo-controls.md) and
+[0045](adr/0045-a-dashboard-role-that-only-looks.md) for the dashboard.
 
 ## The way of a request
 
@@ -33,7 +34,8 @@ it is merged.
 | payment-service | `ledger:*`, `tenants:act` | the ledger, for any tenant |
 | reconciliation-service | `ledger:*`, `payments:read`, `payments:settle`, `tenants:act`; one token for each service | the ledger and payment-service, for any tenant |
 | Operators and our scripts | `reconciliation:*`, `ledger:*`, `payments:read`, `tenants:act` | everything except paying, settling and webhooks |
-| A person at the dashboard | signed in with PKCE, role `dashboard-operator`; `payments:read`, `payments:write`, `ledger:read`, `reconciliation:read`, `reconciliation:resolve`, `ops:monitor`, `ops:chaos`, `tenants:act` | payments, books and breaks of any tenant, and test payments. The chaos switch only where `payment.ops.demo-enabled` is set |
+| An operator at the dashboard | signed in with PKCE, role `dashboard-operator`; `payments:read`, `payments:write`, `ledger:read`, `reconciliation:read`, `reconciliation:resolve`, `ops:monitor`, `ops:chaos`, `tenants:act` | payments, books and breaks of any tenant, and test payments. The chaos switch only where `payment.ops.demo-enabled` is set |
+| A viewer at the dashboard | the same scopes, role `dashboard-viewer` | the same, but only `GET`: no payment, no resolution, no chaos switch |
 | The PSP | none; its webhooks are signed ([ADR-0022](adr/0022-psp-webhooks-and-chargebacks.md)) | `POST /psp/webhooks` |
 
 In the database each service has three roles
@@ -42,8 +44,9 @@ migrations, the app role works for one tenant at a time, and the jobs role may l
 across tenants but change almost nothing.
 
 The dashboard's client in Keycloak is public, since a page can't keep a secret, and
-anybody in the realm may sign in through it. So its tokens count only with the role
-`dashboard-operator`, which `CallerFilter` checks in every service. The page's server
+anybody in the realm may sign in through it. So its tokens count only with one of two
+roles, which `CallerFilter` checks in every service: `dashboard-operator`, or
+`dashboard-viewer` for looking only. The page's server
 passes on `/v1/` of three services and nothing else. The audit log names the person.
 
 ## OWASP API Security Top 10 (2023)
@@ -78,8 +81,8 @@ Known, and accepted for now:
 
 - **`tenants:act` is the key to everything.** Whoever has the secret of
   payment-service or of our scripts can act for every tenant.
-- **There is one kind of operator.** Whoever may look at the dashboard may also resolve
-  breaks and make test payments, for every tenant.
+- **The dashboard's roles aren't tied to tenants.** A viewer can look at every tenant, and an
+  operator can also resolve breaks and make test payments for every one.
 - **The dashboard's tokens lie in the browser tab's storage**, where any script of the page
   could read them. The page runs only its own scripts, by its content security policy.
 - **A stolen token works until it expires**, up to five minutes and one more for clocks

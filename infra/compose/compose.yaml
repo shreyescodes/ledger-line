@@ -118,6 +118,7 @@ services:
       PAYMENT_CLIENT_SECRET: ${PAYMENT_CLIENT_SECRET:?copy it from .env.example to .env}
       RECONCILIATION_CLIENT_SECRET: ${RECONCILIATION_CLIENT_SECRET:?copy it from .env.example to .env}
       DASHBOARD_OPERATOR_PASSWORD: ${DASHBOARD_OPERATOR_PASSWORD:?copy it from .env.example to .env}
+      DASHBOARD_VIEWER_PASSWORD: ${DASHBOARD_VIEWER_PASSWORD:?copy it from .env.example to .env}
       OPERATIONS_CLIENT_SECRET: ${OPERATIONS_CLIENT_SECRET:?copy it from .env.example to .env}
     ports:
       - "127.0.0.1:8180:8080"

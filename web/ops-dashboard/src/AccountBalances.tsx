@@ -1,5 +1,5 @@
 import type { Schema } from './api';
-import { minorUnits } from './ui';
+import { money } from './money';
 
 type AccountBalance = Pick<
   Schema['Account'],
@@ -12,11 +12,11 @@ export function AccountBalances({ account }: { account: AccountBalance }) {
       <h2 id="balances-title">Account balances</h2>
       <dl>
         <dt>Ledger balance</dt>
-        <dd>{minorUnits(account.ledgerBalance, account.currency)}</dd>
+        <dd>{money(account.ledgerBalance, account.currency)}</dd>
         <dt>Held balance</dt>
-        <dd>{minorUnits(account.heldBalance, account.currency)}</dd>
+        <dd>{money(account.heldBalance, account.currency)}</dd>
         <dt>Available balance</dt>
-        <dd>{minorUnits(account.availableBalance, account.currency)}</dd>
+        <dd>{money(account.availableBalance, account.currency)}</dd>
       </dl>
     </section>
   );

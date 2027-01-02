@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.sun.net.httpserver.HttpServer;
 import dev.ledgerline.common.webhook.WebhookSignature;
+import dev.ledgerline.psp.domain.Behaviour;
+import dev.ledgerline.testsupport.contract.DashboardContract;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
@@ -26,6 +28,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -152,6 +155,23 @@ class MockPspApiTest {
         UUID after = UUID.randomUUID();
         assertThat(submit(after, 100).statusCode()).isEqualTo(500);
         assertThat(get("/psp/payments/" + after).statusCode()).isEqualTo(200);
+    }
+
+    /** The dashboard's chaos panel gets this answer through payment-service (ADR-0046). */
+    @Test
+    void describesItsBehaviourAsTheDashboardExpects() throws Exception {
+        DashboardContract.assertMatches("Behaviour", get("/control/behaviour").body());
+        put("/control/behaviour", """
+                {"fault":"ERROR_AFTER","faultPercent":50,"faultTimes":2,"statusFault":"TIMEOUT_BEFORE",
+                 "webhooks":"LOST","latencyMillis":5}""");
+        DashboardContract.assertMatches("Behaviour", get("/control/behaviour").body());
+
+        assertThat(DashboardContract.valuesOf("Fault"))
+                .containsExactlyInAnyOrder(
+                        Stream.of(Behaviour.Fault.values()).map(Enum::name).toArray(String[]::new));
+        assertThat(DashboardContract.valuesOf("WebhookDelivery"))
+                .containsExactlyInAnyOrder(
+                        Stream.of(Behaviour.Webhooks.values()).map(Enum::name).toArray(String[]::new));
     }
 
     @Test

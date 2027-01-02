@@ -3,15 +3,8 @@ import { useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { request } from './api';
 import { AccountBalances } from './AccountBalances';
-import {
-  field,
-  formData,
-  minorUnits,
-  PageTitle,
-  Problem,
-  Time,
-  UUID_PATTERN,
-} from './ui';
+import { money } from './money';
+import { field, formData, PageTitle, Problem, Time, UUID_PATTERN } from './ui';
 
 function Entries({ tenant, id }: { tenant: string; id: string }) {
   const [after, setAfter] = useState<number>();
@@ -52,7 +45,7 @@ function Entries({ tenant, id }: { tenant: string; id: string }) {
                       </small>
                     </td>
                     <td>{entry.side}</td>
-                    <td>{minorUnits(entry.amount, entry.currency)}</td>
+                    <td>{money(entry.amount, entry.currency)}</td>
                     <td>
                       <Time at={entry.recordedAt} />
                     </td>

@@ -212,6 +212,16 @@ textarea {
 .actions {
   margin-top: 0.9rem;
 }
+.toolbar .inline-form {
+  flex-wrap: nowrap;
+}
+.inline-form button {
+  white-space: nowrap;
+}
+.inline-form > select {
+  width: auto;
+  margin-top: 0;
+}
 .filters,
 .form-grid,
 .panel-grid {

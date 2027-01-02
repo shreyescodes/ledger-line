@@ -137,7 +137,7 @@ answer is `429` with `Retry-After` ([ADR-0032](docs/adr/0032-rate-limits-in-redi
 | Call | What it does |
 |---|---|
 | `POST /v1/payments` | pay: `{"type": "PAYMENT", "payerAccountId": "...", "payeeAccountId": "...", "amount": 40000, "currency": "INR"}` |
-| `GET /v1/payments/recent` | recent payments for this tenant, ordered by ID; use `limit` (1–100) and `before=<nextCursor>` for older pages ([ADR-0041](docs/adr/0041-recent-payments-for-operators.md)) |
+| `GET /v1/payments/recent` | recent payments for this tenant, ordered by ID; use `limit` (1–100) and `before=<nextCursor>` for older pages, and `status=` for one state only ([ADR-0041](docs/adr/0041-recent-payments-for-operators.md)) |
 | `GET /v1/payments/{id}` | a payment with its history, and how much of it was refunded or charged back |
 | `POST /v1/payments/{id}/refunds` | give back all or part of a merchant payment: `{"amount": 15000, "currency": "INR"}` |
 | `POST /v1/payment-addresses` | give an account an address: `{"address": "alice@acme", "accountId": "..."}`. No key needed ([ADR-0033](docs/adr/0033-payment-addresses-lead-to-one-account-forever.md)) |

@@ -56,7 +56,8 @@ class PaymentFeedController {
             try {
                 String previous = null;
                 while (System.nanoTime() - started < CONNECTION_TIME.toNanos() && unexpired(jwt)) {
-                    var page = TenantScope.call(tenant, () -> PaymentController.recentPage(payments, tenant, null, 50));
+                    var page = TenantScope.call(
+                            tenant, () -> PaymentController.recentPage(payments, tenant, null, null, 50));
                     if (!unexpired(jwt)) {
                         break;
                     }
