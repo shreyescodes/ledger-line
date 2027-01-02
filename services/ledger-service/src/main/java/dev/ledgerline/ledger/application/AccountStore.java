@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /** Accounts and their balance projection. Every lookup is scoped to one tenant. */
 public interface AccountStore {
@@ -24,7 +25,32 @@ public interface AccountStore {
 
     Optional<Account> find(TenantId tenant, AccountId account);
 
-    /** The tenant's only account of a system type in this currency. */
+    /**
+     * Stores a further part of an account (ADR-0047), with its zero opening balance.
+     *
+     * @param whole the account it is a part of
+     * @param number from 1; the first account itself is number 0
+     * @return false if the account already has this part
+     */
+    boolean createPart(Account part, AccountId whole, int number);
+
+    /** Among how many parts an account shares its postings, itself included; empty if there is no such account. */
+    OptionalInt parts(TenantId tenant, AccountId account);
+
+    /**
+     * Shares new postings among the first {@code number} parts, which all exist.
+     *
+     * @return false if the account is itself a part, or there is no such account
+     */
+    boolean shareAmong(TenantId tenant, AccountId account, int number);
+
+    /** The balance of an account and those of its parts, in the order of their numbers. */
+    List<AccountBalance> balances(TenantId tenant, AccountId account);
+
+    /** The same, with all these rows locked until the transaction ends, in account-id order like everywhere. */
+    List<AccountBalance> lockBalances(TenantId tenant, AccountId account);
+
+    /** The tenant's only account of a system type in this currency. If it has parts, the first. */
     Optional<Account> findSystem(TenantId tenant, AccountType type, CurrencyCode currency);
 
     List<Account> findAll(TenantId tenant, Collection<AccountId> accounts);

@@ -5,7 +5,6 @@ import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.ledger.application.LedgerEvents;
 import dev.ledgerline.ledger.domain.Account;
 import dev.ledgerline.ledger.domain.AccountId;
-import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.Hold;
 import dev.ledgerline.ledger.domain.PostedEntry;
 import dev.ledgerline.ledger.domain.PostedTransaction;
@@ -42,22 +41,37 @@ class OutboxLedgerEvents implements LedgerEvents {
 
     @Override
     public void accountOpened(Account account) {
+        opened(account, null);
+    }
+
+    @Override
+    public void partOpened(Account part, AccountId whole) {
+        opened(part, whole);
+    }
+
+    private void opened(Account account, AccountId partOf) {
         AccountOpened data = new AccountOpened(
-                account.id().value(), account.type().name(), account.currency().code(), account.holderRef());
+                account.id().value(),
+                account.type().name(),
+                account.currency().code(),
+                account.holderRef(),
+                value(partOf));
         publish(List.of(event(ACCOUNT_OPENED, account.tenantId(), account.id(), account.createdAt(), data)));
     }
 
     @Override
-    public void transactionPosted(PostedTransaction transaction, Map<AccountId, AccountType> types) {
+    public void transactionPosted(PostedTransaction transaction, Map<AccountId, EntryAccount> accounts) {
         List<EventEnvelope<?>> events = new ArrayList<>();
         for (PostedEntry entry : transaction.entries()) {
+            EntryAccount account = accounts.get(entry.account());
             EntryPosted data = new EntryPosted(
                     entry.id().value(),
                     transaction.id().value(),
                     transaction.type().name(),
                     transaction.reference(),
                     entry.account().value(),
-                    types.get(entry.account()).name(),
+                    account.type().name(),
+                    value(account.partOf()),
                     entry.accountSeq(),
                     entry.side().name(),
                     entry.amount().amount(),
@@ -82,6 +96,10 @@ class OutboxLedgerEvents implements LedgerEvents {
         publish(List.of(event(HOLD_CHANGED, hold.tenantId(), hold.accountId(), at, data)));
     }
 
+    private static UUID value(AccountId account) {
+        return account == null ? null : account.value();
+    }
+
     private <T> EventEnvelope<T> event(String type, TenantId tenant, AccountId account, Instant at, T data) {
         return new EventEnvelope<>(ids.next(), type, VERSION, tenant.value(), account.toString(), at, data);
     }
@@ -90,7 +108,7 @@ class OutboxLedgerEvents implements LedgerEvents {
         outbox.append(EventTopics.LEDGER, events);
     }
 
-    record AccountOpened(UUID accountId, String accountType, String currency, String holderRef) {}
+    record AccountOpened(UUID accountId, String accountType, String currency, String holderRef, UUID partOf) {}
 
     record EntryPosted(
             UUID entryId,
@@ -99,6 +117,7 @@ class OutboxLedgerEvents implements LedgerEvents {
             String reference,
             UUID accountId,
             String accountType,
+            UUID partOf,
             long accountSeq,
             String side,
             long amount,

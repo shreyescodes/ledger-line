@@ -1,0 +1,76 @@
+{
+  "credit_admission_override": false,
+  "profile": "ledger-distributed",
+  "load": {
+    "clients": 32,
+    "bystanders": 20
+  },
+  "amount": 2500,
+  "load_average_before": 8.4765625,
+  "power": "battery, low power mode on",
+  "scheduled_seconds": 20,
+  "measurement_wall_seconds": 20.82053525000083,
+  "cpu_before_usec": 874209196,
+  "cpu_after_usec": 937713115,
+  "mean_postgres_cpu_percent_of_one_core": 305.00617893575753,
+  "wait_snapshot_count": 15,
+  "wait_samples": {
+    "ledger/running/none": 45,
+    "ledger/Client/ClientRead": 5,
+    "ledger/LWLock/WALWrite": 22,
+    "ledger/IO/WalSync": 10,
+    "ledger/IO/AioIoCompletion": 4,
+    "ledger/IO/DataFileWrite": 1,
+    "ledger/IO/WalWrite": 1,
+    "ledger/LWLock/BufferContent": 2,
+    "ledger/Timeout/VacuumDelay": 4
+  },
+  "host": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+  "host_logical_cpu": 10,
+  "docker_vm_cpus": 10,
+  "k6_version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "git_head": "c1590f359b8664a0d255bd0b728b170185feab14",
+  "ledger_image_id": "sha256:038f29fd7a3257bd947677ee9604c6e84bae114dd5bb436283b714fff3879e28",
+  "payment_image_id": "sha256:793ea5e740c1ff456e5d40955e6270dfb7cd0b22b6962e49f898c7a66fb9f573",
+  "postgres_version": "18.6",
+  "latency_ms": {
+    "p(50)": 43.2235,
+    "p(95)": 158.94504999999998,
+    "p(99)": 348.82579999999933
+  },
+  "bystander_latency_ms": {
+    "p(50)": 59.716,
+    "p(95)": 374.96019999999993,
+    "p(99)": 581.58812
+  },
+  "requests": 10950,
+  "write_error_rate": 0,
+  "accepted_originals": 10550,
+  "accepted_originals_per_second": 527.5,
+  "accepted_bystanders": 400,
+  "accepted_pending_responses": 0,
+  "duplicate_requests": 0,
+  "duplicate_mismatches": 0,
+  "dropped_iterations": 0,
+  "payment_states": {},
+  "drain_seconds": 0.6387999590006075,
+  "postings": {
+    "transactions": 10950,
+    "minor_units": 27375000,
+    "fees": 0
+  },
+  "ledger_invariants": {
+    "checkedAt": "2026-12-31T17:54:48.322443302Z",
+    "ok": true,
+    "violations": {
+      "balances_match_entries": 0,
+      "books_sum_to_zero": 0,
+      "captures_within_holds": 0,
+      "held_matches_active_holds": 0,
+      "no_overdrawn_accounts": 0,
+      "sequences_match_versions": 0,
+      "transactions_balance": 0
+    }
+  },
+  "accepted_writes_match_ledger": true
+}

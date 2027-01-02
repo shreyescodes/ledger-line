@@ -55,6 +55,8 @@ ledger:
   posting:
     strategy: ORDERED_LOCKS
     max-attempts: 10
+    # Up to 16 balances for a tenant's account for fees, so payments don't all wait for one (ADR-0047).
+    fee-parts: 1
   verifier:
     enabled: true
     interval: PT1M

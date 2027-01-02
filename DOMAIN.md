@@ -145,6 +145,11 @@ reasoning is in
 | WRITE_OFF | EXPENSE | DEBIT | no | system | Losses Acme decides to absorb, e.g. a suspense item that can't be recovered. |
 
 When a tenant is onboarded, it gets one of each system account per currency.
+FEE_REVENUE can have several balances that count as one account
+([ADR-0047](docs/adr/0047-the-account-for-fees-has-several-balances.md)), and so can a
+busy merchant ([ADR-0048](docs/adr/0048-a-busy-merchant-can-have-several-balances.md)).
+Before a merchant's refund or payout, the ledger may collect the money on one of them
+with a CONSOLIDATION transaction, which moves nothing in or out of the account.
 The brief's system accounts map onto these types: suspense is SUSPENSE, fees is
 FEE_REVENUE, settlement is SETTLEMENT_BANK, and PSP-clearing is PSP_CLEARING.
 

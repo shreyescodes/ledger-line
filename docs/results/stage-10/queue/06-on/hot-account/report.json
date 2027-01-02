@@ -1,0 +1,73 @@
+{
+  "credit_admission_override": true,
+  "profile": "hot-account",
+  "load": {
+    "clients": 16
+  },
+  "amount": 2500,
+  "load_average_before": 13.205078125,
+  "power": "battery, low power mode on",
+  "scheduled_seconds": 20,
+  "measurement_wall_seconds": 20.769846540999424,
+  "cpu_before_usec": 1258986765,
+  "cpu_after_usec": 1293870034,
+  "mean_postgres_cpu_percent_of_one_core": 167.95150089886727,
+  "wait_snapshot_count": 19,
+  "wait_samples": {
+    "payment/Client/ClientRead": 15,
+    "payment/IO/WalSync": 4,
+    "payment/running/none": 17,
+    "payment/Lock/transactionid": 3,
+    "ledger/Client/ClientRead": 7,
+    "payment/LWLock/WALWrite": 5,
+    "ledger/running/none": 13,
+    "ledger/IO/WalSync": 1,
+    "payment/IO/DataFileRead": 1
+  },
+  "host": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+  "host_logical_cpu": 10,
+  "docker_vm_cpus": 10,
+  "k6_version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "git_head": "c1590f359b8664a0d255bd0b728b170185feab14",
+  "ledger_image_id": "sha256:038f29fd7a3257bd947677ee9604c6e84bae114dd5bb436283b714fff3879e28",
+  "payment_image_id": "sha256:793ea5e740c1ff456e5d40955e6270dfb7cd0b22b6962e49f898c7a66fb9f573",
+  "postgres_version": "18.6",
+  "latency_ms": {
+    "p(50)": 187.255,
+    "p(95)": 411.06839999999994,
+    "p(99)": 567.61532
+  },
+  "bystander_latency_ms": null,
+  "requests": 1494,
+  "write_error_rate": 0,
+  "accepted_originals": 1494,
+  "accepted_originals_per_second": 74.7,
+  "accepted_bystanders": 0,
+  "accepted_pending_responses": 0,
+  "duplicate_requests": 0,
+  "duplicate_mismatches": 0,
+  "dropped_iterations": 0,
+  "payment_states": {
+    "COMPLETED": 1494
+  },
+  "drain_seconds": 0.9398026669950923,
+  "postings": {
+    "transactions": 1494,
+    "minor_units": 3735000,
+    "fees": 74700
+  },
+  "ledger_invariants": {
+    "checkedAt": "2026-12-31T18:00:17.571691052Z",
+    "ok": true,
+    "violations": {
+      "balances_match_entries": 0,
+      "books_sum_to_zero": 0,
+      "captures_within_holds": 0,
+      "held_matches_active_holds": 0,
+      "no_overdrawn_accounts": 0,
+      "sequences_match_versions": 0,
+      "transactions_balance": 0
+    }
+  },
+  "accepted_writes_match_ledger": true
+}

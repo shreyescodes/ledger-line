@@ -1,0 +1,12 @@
+{"at" : "2026-12-31T07:05:10.417817+00:00", "backends" : { "ledger/Client/ClientRead" : 1, "ledger/IO/WalSync" : 1, "ledger/Lock/transactionid" : 2, "ledger/Lock/tuple" : 4, "ledger/running/none" : 2 }}
+{"at" : "2026-12-31T07:05:11.390493+00:00", "backends" : { "ledger/Lock/transactionid" : 3, "ledger/Lock/tuple" : 5, "ledger/running/none" : 1 }}
+{"at" : "2026-12-31T07:05:12.591079+00:00", "backends" : { "ledger/Lock/transactionid" : 3, "ledger/Lock/tuple" : 5, "ledger/running/none" : 1 }}
+{"at" : "2026-12-31T07:05:13.686118+00:00", "backends" : { "ledger/IO/WalSync" : 1, "ledger/Lock/transactionid" : 4, "ledger/Lock/tuple" : 5 }}
+{"at" : "2026-12-31T07:05:14.843262+00:00", "backends" : { "ledger/Client/ClientRead" : 1, "ledger/Lock/transactionid" : 2, "ledger/Lock/tuple" : 6 }}
+{"at" : "2026-12-31T07:05:15.968518+00:00", "backends" : { "ledger/Lock/transactionid" : 2, "ledger/Lock/tuple" : 6, "ledger/running/none" : 1 }}
+{"at" : "2026-12-31T07:05:17.044176+00:00", "backends" : { "ledger/IO/WalWrite" : 1, "ledger/Lock/transactionid" : 7, "ledger/Lock/tuple" : 2 }}
+{"at" : "2026-12-31T07:05:18.303744+00:00", "backends" : { "ledger/Lock/transactionid" : 2, "ledger/Lock/tuple" : 7 }}
+{"at" : "2026-12-31T07:05:19.498607+00:00", "backends" : { "ledger/Lock/transactionid" : 2, "ledger/Lock/tuple" : 5 }}
+{"at" : "2026-12-31T07:05:20.797824+00:00", "backends" : { "ledger/IO/WalSync" : 1, "ledger/Lock/transactionid" : 3, "ledger/Lock/tuple" : 6 }}
+{"at" : "2026-12-31T07:05:21.735687+00:00", "backends" : { "ledger/Lock/transactionid" : 4, "ledger/Lock/tuple" : 4, "ledger/running/none" : 1 }}
+{"at" : "2026-12-31T07:05:22.678218+00:00", "backends" : {}}

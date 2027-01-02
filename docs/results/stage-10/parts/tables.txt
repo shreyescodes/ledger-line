@@ -1,0 +1,125 @@
+=== Tables
+         table         |  rows   | table size | index size | updates | % updates without index work 
+-----------------------+---------+------------+------------+---------+------------------------------
+ outbox                | 2139079 | 1815 MB    | 250 MB     | 2132916 |                            0
+ idempotency_key       |  748009 | 578 MB     | 142 MB     |  749367 |                           85
+ entry                 | 2024174 | 244 MB     | 219 MB     |       0 |                             
+ audit_log             |  749382 | 154 MB     | 244 MB     |       0 |                             
+ ledger_transaction    |  675503 | 61 MB      | 181 MB     |       0 |                             
+ hold                  |   35779 | 6944 kB    | 4192 kB    |   35756 |                            0
+ account_balance       |   37226 | 6368 kB    | 2112 kB    | 2059934 |                           95
+ account               |   37226 | 3648 kB    | 3776 kB    |      73 |                           70
+ flyway_schema_history |      14 | 16 kB      | 32 kB      |       0 |                             
+
+=== Indexes, and how often they were used
+       table        |                index                |  scans   |  size   
+--------------------+-------------------------------------+----------+---------
+ outbox             | outbox_event_id_key                 |        0 | 127 MB
+ idempotency_key    | idempotency_key_pkey                |  1514091 | 124 MB
+ audit_log          | audit_log_target_idx                |        0 | 117 MB
+ audit_log          | audit_log_actor_idx                 |        0 | 111 MB
+ entry              | entry_account_id_account_seq_key    |     5682 | 104 MB
+ outbox             | outbox_pkey                         |    11972 | 98 MB
+ entry              | entry_pkey                          |        0 | 77 MB
+ ledger_transaction | ledger_transaction_recorded_idx     |      869 | 68 MB
+ ledger_transaction | ledger_transaction_reference_idx    |        0 | 54 MB
+ entry              | entry_transaction_idx               | 10274968 | 38 MB
+ ledger_transaction | ledger_transaction_id_tenant_id_key |  2007115 | 32 MB
+ ledger_transaction | ledger_transaction_pkey             |   335654 | 20 MB
+ idempotency_key    | idempotency_key_expiry_idx          |       56 | 18 MB
+ audit_log          | audit_log_pkey                      |        0 | 16 MB
+ outbox             | outbox_published_idx                |       27 | 15 MB
+ outbox             | outbox_waiting_idx                  |    27681 | 11 MB
+ ledger_transaction | ledger_transaction_reverses_key     |        0 | 6640 kB
+ account            | account_id_tenant_id_currency_key   |  4609356 | 2144 kB
+ account_balance    | account_balance_pkey                |  3479836 | 2112 kB
+ hold               | hold_captured_by_key                |      487 | 2096 kB
+
+=== Entries of the longest account
+8419
+=== A page of 50 from the middle of its statement
+                                                 QUERY PLAN                                                 
+------------------------------------------------------------------------------------------------------------
+ Limit (actual rows=50.00 loops=1)
+   Buffers: shared hit=44 read=12
+   ->  Index Scan using entry_account_id_account_seq_key on entry (actual rows=50.00 loops=1)
+         Index Cond: ((account_id = '01a2cd35-d25a-78ba-9408-53b13a490ef0'::uuid) AND (account_seq > 4209))
+         Index Searches: 1
+         Buffers: shared hit=44 read=12
+ Planning:
+   Buffers: shared hit=24 read=4 dirtied=1
+ Planning Time: 0.700 ms
+ Execution Time: 1.350 ms
+
+=== Locking the balances for a payment with a fee, to a merchant with several balances
+                                                  QUERY PLAN                                                  
+--------------------------------------------------------------------------------------------------------------
+ LockRows (actual rows=3.00 loops=1)
+   Buffers: shared hit=29 read=10 dirtied=3
+   InitPlan 2
+     ->  Index Scan using account_pkey on account named (actual rows=3.00 loops=1)
+           Index Cond: (id = ANY (ARRAY[$2, $3, $4]))
+           Index Searches: 2
+           Buffers: shared hit=11 read=5
+           SubPlan 1
+             ->  Index Scan using account_part_idx on account p (actual rows=1.00 loops=2)
+                   Index Cond: ((part_of = named.id) AND (part = ($5 % (named.parts)::integer)))
+                   Index Searches: 2
+                   Buffers: shared hit=7 read=2
+   ->  Nested Loop Left Join (actual rows=3.00 loops=1)
+         Buffers: shared hit=26 read=10
+         ->  Nested Loop (actual rows=3.00 loops=1)
+               Buffers: shared hit=20 read=10
+               ->  Index Scan using account_balance_pkey on account_balance b (actual rows=3.00 loops=1)
+                     Index Cond: (account_id = ANY ((InitPlan 2).col1))
+                     Filter: (tenant_id = $1)
+                     Index Searches: 1
+                     Buffers: shared hit=12 read=9
+               ->  Index Scan using account_id_tenant_id_currency_key on account a (actual rows=1.00 loops=3)
+                     Index Cond: (id = b.account_id)
+                     Index Searches: 3
+                     Buffers: shared hit=8 read=1
+         ->  Index Scan using account_pkey on account whole (actual rows=0.67 loops=3)
+               Index Cond: (id = a.part_of)
+               Index Searches: 2
+               Buffers: shared hit=6
+ Planning:
+   Buffers: shared hit=58 read=18
+ Planning Time: 2.054 ms
+ Execution Time: 2.883 ms
+
+=== The same once more, now that the pages are in memory
+                                                  QUERY PLAN                                                  
+--------------------------------------------------------------------------------------------------------------
+ LockRows (actual rows=3.00 loops=1)
+   Buffers: shared hit=35 read=1 dirtied=1
+   InitPlan 2
+     ->  Index Scan using account_pkey on account named (actual rows=3.00 loops=1)
+           Index Cond: (id = ANY (ARRAY[$2, $3, $4]))
+           Index Searches: 2
+           Buffers: shared hit=13
+           SubPlan 1
+             ->  Index Scan using account_part_idx on account p (actual rows=1.00 loops=2)
+                   Index Cond: ((part_of = named.id) AND (part = ($5 % (named.parts)::integer)))
+                   Index Searches: 2
+                   Buffers: shared hit=6
+   ->  Nested Loop Left Join (actual rows=3.00 loops=1)
+         Buffers: shared hit=32 read=1
+         ->  Nested Loop (actual rows=3.00 loops=1)
+               Buffers: shared hit=26 read=1
+               ->  Index Scan using account_balance_pkey on account_balance b (actual rows=3.00 loops=1)
+                     Index Cond: (account_id = ANY ((InitPlan 2).col1))
+                     Filter: (tenant_id = $1)
+                     Index Searches: 1
+                     Buffers: shared hit=17 read=1
+               ->  Index Scan using account_id_tenant_id_currency_key on account a (actual rows=1.00 loops=3)
+                     Index Cond: (id = b.account_id)
+                     Index Searches: 3
+                     Buffers: shared hit=9
+         ->  Index Scan using account_pkey on account whole (actual rows=0.67 loops=3)
+               Index Cond: (id = a.part_of)
+               Index Searches: 2
+               Buffers: shared hit=6
+ Planning Time: 0.012 ms
+ Execution Time: 0.184 ms
+

@@ -1,0 +1,38 @@
+{
+  "variants": {
+    "off": {
+      "LEDGERLINE_PERF_ADMISSION": "false"
+    },
+    "on": {
+      "LEDGERLINE_PERF_ADMISSION": "true"
+    }
+  },
+  "order": [
+    "off",
+    "on",
+    "on",
+    "off",
+    "off",
+    "on",
+    "on",
+    "off"
+  ],
+  "profiles": [
+    "hot-account",
+    "ledger-distributed",
+    "ledger-hot",
+    "ledger-fees"
+  ],
+  "seconds": 20,
+  "rest": 30,
+  "other_containers": [
+    "social-agent-api-1",
+    "social-agent-worker-1",
+    "social-agent-db-1",
+    "social-agent-redis-1",
+    "condescending_euler",
+    "social-agent-testdb-1",
+    "job-radar-app-1",
+    "job-radar-postgres-1"
+  ]
+}

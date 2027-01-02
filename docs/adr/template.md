@@ -1,6 +1,6 @@
 # ADR-NNNN: <the decision, in a few words>
 
-- **Status:** Proposed | Accepted | Superseded by [ADR-NNNN](NNNN-title.md) | Deprecated
+- **Status:** Proposed | Accepted | Rejected | Superseded by [ADR-NNNN](NNNN-title.md) | Deprecated
 - **Date:** YYYY-MM-DD
 - **Stage:** <stage in which the decision was made>
 

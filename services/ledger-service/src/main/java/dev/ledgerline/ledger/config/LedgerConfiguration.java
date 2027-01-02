@@ -43,7 +43,8 @@ class LedgerConfiguration {
 
     @Bean
     PostingOptions postingOptions(LedgerProperties properties) {
-        return new PostingOptions(properties.posting().maxAttempts());
+        return new PostingOptions(
+                properties.posting().maxAttempts(), properties.posting().feeParts());
     }
 
     @Bean
@@ -54,8 +55,9 @@ class LedgerConfiguration {
             LedgerEvents events,
             IdGenerator ids,
             Clock clock,
+            PostingOptions options,
             LedgerProperties properties) {
-        return new LedgerService(accounts, configured(strategies, properties), statements, events, ids, clock);
+        return new LedgerService(accounts, configured(strategies, properties), statements, events, ids, clock, options);
     }
 
     @Bean

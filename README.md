@@ -4,7 +4,7 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 9, operations dashboard. The ledger posts double-entry transactions with
+**Status:** Stage 10, performance. The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
@@ -100,6 +100,7 @@ Amounts are integers in minor units, so `100000` is ₹1,000.00.
 |---|---|
 | `POST /v1/accounts` | open an account: `{"type": "CUSTOMER_WALLET", "currency": "INR"}` |
 | `GET /v1/accounts/{id}` | account with ledger, held and available balance |
+| `PUT /v1/accounts/{id}/parts` | share the postings to a busy merchant among up to 16 balances: `{"parts": 8}`, with an `Idempotency-Key` ([ADR-0048](docs/adr/0048-a-busy-merchant-can-have-several-balances.md)) |
 | `GET /v1/accounts/{id}/entries?after=0&limit=50` | statement, keyset-paginated by `accountSeq` |
 | `POST /v1/transactions` | post a balanced transaction (2 to 50 entries) |
 | `POST /v1/transfers` | move value between two accounts of the same category |
@@ -113,7 +114,7 @@ Amounts are integers in minor units, so `100000` is ₹1,000.00.
 
 Refusals come back as RFC 9457 problem responses (`insufficient-funds`,
 `invalid-transaction`, `invalid-hold`, `hold-not-active`, `currency-mismatch`,
-`unknown-account`, `unknown-hold`).
+`unknown-account`, `unknown-hold`, `invalid-parts`).
 
 **Retrying.** Use a new key, such as a UUID, for each new request, and the same
 key for its retries ([ADR-0015](docs/adr/0015-idempotency-in-the-same-transaction-as-the-work.md)):
@@ -359,8 +360,8 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 6 | Reconciliation (Spring Batch) | done (`v0.6`) |
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
 | 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | done (`v0.8`) |
-| 9 | Ops dashboard (React + TypeScript) | [Local acceptance run](docs/results/stage-9-local-run.md) |
-| 10 | Performance (k6, hot-account fix) | |
+| 9 | Ops dashboard (React + TypeScript) | done (`v0.9`) |
+| 10 | Performance (k6, hot-account fix) | [Local runs](docs/results/stage-10-local-run.md) |
 | 11 | AWS deployment (Terraform, ECS, RDS) | |
 | 12 | Chaos experiments and postmortems | |
 | 13 | Packaging: README, ADRs, runbooks, demo | |
@@ -387,6 +388,9 @@ it ran on.
 | 8 approvals, 8 declines and the expiry job hit one collect request at once, 40 times; in 26 of them its time also runs out | exactly one outcome each time (4 approved, 16 declined, 20 expired), a payment only when approved | [local run](docs/results/stage-5b-local-run.md) |
 | notification-service killed 4 times with `SIGKILL` while merchants' servers fail | 240 payments, every one reached its merchant; 11 webhooks came twice, with the same id and body | [local run](docs/results/stage-5b-local-run.md) |
 | 13 faults injected at random, one at a time, and one round without any; diagnosed from the dashboards alone | 14 of 14 right, 13 of them blind; 1 min 17 s to 1 min 52 s after the fault, 7 min to be sure that there was none | [local run](docs/results/stage-8-local-run.md) |
+| Queue for credits in ledger-service, tried and removed; 32 runs of 20 s in turns | no more payments get through, and those to a busy merchant take longer (p95 419 ms instead of 304 ms). Requests that have nothing to do with the busy account get much faster (p95 about 25 ms instead of 240 to 352 ms) | [k6 runs](docs/results/stage-10-local-run.md#the-queue-for-credits-compared-in-turns) |
+| A busy merchant with one balance or eight; 48 runs of 20 s in turns | straight to the ledger, 722 postings a second instead of 288 (medians), better in every run. Payments through payment-service get no faster that we can see, so it is off until asked for | [k6 runs](docs/results/stage-10-local-run.md#the-second-time-on-battery-throughout) |
+| The same runs with one balance, at a fixed rate of 10 to 12 payments a second | p95 565 ms under steady load (48 to 6,803), 430 ms with 10% duplicate requests, 456 ms when the PSP takes 200 ms longer; no errors, none of the 92 duplicates was booked twice, and 57 requests were left out in the slowest run | [k6 runs](docs/results/stage-10-local-run.md#the-second-time-on-battery-throughout) |
 | Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 | Posting throughput after adding tenant isolation | probably 15 to 20% lower; a first hint from a series cut short, on a warm laptop | [benchmark](docs/results/stage-7-isolation-cost.md) |
 
@@ -412,6 +416,9 @@ it is not a production capacity figure. Acceptance evidence so far:
   [cost of tenant isolation](docs/results/stage-7-isolation-cost.md)
 - Stage 8: [CI run](docs/results/stage-8-ci.md) and
   [local run](docs/results/stage-8-local-run.md) with the fault drill
+- Stage 9: [CI run](docs/results/stage-9-ci.md) and
+  [local run](docs/results/stage-9-local-run.md)
+- Stage 10: [local runs](docs/results/stage-10-local-run.md)
 
 ## Repository layout
 
@@ -427,5 +434,7 @@ e2e-tests/     failure and crash tests against the real service jars
 infra/         compose (local stack, dashboards, alerts, traces), docker (service image)
 docs/          adr, results, runbooks (later: postmortems, diagrams)
 tools/         domain-check, check-event-schemas.sh, check-alerts.sh
-web/, load-tests/, chaos/, infra/terraform   arrive in later stages
+web/           ops-dashboard (React)
+load-tests/    k6 profiles, and a script that compares two versions in turns
+chaos/, infra/terraform   arrive in later stages
 ```

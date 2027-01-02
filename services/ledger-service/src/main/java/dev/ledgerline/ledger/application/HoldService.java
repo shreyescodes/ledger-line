@@ -5,16 +5,21 @@ import dev.ledgerline.common.money.Money;
 import dev.ledgerline.common.tenant.TenantScope;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
+import dev.ledgerline.ledger.domain.EntryDraft;
 import dev.ledgerline.ledger.domain.Hold;
 import dev.ledgerline.ledger.domain.HoldId;
 import dev.ledgerline.ledger.domain.HoldStatus;
 import dev.ledgerline.ledger.domain.PostedTransaction;
+import dev.ledgerline.ledger.domain.Side;
 import dev.ledgerline.ledger.domain.TenantId;
 import dev.ledgerline.ledger.domain.TransactionDraft;
+import dev.ledgerline.ledger.domain.TransactionType;
 import dev.ledgerline.ledger.domain.UnknownAccountException;
 import dev.ledgerline.ledger.domain.UnknownHoldException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Authorize, capture, void and expire holds (DOMAIN.md §6, ADR-0016). Each changes the hold and
@@ -49,19 +54,54 @@ public final class HoldService {
     /**
      * Reserves {@code amount} of the account's available balance.
      *
+     * <p>If the account has parts, the money of all of them counts. But a hold is on one balance, so the
+     * others hand over what they have first if that one doesn't have enough (ADR-0048).
+     *
      * @param expiresAt when the hold may be released automatically; null means never
      */
     public Hold authorize(TenantId tenant, AccountId account, Money amount, String reference, Instant expiresAt) {
         return posting.inTransaction(() -> {
             Hold hold = Hold.active(
                     new HoldId(ids.next()), tenant, account, amount, reference, Instant.now(clock), expiresAt);
-            AccountBalance balance =
-                    accounts.lockBalance(tenant, account).orElseThrow(() -> new UnknownAccountException(account));
+            AccountBalance balance = withEnough(account, accounts.lockBalances(tenant, account), amount);
             accounts.saveHeld(balance.reserve(amount), hold.createdAt());
             holds.insert(hold);
             events.holdChanged(hold);
             return hold;
         });
+    }
+
+    /**
+     * The balance of the account itself, after collecting the money of its parts if it needs that.
+     *
+     * @param locked the balances of the account and its parts
+     * @throws dev.ledgerline.ledger.domain.InsufficientFundsException if all of them together don't have enough
+     */
+    private AccountBalance withEnough(AccountId account, List<AccountBalance> locked, Money amount) {
+        AccountBalance own = locked.stream()
+                .filter(balance -> balance.accountId().equals(account))
+                .findFirst()
+                .orElseThrow(() -> new UnknownAccountException(account));
+        List<AccountBalance> others = locked.stream()
+                .filter(balance -> !balance.accountId().equals(account))
+                .toList();
+        // Refuses before any money moves. A part may be below zero, so the sum counts, and not what we collect.
+        others.stream().reduce(own, AccountBalance::plus).reserve(amount);
+        if (own.available().isAtLeast(amount)) {
+            return own;
+        }
+        Side out = own.type().category().normalSide().opposite();
+        List<EntryDraft> entries = new ArrayList<>();
+        Money collected = Money.zero(own.currency());
+        for (AccountBalance part : others) {
+            if (part.available().isPositive()) {
+                entries.add(new EntryDraft(part.accountId(), out, part.available()));
+                collected = collected.plus(part.available());
+            }
+        }
+        entries.add(new EntryDraft(account, out.opposite(), collected));
+        posting.postToNamedAccounts(new TransactionDraft(own.tenantId(), TransactionType.CONSOLIDATION, null, entries));
+        return own.apply(out.opposite(), collected.amount());
     }
 
     public Hold hold(TenantId tenant, HoldId id) {

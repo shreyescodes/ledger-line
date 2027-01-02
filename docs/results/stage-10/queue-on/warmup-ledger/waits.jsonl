@@ -1,0 +1,5 @@
+{"at" : "2026-12-31T07:05:58.77224+00:00", "backends" : { "ledger/IO/WalSync" : 1 }}
+{"at" : "2026-12-31T07:05:59.924242+00:00", "backends" : { "ledger/Client/ClientRead" : 1 }}
+{"at" : "2026-12-31T07:06:01.38306+00:00", "backends" : { "ledger/LWLock/WALWrite" : 1, "ledger/running/none" : 1 }}
+{"at" : "2026-12-31T07:06:02.510927+00:00", "backends" : { "ledger/IO/WalSync" : 1, "ledger/LWLock/WALWrite" : 2 }}
+{"at" : "2026-12-31T07:06:03.629355+00:00", "backends" : {}}

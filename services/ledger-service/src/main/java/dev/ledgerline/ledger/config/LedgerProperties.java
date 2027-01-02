@@ -19,10 +19,12 @@ public record LedgerProperties(
      *
      * @param strategy which overdraft-prevention strategy postings use (ADR-0014)
      * @param maxAttempts how often a posting that lost a race is tried before giving up
+     * @param feeParts among how many parts a tenant's account for fees shares its postings (ADR-0047)
      */
     public record Posting(
             @DefaultValue("ORDERED_LOCKS") PostingStrategyName strategy,
-            @DefaultValue("10") int maxAttempts) {}
+            @DefaultValue("10") int maxAttempts,
+            @DefaultValue("1") int feeParts) {}
 
     /**
      * The scheduled invariant verifier.

@@ -1,0 +1,77 @@
+{
+  "credit_admission_override": false,
+  "profile": "ledger-distributed",
+  "load": {
+    "clients": 32,
+    "bystanders": 20
+  },
+  "amount": 2500,
+  "load_average_before": 9.44140625,
+  "power": "battery, low power mode on",
+  "scheduled_seconds": 20,
+  "measurement_wall_seconds": 21.03853904100106,
+  "cpu_before_usec": 1723171019,
+  "cpu_after_usec": 1792619303,
+  "mean_postgres_cpu_percent_of_one_core": 330.1003166838504,
+  "wait_snapshot_count": 18,
+  "wait_samples": {
+    "ledger/LWLock/BufferContent": 9,
+    "ledger/running/none": 53,
+    "payment/running/none": 2,
+    "ledger/IO/DataFileExtend": 1,
+    "ledger/IO/WalSync": 8,
+    "ledger/LWLock/WALWrite": 50,
+    "ledger/Client/ClientRead": 3,
+    "ledger/IO/WalWrite": 1,
+    "ledger/IO/DataFileWrite": 1,
+    "ledger/Timeout/VacuumDelay": 1
+  },
+  "host": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+  "host_logical_cpu": 10,
+  "docker_vm_cpus": 10,
+  "k6_version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "git_head": "c1590f359b8664a0d255bd0b728b170185feab14",
+  "ledger_image_id": "sha256:038f29fd7a3257bd947677ee9604c6e84bae114dd5bb436283b714fff3879e28",
+  "payment_image_id": "sha256:793ea5e740c1ff456e5d40955e6270dfb7cd0b22b6962e49f898c7a66fb9f573",
+  "postgres_version": "18.6",
+  "latency_ms": {
+    "p(50)": 36.0155,
+    "p(95)": 100.98854999999996,
+    "p(99)": 161.21428
+  },
+  "bystander_latency_ms": {
+    "p(50)": 43.6305,
+    "p(95)": 132.72859999999997,
+    "p(99)": 280.39802999999984
+  },
+  "requests": 14604,
+  "write_error_rate": 0,
+  "accepted_originals": 14204,
+  "accepted_originals_per_second": 710.2,
+  "accepted_bystanders": 400,
+  "accepted_pending_responses": 0,
+  "duplicate_requests": 0,
+  "duplicate_mismatches": 0,
+  "dropped_iterations": 0,
+  "payment_states": {},
+  "drain_seconds": 1.4833205420000013,
+  "postings": {
+    "transactions": 14604,
+    "minor_units": 36510000,
+    "fees": 0
+  },
+  "ledger_invariants": {
+    "checkedAt": "2026-12-31T18:06:46.966481010Z",
+    "ok": true,
+    "violations": {
+      "balances_match_entries": 0,
+      "books_sum_to_zero": 0,
+      "captures_within_holds": 0,
+      "held_matches_active_holds": 0,
+      "no_overdrawn_accounts": 0,
+      "sequences_match_versions": 0,
+      "transactions_balance": 0
+    }
+  },
+  "accepted_writes_match_ledger": true
+}

@@ -8,6 +8,7 @@ import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.EntryDraft;
+import dev.ledgerline.ledger.domain.InvalidPartsException;
 import dev.ledgerline.ledger.domain.InvalidTransactionException;
 import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.Side;
@@ -34,6 +35,7 @@ public final class LedgerService {
     private final LedgerEvents events;
     private final IdGenerator ids;
     private final Clock clock;
+    private final int feeParts;
 
     public LedgerService(
             AccountStore accounts,
@@ -41,13 +43,15 @@ public final class LedgerService {
             StatementQuery statements,
             LedgerEvents events,
             IdGenerator ids,
-            Clock clock) {
+            Clock clock,
+            PostingOptions options) {
         this.accounts = accounts;
         this.posting = posting;
         this.statements = statements;
         this.events = events;
         this.ids = ids;
         this.clock = clock;
+        this.feeParts = options.feeParts();
     }
 
     public PostingStrategyName postingStrategy() {
@@ -55,29 +59,79 @@ public final class LedgerService {
     }
 
     public Account openAccount(TenantId tenant, AccountType type, CurrencyCode currency, String holderRef) {
-        Account account = new Account(new AccountId(ids.next()), tenant, type, currency, holderRef, Instant.now(clock));
+        Account account = newAccount(tenant, type, currency, holderRef);
         return posting.inTransaction(() -> {
             accounts.create(account);
             events.accountOpened(account);
+            if (type == AccountType.FEE_REVENUE && feeParts > 1) {
+                share(account, feeParts);
+            }
             return account;
         });
+    }
+
+    private Account newAccount(TenantId tenant, AccountType type, CurrencyCode currency, String holderRef) {
+        return new Account(new AccountId(ids.next()), tenant, type, currency, holderRef, Instant.now(clock));
+    }
+
+    /**
+     * Shares a merchant's new postings among {@code number} parts, and opens those that are missing
+     * (ADR-0048). With 1, the account does the work alone again. Repeating it changes nothing.
+     *
+     * @throws InvalidPartsException if the account can't be shared this way
+     */
+    public AccountView shareAmongParts(TenantId tenant, AccountId id, int number) {
+        if (number < 1 || number > PostingOptions.MAX_PARTS) {
+            throw new InvalidPartsException("an account can have 1 to " + PostingOptions.MAX_PARTS + " parts");
+        }
+        Account account = accounts.find(tenant, id).orElseThrow(() -> new UnknownAccountException(id));
+        if (account.type() != AccountType.MERCHANT) {
+            throw new InvalidPartsException("only merchants get parts on request, not " + account.type()
+                    + "; for the account for fees there is a setting");
+        }
+        return posting.inTransaction(() -> {
+            share(account, number);
+            return account(tenant, id);
+        });
+    }
+
+    private void share(Account whole, int number) {
+        // First: this locks the row, so two callers can't mix their numbers, and refuses a part of a part.
+        if (!accounts.shareAmong(whole.tenantId(), whole.id(), number)) {
+            throw new InvalidPartsException(whole.id() + " is itself a part of an account");
+        }
+        for (int next = 1; next < number; next++) {
+            Account part = newAccount(whole.tenantId(), whole.type(), whole.currency(), whole.holderRef());
+            if (accounts.createPart(part, whole.id(), next)) {
+                events.partOpened(part, whole.id());
+            }
+        }
     }
 
     /**
      * The tenant's system account of this type, opened now if it isn't there yet. Any number of
      * callers can ask at the same moment: the database lets one create it, and the others find it.
+     * The account for fees gets as many parts as configured now, if it has another number.
      */
     public Account systemAccount(TenantId tenant, AccountType type, CurrencyCode currency) {
         if (!type.system()) {
             throw new IllegalArgumentException(type + " accounts belong to a holder, they aren't system accounts");
         }
-        return accounts.findSystem(tenant, type, currency).orElseGet(() -> {
+        Account account = accounts.findSystem(tenant, type, currency).orElseGet(() -> {
             try {
                 return openAccount(tenant, type, currency, null);
             } catch (SystemAccountExistsException e) {
                 return accounts.findSystem(tenant, type, currency).orElseThrow(() -> e);
             }
         });
+        if (type == AccountType.FEE_REVENUE
+                && accounts.parts(tenant, account.id()).orElse(1) != feeParts) {
+            posting.inTransaction(() -> {
+                share(account, feeParts);
+                return null;
+            });
+        }
+        return account;
     }
 
     public PostedTransaction post(TransactionDraft draft) {
@@ -117,8 +171,17 @@ public final class LedgerService {
 
     public AccountView account(TenantId tenant, AccountId id) {
         Account account = accounts.find(tenant, id).orElseThrow(() -> new UnknownAccountException(id));
-        AccountBalance balance = accounts.balance(tenant, id).orElseThrow(() -> new UnknownAccountException(id));
-        return new AccountView(account, balance);
+        if (!account.type().canHaveParts()) {
+            AccountBalance balance = accounts.balance(tenant, id).orElseThrow(() -> new UnknownAccountException(id));
+            return new AccountView(account, balance, List.of());
+        }
+        List<AccountBalance> parts = accounts.balances(tenant, id);
+        AccountBalance whole =
+                parts.stream().reduce(AccountBalance::plus).orElseThrow(() -> new UnknownAccountException(id));
+        List<AccountId> ids = parts.size() == 1
+                ? List.of()
+                : parts.stream().map(AccountBalance::accountId).toList();
+        return new AccountView(account, whole, ids);
     }
 
     public StatementPage statement(TenantId tenant, AccountId id, long afterSeq, int limit) {

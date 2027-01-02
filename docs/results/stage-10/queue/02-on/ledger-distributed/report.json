@@ -1,0 +1,77 @@
+{
+  "credit_admission_override": true,
+  "profile": "ledger-distributed",
+  "load": {
+    "clients": 32,
+    "bystanders": 20
+  },
+  "amount": 2500,
+  "load_average_before": 16.248046875,
+  "power": "battery, low power mode on",
+  "scheduled_seconds": 20,
+  "measurement_wall_seconds": 20.971495083002083,
+  "cpu_before_usec": 456413082,
+  "cpu_after_usec": 522557125,
+  "mean_postgres_cpu_percent_of_one_core": 315.3997496993497,
+  "wait_snapshot_count": 18,
+  "wait_samples": {
+    "ledger/Client/ClientRead": 6,
+    "ledger/IO/WalSync": 13,
+    "ledger/LWLock/WALWrite": 43,
+    "ledger/running/none": 50,
+    "ledger/IO/DataFileExtend": 2,
+    "ledger/IO/DataFileWrite": 2,
+    "ledger/Timeout/VacuumDelay": 10,
+    "ledger/LWLock/XactSLRU": 1,
+    "ledger/IO/WalWrite": 1,
+    "ledger/LWLock/ProcArray": 1
+  },
+  "host": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+  "host_logical_cpu": 10,
+  "docker_vm_cpus": 10,
+  "k6_version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "git_head": "c1590f359b8664a0d255bd0b728b170185feab14",
+  "ledger_image_id": "sha256:038f29fd7a3257bd947677ee9604c6e84bae114dd5bb436283b714fff3879e28",
+  "payment_image_id": "sha256:793ea5e740c1ff456e5d40955e6270dfb7cd0b22b6962e49f898c7a66fb9f573",
+  "postgres_version": "18.6",
+  "latency_ms": {
+    "p(50)": 32.219,
+    "p(95)": 102.88974999999995,
+    "p(99)": 185.30423999999996
+  },
+  "bystander_latency_ms": {
+    "p(50)": 43.287,
+    "p(95)": 137.789,
+    "p(99)": 287.993
+  },
+  "requests": 15371,
+  "write_error_rate": 0,
+  "accepted_originals": 14970,
+  "accepted_originals_per_second": 748.5,
+  "accepted_bystanders": 401,
+  "accepted_pending_responses": 0,
+  "duplicate_requests": 0,
+  "duplicate_mismatches": 0,
+  "dropped_iterations": 0,
+  "payment_states": {},
+  "drain_seconds": 0.9659854999990785,
+  "postings": {
+    "transactions": 15371,
+    "minor_units": 38427500,
+    "fees": 0
+  },
+  "ledger_invariants": {
+    "checkedAt": "2026-12-31T17:48:52.818557221Z",
+    "ok": true,
+    "violations": {
+      "balances_match_entries": 0,
+      "books_sum_to_zero": 0,
+      "captures_within_holds": 0,
+      "held_matches_active_holds": 0,
+      "no_overdrawn_accounts": 0,
+      "sequences_match_versions": 0,
+      "transactions_balance": 0
+    }
+  },
+  "accepted_writes_match_ledger": true
+}

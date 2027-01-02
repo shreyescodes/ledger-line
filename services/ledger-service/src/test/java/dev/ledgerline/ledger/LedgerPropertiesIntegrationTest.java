@@ -106,11 +106,13 @@ class LedgerPropertiesIntegrationTest {
                     // Replaying the stored entries reproduces the stored balances.
                     Map<UUID, Long> replayed = jdbc
                             .sql("""
-                                    SELECT account_id, sum(CASE side WHEN 'DEBIT' THEN amount ELSE -amount END) AS raw
-                                    FROM entry WHERE tenant_id = :tenant GROUP BY account_id
+                                    SELECT coalesce(a.part_of, a.id) AS whole,
+                                           sum(CASE e.side WHEN 'DEBIT' THEN e.amount ELSE -e.amount END) AS raw
+                                    FROM entry e JOIN account a ON a.id = e.account_id
+                                    WHERE e.tenant_id = :tenant GROUP BY whole
                                     """)
                             .param("tenant", books.tenant.value())
-                            .query((rs, n) -> Map.entry(rs.getObject("account_id", UUID.class), rs.getLong("raw")))
+                            .query((rs, n) -> Map.entry(rs.getObject("whole", UUID.class), rs.getLong("raw")))
                             .list()
                             .stream()
                             .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));

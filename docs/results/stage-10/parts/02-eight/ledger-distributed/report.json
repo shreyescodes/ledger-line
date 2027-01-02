@@ -1,0 +1,83 @@
+{
+  "ledger_settings": {
+    "LEDGER_POSTING_FEEPARTS": "8"
+  },
+  "merchant_parts": 8,
+  "profile": "ledger-distributed",
+  "load": {
+    "clients": 32,
+    "bystanders": 20
+  },
+  "amount": 2500,
+  "load_average_before": 16.56494140625,
+  "power": "mains, low power mode on",
+  "scheduled_seconds": 20,
+  "measurement_wall_seconds": 21.04693362498074,
+  "cpu_before_usec": 605209200,
+  "cpu_after_usec": 673392882,
+  "mean_postgres_cpu_percent_of_one_core": 323.9601702315075,
+  "wait_snapshot_count": 18,
+  "wait_samples": {
+    "ledger/Lock/transactionid": 1,
+    "ledger/running/none": 40,
+    "payment/Timeout/VacuumDelay": 1,
+    "ledger/Client/ClientRead": 5,
+    "ledger/IO/WalSync": 12,
+    "ledger/LWLock/WALWrite": 31,
+    "payment/running/none": 3,
+    "ledger/IO/WalWrite": 1,
+    "ledger/Timeout/VacuumDelay": 1
+  },
+  "mean_wait_for_a_connection_ms": {
+    "ledger": 25.350292202021596,
+    "payment": 0.36489037583884426
+  },
+  "host": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+  "host_logical_cpu": 10,
+  "docker_vm_cpus": 10,
+  "k6_version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "git_head": "8c2a806ca5c6721959d2013fd41057e06319ff2c",
+  "ledger_image_id": "sha256:5f4153cef863ee5aa8b90ad4a04a7755de8c2435b125aafe0f49c482d908c190",
+  "payment_image_id": "sha256:bfafeb43e81c4c22646b37de3c6dd22c4d99329dd88996694f933564e6ad6ab0",
+  "postgres_version": "18.6",
+  "latency_ms": {
+    "p(50)": 35.3365,
+    "p(95)": 111.19889999999995,
+    "p(99)": 192.18365999999995
+  },
+  "bystander_latency_ms": {
+    "p(50)": 41.692,
+    "p(95)": 153.444,
+    "p(99)": 209.528
+  },
+  "requests": 14321,
+  "write_error_rate": 0,
+  "accepted_originals": 13920,
+  "accepted_originals_per_second": 696.0,
+  "accepted_bystanders": 401,
+  "accepted_pending_responses": 0,
+  "duplicate_requests": 0,
+  "duplicate_mismatches": 0,
+  "dropped_iterations": 0,
+  "payment_states": {},
+  "drain_seconds": 1.8755025000136811,
+  "postings": {
+    "transactions": 14321,
+    "minor_units": 35802500,
+    "fees": 0
+  },
+  "ledger_invariants": {
+    "checkedAt": "2027-01-02T03:54:27.262270714Z",
+    "ok": true,
+    "violations": {
+      "balances_match_entries": 0,
+      "books_sum_to_zero": 0,
+      "captures_within_holds": 0,
+      "held_matches_active_holds": 0,
+      "no_overdrawn_accounts": 0,
+      "sequences_match_versions": 0,
+      "transactions_balance": 0
+    }
+  },
+  "accepted_writes_match_ledger": true
+}

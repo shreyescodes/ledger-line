@@ -48,6 +48,14 @@ public record AccountBalance(
         return ledger().minus(Money.of(held, currency));
     }
 
+    /** This balance and that of another part of the same account, as one. */
+    public AccountBalance plus(AccountBalance part) {
+        if (type != part.type || !tenantId.equals(part.tenantId) || !currency.equals(part.currency)) {
+            throw new IllegalArgumentException(part.accountId + " isn't a part of " + accountId);
+        }
+        return with(Math.addExact(raw, part.raw), Math.addExact(held, part.held), Math.addExact(version, part.version));
+    }
+
     /** Applies one entry and returns the new balance; its version is the entry's sequence number. */
     public AccountBalance apply(Side side, long amount) {
         return with(Math.addExact(raw, side.signed(amount)), held, Math.addExact(version, 1));

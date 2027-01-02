@@ -43,6 +43,9 @@ jobs:
       - name: Alerts are valid, and each has a test and a runbook
         run: make alerts-check
 
+      - name: Load tests compare correctly
+        run: python3 -m unittest discover -s load-tests
+
       - name: Dependency lockfiles are up to date
         run: |
           ./gradlew resolveAndLockAll --write-locks

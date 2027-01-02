@@ -25,6 +25,12 @@ public interface PostingStrategy extends LedgerTransactions {
     PostedTransaction post(TransactionDraft draft);
 
     /**
+     * Posts the draft to exactly the accounts it names, even if they have parts. For moving money between
+     * the parts of one account (ADR-0048).
+     */
+    PostedTransaction postToNamedAccounts(TransactionDraft draft);
+
+    /**
      * Posts the draft and releases the hold's reservation from the held account's balance. Marking
      * the hold itself CAPTURED is the caller's job, in the same {@link #inTransaction} and with the
      * hold's row locked.

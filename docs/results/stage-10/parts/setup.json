@@ -1,0 +1,41 @@
+{
+  "variants": {
+    "one": {
+      "LEDGERLINE_PERF_FEE_PARTS": "1",
+      "LEDGERLINE_PERF_MERCHANT_PARTS": "1"
+    },
+    "eight": {
+      "LEDGERLINE_PERF_FEE_PARTS": "8",
+      "LEDGERLINE_PERF_MERCHANT_PARTS": "8"
+    }
+  },
+  "order": [
+    "one",
+    "eight",
+    "eight",
+    "one",
+    "one",
+    "eight",
+    "eight",
+    "one"
+  ],
+  "profiles": [
+    "many-accounts",
+    "hot-account",
+    "ledger-distributed",
+    "ledger-hot",
+    "ledger-fees"
+  ],
+  "seconds": 20,
+  "rest": 30,
+  "other_containers": [
+    "social-agent-api-1",
+    "social-agent-worker-1",
+    "social-agent-db-1",
+    "social-agent-redis-1",
+    "condescending_euler",
+    "social-agent-testdb-1",
+    "job-radar-app-1",
+    "job-radar-postgres-1"
+  ]
+}

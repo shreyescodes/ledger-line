@@ -4,6 +4,7 @@ import dev.ledgerline.common.money.Money;
 import dev.ledgerline.ledger.application.AccountView;
 import dev.ledgerline.ledger.application.HoldService;
 import dev.ledgerline.ledger.application.InvariantReport;
+import dev.ledgerline.ledger.application.PostingOptions;
 import dev.ledgerline.ledger.application.RecordedTransaction;
 import dev.ledgerline.ledger.application.StatementLine;
 import dev.ledgerline.ledger.application.StatementPage;
@@ -13,6 +14,7 @@ import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.EntryDraft;
 import dev.ledgerline.ledger.domain.Hold;
 import dev.ledgerline.ledger.domain.HoldStatus;
+import dev.ledgerline.ledger.domain.InvalidTransactionException;
 import dev.ledgerline.ledger.domain.PostedEntry;
 import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.Side;
@@ -22,6 +24,7 @@ import dev.ledgerline.ledger.domain.TransactionId;
 import dev.ledgerline.ledger.domain.TransactionType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
@@ -49,6 +52,10 @@ final class ApiTypes {
             @NotNull @Pattern(regexp = CURRENCY) String currency,
             @Pattern(regexp = OPAQUE_REF) String holderRef) {}
 
+    record PartsRequest(
+            @Min(1) @Max(PostingOptions.MAX_PARTS) int parts) {}
+
+    /** {@code parts} is empty, except for an account that shares its postings (ADR-0047, ADR-0048). */
     record AccountResponse(
             UUID id,
             AccountType type,
@@ -58,7 +65,8 @@ final class ApiTypes {
             long heldBalance,
             long availableBalance,
             long version,
-            Instant createdAt) {
+            Instant createdAt,
+            List<UUID> parts) {
 
         static AccountResponse of(AccountView view) {
             return new AccountResponse(
@@ -70,7 +78,8 @@ final class ApiTypes {
                     view.balance().held(),
                     view.balance().available().amount(),
                     view.balance().version(),
-                    view.account().createdAt());
+                    view.account().createdAt(),
+                    view.parts().stream().map(AccountId::value).toList());
         }
     }
 
@@ -86,6 +95,9 @@ final class ApiTypes {
             @NotNull @Size(min = 2, max = 50) List<@Valid @NotNull EntryRequest> entries) {
 
         TransactionDraft toDraft(TenantId tenant) {
+            if (type == TransactionType.CONSOLIDATION) {
+                throw new InvalidTransactionException("only the ledger itself posts a " + type);
+            }
             return new TransactionDraft(
                     tenant,
                     type,

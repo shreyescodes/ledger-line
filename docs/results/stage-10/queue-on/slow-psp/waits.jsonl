@@ -1,0 +1,2 @@
+{"at" : "2026-12-31T07:07:22.039357+00:00", "backends" : { "payment/IO/WalSync" : 1, "payment/LWLock/WALWrite" : 5, "payment/running/none" : 4 }}
+{"at" : "2026-12-31T07:07:27.712698+00:00", "backends" : { "ledger/LWLock/WALWrite" : 1, "payment/IO/WalSync" : 1, "payment/LWLock/WALWrite" : 1, "payment/running/none" : 5 }}

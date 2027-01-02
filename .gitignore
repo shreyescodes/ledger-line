@@ -21,6 +21,9 @@ coverage/
 playwright-report/
 test-results/
 
+# Python
+__pycache__/
+
 # Secrets and local environment (never commit these)
 .env
 .env.*

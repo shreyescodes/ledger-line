@@ -326,6 +326,8 @@ export interface components {
       heldBalance: number;
       /** Format: int64 */
       availableBalance: number;
+      /** @description The accounts that share the postings of a busy account, itself first. Empty for all others. The balances are those of all parts together, but each part has a statement of its own (ADR-0048). */
+      parts: string[];
     };
     Entry: components['schemas']['Amount'] & {
       /** @enum {string} */

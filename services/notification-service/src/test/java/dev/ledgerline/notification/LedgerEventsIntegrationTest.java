@@ -96,6 +96,25 @@ class LedgerEventsIntegrationTest {
         assertThat(sentTo(DEAD_LETTERS)).isEmpty();
     }
 
+    /** A merchant knows its account, and not the part of it that took the entry (ADR-0048). */
+    @Test
+    void anEntryOnAPartNotifiesTheWholeAccount() {
+        UUID part = UUID.randomUUID();
+        String onPart = entry(part, "MERCHANT", "CREDIT", 980)
+                .replace("\"accountType\"", "\"partOf\":\"" + account + "\",\"accountType\"");
+        send(part, onPart);
+        send(
+                part,
+                onPart.replaceAll("\"transactionType\":\"[A-Z_]+\"", "\"transactionType\":\"CONSOLIDATION\"")
+                        .replaceFirst("\"id\":\"[^\"]+\"", "\"id\":\"" + UUID.randomUUID() + "\""));
+        sendAndAwaitMarker();
+
+        assertThat(notifications(account))
+                .as("collecting money from parts is nobody's business")
+                .containsExactly("MONEY_IN 980 INR");
+        assertThat(notifications(part)).isEmpty();
+    }
+
     /** How long events take from the fact to their effect (Stage 8). */
     @Test
     void theDelayIsMeasured() {

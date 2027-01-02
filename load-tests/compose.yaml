@@ -1,0 +1,31 @@
+# Merge with infra/compose/compose.yaml and use project ledgerline-perf.
+x-no-tracing: &no-tracing
+  MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "0"
+
+services:
+  postgres:
+    ports: !override ["127.0.0.1:15432:5432"]
+  kafka:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  keycloak:
+    ports: !override ["127.0.0.1:18180:8080"]
+    environment:
+      KC_HOSTNAME: http://localhost:18180
+  ledger-service:
+    image: ${LEDGERLINE_PERF_IMAGE:-ledgerline/ledger-service:local}
+    ports: !override ["127.0.0.1:18081:8080"]
+    environment:
+      <<: *no-tracing
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:18180/realms/ledgerline
+      LEDGER_POSTING_FEEPARTS: ${LEDGERLINE_PERF_FEE_PARTS:-1}
+  payment-service:
+    ports: !override ["127.0.0.1:18082:8080"]
+    environment:
+      <<: *no-tracing
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUERURI: http://localhost:18180/realms/ledgerline
+      PAYMENT_RATELIMIT_BURST: "400"
+      PAYMENT_RATELIMIT_REFILL: "400"
+  mock-psp:
+    ports: !override ["127.0.0.1:18083:8080"]

@@ -68,9 +68,11 @@ class LedgerEventListener {
     /** The fields this service needs. It ignores the others, so the ledger is free to add more. */
     record EntryPosted(
             UUID transactionId,
+            String transactionType,
             String reference,
             UUID accountId,
             String accountType,
+            UUID partOf,
             Side side,
             long amount,
             String currency) {
@@ -82,6 +84,7 @@ class LedgerEventListener {
 
         EntryPosted {
             Objects.requireNonNull(transactionId, "transactionId");
+            Objects.requireNonNull(transactionType, "transactionType");
             Objects.requireNonNull(accountId, "accountId");
             Objects.requireNonNull(accountType, "accountType");
             Objects.requireNonNull(side, "side");
@@ -91,11 +94,13 @@ class LedgerEventListener {
         LedgerEntry toEntry(EventEnvelope<?> event) {
             return new LedgerEntry(
                     event.tenantId(),
-                    accountId,
+                    // Its holder knows the whole account, and not the part that took this entry.
+                    partOf == null ? accountId : partOf,
                     accountType,
                     side == Side.CREDIT,
                     money(event),
                     transactionId,
+                    transactionType,
                     reference,
                     event.occurredAt());
         }
