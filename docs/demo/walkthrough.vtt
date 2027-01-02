@@ -13,36 +13,36 @@ Enter the demo tenant’s ID to open its
 workspace.
 
 00:00:11.000 --> 00:00:15.000
-The live feed groups payments by status.
-One has failed.
+The feed shows four payments. One has
+failed.
 
 00:00:15.000 --> 00:00:19.000
-A new ₹75 top-up arrives. The feed now
-shows five payments.
+A ₹75 top-up brings completed volume to
+₹800.
 
 00:00:19.000 --> 00:00:22.500
 Filter by Failed to isolate the ₹900
 transfer.
 
 00:00:22.500 --> 00:00:27.500
-The wallet had insufficient funds, so the
-₹900 transfer never posted.
+The wallet had insufficient funds. No
+transfer was posted.
 
 00:00:27.500 --> 00:00:32.000
-Back in Payments, paste a payment ID to
-look up a ₹500 top-up.
+Paste the payment ID to find a ₹500
+top-up.
 
 00:00:32.000 --> 00:00:37.000
 The timeline shows when the provider
 confirmed the top-up.
 
 00:00:37.000 --> 00:00:42.000
-The ledger debits the clearing account and
-credits the wallet ₹500.
+The clearing account funds the ₹500 wallet
+credit.
 
 00:00:42.000 --> 00:00:46.500
-Open the wallet to compare the ledger,
-held and available balances.
+Open the wallet to see how much is
+available.
 
 00:00:46.500 --> 00:00:51.000
 The ₹500 top-up and a ₹25 transfer add up
@@ -65,12 +65,12 @@ Send five requests at once with the same
 idempotency key.
 
 00:01:09.500 --> 00:01:14.500
-One original and four replays produced a
-single ledger transaction.
+One original, four replays and one ledger
+transaction.
 
 00:01:14.500 --> 00:01:19.000
-Open the shared payment ID to follow the
-transfer from hold to posting.
+Follow the transfer from the initial hold
+to posting.
 
 00:01:19.000 --> 00:01:23.000
 The payer’s ₹125 debit matches the
@@ -85,24 +85,23 @@ Filter open reconciliation breaks by
 amount mismatch.
 
 00:01:31.500 --> 00:01:36.500
-The provider settled ₹501. The books show
-₹500 for the same top-up.
+The provider settled ₹501. The ledger
+shows ₹500.
 
 00:01:36.500 --> 00:01:42.000
-Select the wallet for the ₹1 difference
-and record the reason.
+Choose the wallet for the ₹1 difference
+and add a note.
 
 00:01:42.000 --> 00:01:47.000
-The audit history records the operator,
-the note and the adjustment ID.
+The audit trail shows who made the
+adjustment and why.
 
 00:01:47.000 --> 00:01:53.000
-The wallet now holds ₹401 after the ₹125
-debit and ₹1 adjustment.
+The ₹125 debit and ₹1 adjustment leave
+₹401 available.
 
 00:01:53.000 --> 00:01:57.000
-The invariant monitor shows scheduled
-checks across all tenants.
+Scheduled checks cover all tenants.
 
 00:01:57.000 --> 00:02:02.000
 Run a fresh check for this tenant. All
@@ -116,8 +115,8 @@ retry queue is empty.
 Both notification consumers are caught up.
 
 00:02:10.000 --> 00:02:14.000
-Switch to light mode while keeping the
-same payments in view.
+Switch to dark mode without losing your
+place.
 
 00:02:14.000 --> 00:02:18.000
 Open the tenant selector to switch
@@ -146,8 +145,8 @@ The viewer can read the audit history and
 the resolution note.
 
 00:02:40.000 --> 00:02:43.000
-Use the sign-out button at the bottom of
-the sidebar.
+Sign out beside your profile in the top
+right.
 
 00:02:43.000 --> 00:02:45.000
-The console returns to the sign-in screen.
+The session has ended.
