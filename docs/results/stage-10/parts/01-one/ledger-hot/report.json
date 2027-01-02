@@ -1,0 +1,81 @@
+{
+  "ledger_settings": {
+    "LEDGER_POSTING_FEEPARTS": "1"
+  },
+  "merchant_parts": 1,
+  "profile": "ledger-hot",
+  "load": {
+    "clients": 32,
+    "bystanders": 20
+  },
+  "amount": 2500,
+  "load_average_before": 15.4619140625,
+  "power": "mains, low power mode on",
+  "scheduled_seconds": 20,
+  "measurement_wall_seconds": 20.993413457996212,
+  "cpu_before_usec": 369225577,
+  "cpu_after_usec": 391768537,
+  "mean_postgres_cpu_percent_of_one_core": 107.38110810375898,
+  "wait_snapshot_count": 20,
+  "wait_samples": {
+    "ledger/Client/ClientRead": 12,
+    "ledger/LWLock/LockManager": 1,
+    "ledger/Lock/transactionid": 56,
+    "ledger/Lock/tuple": 96,
+    "ledger/running/none": 9,
+    "payment/Client/ClientRead": 1,
+    "ledger/IO/WalSync": 1
+  },
+  "mean_wait_for_a_connection_ms": {
+    "ledger": 82.70843682638767,
+    "payment": 0.16563205940590528
+  },
+  "host": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+  "host_logical_cpu": 10,
+  "docker_vm_cpus": 10,
+  "k6_version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "git_head": "8c2a806ca5c6721959d2013fd41057e06319ff2c",
+  "ledger_image_id": "sha256:5f4153cef863ee5aa8b90ad4a04a7755de8c2435b125aafe0f49c482d908c190",
+  "payment_image_id": "sha256:bfafeb43e81c4c22646b37de3c6dd22c4d99329dd88996694f933564e6ad6ab0",
+  "postgres_version": "18.6",
+  "latency_ms": {
+    "p(50)": 80.879,
+    "p(95)": 311.46699999999987,
+    "p(99)": 675.5386399999999
+  },
+  "bystander_latency_ms": {
+    "p(50)": 95.35849999999999,
+    "p(95)": 330.5422499999998,
+    "p(99)": 651.6602999999999
+  },
+  "requests": 5679,
+  "write_error_rate": 0,
+  "accepted_originals": 5279,
+  "accepted_originals_per_second": 263.95,
+  "accepted_bystanders": 400,
+  "accepted_pending_responses": 0,
+  "duplicate_requests": 0,
+  "duplicate_mismatches": 0,
+  "dropped_iterations": 0,
+  "payment_states": {},
+  "drain_seconds": 1.9142815829836763,
+  "postings": {
+    "transactions": 5679,
+    "minor_units": 14197500,
+    "fees": 0
+  },
+  "ledger_invariants": {
+    "checkedAt": "2027-01-02T03:51:01.092872549Z",
+    "ok": true,
+    "violations": {
+      "balances_match_entries": 0,
+      "books_sum_to_zero": 0,
+      "captures_within_holds": 0,
+      "held_matches_active_holds": 0,
+      "no_overdrawn_accounts": 0,
+      "sequences_match_versions": 0,
+      "transactions_balance": 0
+    }
+  },
+  "accepted_writes_match_ledger": true
+}

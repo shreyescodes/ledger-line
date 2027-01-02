@@ -1,0 +1,85 @@
+{
+  "ledger_settings": {
+    "LEDGER_POSTING_FEEPARTS": "1"
+  },
+  "merchant_parts": 1,
+  "profile": "many-accounts",
+  "load": {
+    "clients": 16
+  },
+  "amount": 2500,
+  "load_average_before": 11.49462890625,
+  "power": "mains, low power mode on",
+  "scheduled_seconds": 20,
+  "measurement_wall_seconds": 23.393035415996565,
+  "cpu_before_usec": 219714851,
+  "cpu_after_usec": 252833569,
+  "mean_postgres_cpu_percent_of_one_core": 141.57512016312702,
+  "wait_snapshot_count": 16,
+  "wait_samples": {
+    "payment/IO/WalSync": 6,
+    "payment/LWLock/WALWrite": 38,
+    "payment/running/none": 10,
+    "payment/Client/ClientRead": 10,
+    "ledger/running/none": 4,
+    "payment/Lock/transactionid": 7,
+    "ledger/IO/AioIoCompletion": 8,
+    "ledger/IO/WalSync": 4,
+    "ledger/Lock/transactionid": 16,
+    "ledger/LWLock/WALWrite": 6,
+    "ledger/Lock/tuple": 13,
+    "ledger/Timeout/VacuumDelay": 4,
+    "payment/IO/WalWrite": 1,
+    "ledger/Client/ClientRead": 2
+  },
+  "mean_wait_for_a_connection_ms": {
+    "ledger": 0.7735467056782157,
+    "payment": 3.787561161883967
+  },
+  "host": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+  "host_logical_cpu": 10,
+  "docker_vm_cpus": 10,
+  "k6_version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "git_head": "8c2a806ca5c6721959d2013fd41057e06319ff2c",
+  "ledger_image_id": "sha256:5f4153cef863ee5aa8b90ad4a04a7755de8c2435b125aafe0f49c482d908c190",
+  "payment_image_id": "sha256:bfafeb43e81c4c22646b37de3c6dd22c4d99329dd88996694f933564e6ad6ab0",
+  "postgres_version": "18.6",
+  "latency_ms": {
+    "p(50)": 577.8265,
+    "p(95)": 1384.1322499999997,
+    "p(99)": 2116.0023499999998
+  },
+  "bystander_latency_ms": null,
+  "requests": 486,
+  "write_error_rate": 0,
+  "accepted_originals": 486,
+  "accepted_originals_per_second": 24.3,
+  "accepted_bystanders": 0,
+  "accepted_pending_responses": 1,
+  "duplicate_requests": 0,
+  "duplicate_mismatches": 0,
+  "dropped_iterations": 0,
+  "payment_states": {
+    "COMPLETED": 486
+  },
+  "drain_seconds": 3.3271451669861563,
+  "postings": {
+    "transactions": 486,
+    "minor_units": 1215000,
+    "fees": 24300
+  },
+  "ledger_invariants": {
+    "checkedAt": "2027-01-02T03:49:42.300311930Z",
+    "ok": true,
+    "violations": {
+      "balances_match_entries": 0,
+      "books_sum_to_zero": 0,
+      "captures_within_holds": 0,
+      "held_matches_active_holds": 0,
+      "no_overdrawn_accounts": 0,
+      "sequences_match_versions": 0,
+      "transactions_balance": 0
+    }
+  },
+  "accepted_writes_match_ledger": true
+}

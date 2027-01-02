@@ -1,7 +1,7 @@
 # ADR-0047: The account for fees can have several balances
 
-- **Status:** Proposed. Built, and off until measured
-- **Date:** 2027-01-01
+- **Status:** Accepted. Built, and off by default
+- **Date:** 2027-01-02
 - **Stage:** 10
 
 ## Context
@@ -28,7 +28,8 @@ balance, its own numbered entries and its own statement. The first part is the a
   `parts`. A statement belongs to one part, because only within a part do entries have an order without gaps.
 - **Only `FEE_REVENUE`.** Nothing waits for its balance: it has no lower limit, and doesn't have to return to zero.
 - **A hold stays where it is.** Its money is reserved on one balance, so the capture takes it from there.
-- **`ledger.posting.fee-parts`** sets how many. It is 1, which is how it was before, until a comparison shows a gain.
+- **`ledger.posting.fee-parts`** sets how many. It is 1, which is how it was before, because the
+  comparison below didn't settle whether payments get faster.
 
 The ledger draws the part, and not payment-service. A payment whose answer was lost is sent again with the same
 idempotency key, and the ledger refuses a key that comes back with a different request. If the caller chose
@@ -45,6 +46,14 @@ the part, changing their number while payments are under way would make such pay
 - **Split `PSP_CLEARING` too.** Every top-up and payout writes to it, so it has the same problem. But
   its balance must return to zero after each settlement, and reconciliation posts to it by name. That is a
   decision of its own, if a measurement calls for it.
+
+## What we measured
+
+[One balance against eight](../results/stage-10-local-run.md#one-balance-or-eight-for-busy-accounts), four turns
+each. With eight, about 3 of the ledger's 10 database connections waited for a locked row instead of 7 or 8, in
+every run. That is what the parts are for. The median throughput went from 233 to 431 postings a second, but the
+runs overlap and the laptop's power changed on the way, so that gain isn't proven. Before we turn this on, the
+comparison has to be repeated under steady conditions.
 
 ## Consequences
 

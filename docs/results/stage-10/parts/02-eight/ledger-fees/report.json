@@ -1,0 +1,83 @@
+{
+  "ledger_settings": {
+    "LEDGER_POSTING_FEEPARTS": "8"
+  },
+  "merchant_parts": 8,
+  "profile": "ledger-fees",
+  "load": {
+    "clients": 32,
+    "bystanders": 20
+  },
+  "amount": 2500,
+  "load_average_before": 16.6142578125,
+  "power": "mains, low power mode on",
+  "scheduled_seconds": 20,
+  "measurement_wall_seconds": 21.203371208015596,
+  "cpu_before_usec": 742774107,
+  "cpu_after_usec": 802174173,
+  "mean_postgres_cpu_percent_of_one_core": 280.14444220806143,
+  "wait_snapshot_count": 18,
+  "wait_samples": {
+    "ledger/Client/ClientRead": 6,
+    "ledger/Lock/transactionid": 34,
+    "ledger/running/none": 44,
+    "ledger/IO/WalSync": 9,
+    "ledger/LWLock/WALWrite": 13,
+    "ledger/Lock/tuple": 10,
+    "ledger/IO/DataFileExtend": 1,
+    "payment/running/none": 1,
+    "ledger/IO/DataFileRead": 1
+  },
+  "mean_wait_for_a_connection_ms": {
+    "ledger": 42.08256681182085,
+    "payment": 0.29670790879481945
+  },
+  "host": "macOS-27.3.1-arm64-arm-64bit-Mach-O",
+  "host_logical_cpu": 10,
+  "docker_vm_cpus": 10,
+  "k6_version": "k6 v2.4.0 (commit/dd9395906d, go1.26.11, darwin/arm64)",
+  "git_head": "8c2a806ca5c6721959d2013fd41057e06319ff2c",
+  "ledger_image_id": "sha256:5f4153cef863ee5aa8b90ad4a04a7755de8c2435b125aafe0f49c482d908c190",
+  "payment_image_id": "sha256:bfafeb43e81c4c22646b37de3c6dd22c4d99329dd88996694f933564e6ad6ab0",
+  "postgres_version": "18.6",
+  "latency_ms": {
+    "p(50)": 50.418,
+    "p(95)": 181.08679999999993,
+    "p(99)": 282.29364
+  },
+  "bystander_latency_ms": {
+    "p(50)": 62.501,
+    "p(95)": 219.997,
+    "p(99)": 305.77
+  },
+  "requests": 9740,
+  "write_error_rate": 0,
+  "accepted_originals": 9339,
+  "accepted_originals_per_second": 466.95,
+  "accepted_bystanders": 401,
+  "accepted_pending_responses": 0,
+  "duplicate_requests": 0,
+  "duplicate_mismatches": 0,
+  "dropped_iterations": 0,
+  "payment_states": {},
+  "drain_seconds": 1.1853944169997703,
+  "postings": {
+    "transactions": 9740,
+    "minor_units": 24350000,
+    "fees": 466950
+  },
+  "ledger_invariants": {
+    "checkedAt": "2027-01-02T03:55:19.047702752Z",
+    "ok": true,
+    "violations": {
+      "balances_match_entries": 0,
+      "books_sum_to_zero": 0,
+      "captures_within_holds": 0,
+      "held_matches_active_holds": 0,
+      "no_overdrawn_accounts": 0,
+      "sequences_match_versions": 0,
+      "transactions_balance": 0
+    }
+  },
+  "accepted_writes_match_ledger": true
+}

@@ -1,6 +1,6 @@
 # ADR-0048: A busy merchant can have several balances
 
-- **Status:** Proposed. Built, and no merchant has it until somebody asks
+- **Status:** Accepted. Built, and no merchant has it until somebody asks
 - **Date:** 2027-01-02
 - **Stage:** 10
 
@@ -44,6 +44,16 @@ remainder picks the part, so one query serves accounts with any number of parts.
   ([ADR-0014](0014-ordered-row-locks-prevent-overdrafts.md)), and one slow request would hold up the others.
 - **A queue in front of the database.** Tried, and it didn't help
   ([ADR-0044](0044-queue-contending-credits-before-the-database.md)).
+
+## What we measured
+
+[One balance against eight](../results/stage-10-local-run.md#one-balance-or-eight-for-busy-accounts), four turns
+each. Straight to the ledger, about 3 of its 10 database connections waited for a locked row instead of 7, in
+every run. The median throughput went from 185 to 415 postings a second, but the runs overlap and the laptop's
+power changed on the way, so that gain isn't proven. Through payment-service there was none to see: on this
+laptop, one busy merchant got as many payments through as 64 merchants, with one balance or with eight.
+
+So nobody should turn this on just in case. It is for a merchant whose payments are seen waiting for its row.
 
 ## Consequences
 

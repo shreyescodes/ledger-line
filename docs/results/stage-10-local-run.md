@@ -1,7 +1,8 @@
 # Stage 10 local performance run
 
-The [comparison in turns](#the-queue-for-credits-compared-in-turns) is the one to rely on. The runs above
-it came first and were too few and too short to decide anything.
+Two comparisons in turns are the ones to rely on: [the queue for credits](#the-queue-for-credits-compared-in-turns)
+and [one balance or eight](#one-balance-or-eight-for-busy-accounts). The runs above them came first and were too
+few and too short to decide anything.
 
 ## Method
 
@@ -180,3 +181,84 @@ How far to trust it: the laptop ran on battery in low power mode the whole time,
 low, and only the comparison counts. Containers of other projects were running
 ([list](stage-10/queue/setup.json)), and code was being edited meanwhile. What one version got through
 differed by up to a factor of 2.7 between its turns, which is why most rows stay undecided.
+
+## One balance or eight for busy accounts
+
+2 January 2027, commit `8c2a806`, [scripts and profiles](../../load-tests/README.md). The tenant's account for
+fees and the busy merchant had one balance each, or eight
+([ADR-0047](../adr/0047-the-account-for-fees-has-several-balances.md),
+[ADR-0048](../adr/0048-a-busy-merchant-can-have-several-balances.md)). Eight turns in the order one, eight,
+eight, one, one, eight, eight, one, with 20 seconds per profile. All 40 runs finished without a failed request,
+and each time the books showed every accepted request exactly once.
+
+**The power changed on the way.** The first six turns ran on mains, the last two on battery, one of each version.
+By our own rule such runs can't be compared, so this table ranks nobody. It only says where all four runs of one
+version were ahead of all four of the other.
+
+| Profile | Measure | One balance | Eight | Ahead in all runs |
+|---|---|---:|---:|---|
+| `ledger-hot`: straight to the ledger, one merchant | connections waiting for a row | 7.3 (6.2 to 7.7) | 2.9 (2.8 to 3.3) | **eight** |
+| | accepted/s | 185 (135 to 264) | 415 (212 to 500) | neither |
+| | p95 | 516 ms (311 to 821) | 197 ms (164 to 398) | neither |
+| | bystanders p95 | 621 ms (309 to 1,207) | 373 ms (202 to 3,228) | neither |
+| `ledger-fees`: one account for fees, 64 merchants | connections waiting for a row | 7.5 (7.1 to 8.1) | 2.8 (2.4 to 3.6) | **eight** |
+| | accepted/s | 233 (77 to 346) | 431 (300 to 620) | neither |
+| | p95 | 427 ms (266 to 1,615) | 184 ms (116 to 328) | neither |
+| | bystanders p95 | 461 ms (216 to 2,673) | 239 ms (177 to 735) | neither |
+| `ledger-distributed`: 64 merchants, no fee | connections waiting for a row | 0 (0 to 0) | 0 (0 to 0.1) | neither |
+| | accepted/s | 449 (363 to 530) | 367 (339 to 696) | neither |
+| | p95 | 173 ms (145 to 253) | 235 ms (111 to 258) | neither |
+| `hot-account`: payments to one merchant | connections waiting for a row | 2.3 (1.3 to 3.4) | 0.1 (0 to 0.2) | **eight** |
+| | accepted/s | 37 (29 to 106) | 37 (23 to 40) | neither |
+| | p95 | 905 ms (286 to 1,305) | 966 ms (838 to 1,972) | neither |
+| `many-accounts`: payments to 64 merchants | connections waiting for a row | 2.3 (1.8 to 2.9) | 0.3 (0 to 0.5) | **eight** |
+| | accepted/s | 35 (16 to 102) | 21 (14 to 46) | neither |
+| | p95 | 1,122 ms (328 to 2,320) | 2,037 ms (734 to 3,591) | neither |
+
+Median, with the lowest and highest of four runs. "Connections waiting for a row" is how many of the ledger's ten
+were waiting for a locked row, on average over the looks taken about once a second. Every report is in
+[stage-10/parts/](stage-10/parts/), with the rest of the measures in [summary.md](stage-10/parts/summary.md).
+
+What this says:
+
+- **Eight balances take away most of the waiting for the row.** Straight to the ledger, about 3 of its 10
+  connections wait instead of 7.
+- **Whether more payments get through isn't settled.** Straight to the ledger the median is about twice as
+  high, but the runs overlap.
+- **Through payment-service there is no gain to see.** One busy merchant got as much through as 64 merchants,
+  with one balance or eight. So here something other than the merchant's row sets the limit. We don't know what.
+
+How far to trust it: not far, except for the waiting. The same version differed by up to a factor of 6 between
+its turns. The laptop was in low power mode, and busy before the runs (load 11 to 29 on 10 cores). Containers of
+other projects were running ([list](stage-10/parts/setup.json)). The count of waiting connections was
+sampled in every run, but it joined the summary only after we had seen the results. Settling the rest takes a
+repeat with the same power throughout.
+
+### Waiting for a connection
+
+How long a request waited on average until ledger-service got a database connection from its pool of 10:
+
+| Profile | One balance | Eight |
+|---|---:|---:|
+| `many-accounts` | 0.6 ms (0.4 to 3.6) | 0.9 ms (0.2 to 2.8) |
+| `hot-account` | 0.5 ms (0.3 to 1.5) | 0.2 ms (0.1 to 0.4) |
+| `ledger-distributed` | 41 ms (33 to 51) | 49 ms (25 to 51) |
+| `ledger-hot` | 131 ms (83 to 167) | 49 ms (40 to 124) |
+| `ledger-fees` | 99 ms (62 to 386) | 46 ms (32 to 71) |
+
+Payments hardly wait. The `ledger-` profiles do, even without a busy account, because 32 clients share 10
+connections. In payment-service the median wait was at most 8 ms in every profile, and the longest 19 ms.
+
+## Tables and indexes after the load tests
+
+The benchmark's ledger afterwards, with 2 million entries and 675,000 transactions. The
+[queries](stage-10/parts/tables.sql) and their [full output](stage-10/parts/tables.txt) are saved.
+
+- **Balances are cheap to change.** 95% of the 2 million updates of `account_balance` needed no work on an index.
+- **A posting reads through indexes only,** also when it picks one of several balances: 0.2 ms once the pages are
+  in memory.
+- **A page of 50 entries** from the middle of the longest statement (8,419 entries) took 1.4 ms, part of
+  it read from disk.
+- **The largest table is the outbox** (2.0 GB with indexes), not `entry` (463 MB).
+- **Some indexes weren't used by the load,** such as those of the audit log (228 MB). They serve people who look
+  something up, or keep values unique, which Postgres doesn't count as a use.
