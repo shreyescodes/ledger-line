@@ -6,6 +6,38 @@ PSP are simulated; this is not real UPI/NPCI.
 
 **Status:** Stages 0 to 10 are done. Next is Stage 11, the deployment to AWS.
 
+## Dashboard walkthrough
+
+Watch five simultaneous requests produce a single ₹125 transfer. Then follow
+a ₹1 settlement mismatch through reconciliation and verify the updated ledger.
+
+[![Play the 2 minute 45 second captioned Ledgerline walkthrough](docs/demo/preview.png)][walkthrough]
+
+**[Watch the silent, captioned video][walkthrough]** ·
+[Download MP4](https://github.com/shreyescodes/ledger-line/raw/5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4) ·
+[Read the transcript](docs/demo/README.md) ·
+[View the recorded dashboard](https://github.com/shreyescodes/ledger-line/tree/7b0b7887993584b16b85f292938fa25d0a8c1ce6/web/ops-dashboard)
+
+<details>
+<summary>Jump to a chapter</summary>
+
+| Start | Workflow |
+| --- | --- |
+| [0:03](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=3) | Sign in and select a demo tenant |
+| [0:11](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=11) | Follow the live feed and investigate a failed payment |
+| [0:37](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=37) | Trace a top-up to the wallet statement |
+| [0:51](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=51) | Simulate a provider error and test duplicate requests |
+| [1:27](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=87) | Resolve a settlement mismatch and review the audit trail |
+| [1:53](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=113) | Verify ledger invariants and check service health |
+| [2:10](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=130) | Explore light mode and the mobile layout |
+| [2:28](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=148) | Inspect the same records as a read-only viewer |
+
+</details>
+
+[walkthrough]: https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4
+
+## How it works
+
 The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
