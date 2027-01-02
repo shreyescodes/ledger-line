@@ -1,6 +1,7 @@
 import {
   Bar,
   BarChart,
+  CartesianGrid,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -20,10 +21,33 @@ export default function ConsumerChart({
         initialDimension={{ width: 640, height: 220 }}
       >
         <BarChart data={data}>
-          <XAxis dataKey="name" tick={{ fill: '#53675f' }} />
-          <YAxis allowDecimals={false} />
-          <Tooltip />
-          <Bar dataKey="lag" fill="#147963" radius={[4, 4, 0, 0]} />
+          <CartesianGrid
+            vertical={false}
+            stroke="var(--line)"
+            strokeDasharray="4 4"
+          />
+          <XAxis dataKey="name" axisLine={false} tickLine={false} />
+          <YAxis
+            axisLine={false}
+            tickLine={false}
+            allowDecimals={false}
+            width={44}
+          />
+          <Tooltip
+            cursor={{ fill: 'var(--tint)' }}
+            contentStyle={{
+              backgroundColor: 'var(--solid)',
+              border: '1px solid var(--edge)',
+              borderRadius: '12px',
+            }}
+          />
+          <Bar
+            dataKey="lag"
+            fill="var(--accent)"
+            maxBarSize={56}
+            radius={[7, 7, 0, 0]}
+            isAnimationActive={false}
+          />
         </BarChart>
       </ResponsiveContainer>
     </div>

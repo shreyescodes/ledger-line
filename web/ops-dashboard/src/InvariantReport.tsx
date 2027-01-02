@@ -1,3 +1,4 @@
+import { CircleCheck, CircleAlert } from 'lucide-react';
 import { useId } from 'react';
 
 import type { Schema } from './api';
@@ -27,9 +28,10 @@ export function InvariantReport({
               ? 'No violations reported'
               : 'Violations reported'}
           </p>
-          <ul>
+          <ul className="check-list">
             {checks.map(([name, count]) => (
-              <li key={name}>
+              <li key={name} className={count ? 'bad' : 'good'}>
+                {count ? <CircleAlert /> : <CircleCheck />}
                 {name}: {count}
               </li>
             ))}

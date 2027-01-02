@@ -1,3 +1,4 @@
+import { ArrowRight, BookOpen } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
@@ -127,12 +128,15 @@ export function Ledger({ tenant }: { tenant: string }) {
           pattern={UUID_PATTERN}
           required
         />
-        <button type="submit">Open account</button>
+        <button type="submit" className="primary">
+          Open account <ArrowRight />
+        </button>
       </form>
       <Problem error={account.error} />
       {id && account.isPending && <p>Loading account…</p>}
       {!id && (
         <p className="empty">
+          <BookOpen />
           Enter an account ID or open an account from a payment.
         </p>
       )}

@@ -90,6 +90,7 @@ test('an operator follows a live payment, checks the books, and resolves a settl
     });
 
     await test.step('apply a simulated fault and prove five duplicates cause one posting', async () => {
+      await page.getByRole('button', { name: 'Tools' }).click();
       await page.getByRole('link', { name: 'PSP chaos controls' }).click();
       await page
         .getByRole('combobox', { name: 'Payment fault', exact: true })
@@ -106,6 +107,7 @@ test('an operator follows a live payment, checks the books, and resolves a settl
           .getByRole('status')
           .filter({ hasText: 'Current payment fault ERROR_AFTER' }),
       ).toBeVisible();
+      await page.getByRole('button', { name: 'Tools' }).click();
       await page
         .getByRole('link', { name: 'Idempotency tester', exact: true })
         .click();
@@ -123,6 +125,7 @@ test('an operator follows a live payment, checks the books, and resolves a settl
       await expect(
         page.getByText('Matching ledger transactions 1'),
       ).toBeVisible();
+      await page.getByRole('button', { name: 'Tools' }).click();
       await page.getByRole('link', { name: 'PSP chaos controls' }).click();
       await page.getByRole('button', { name: 'Reset simulator' }).click();
       await expect(
@@ -153,6 +156,7 @@ test('an operator follows a live payment, checks the books, and resolves a settl
       await expect(
         page.getByText('Verified in the dashboard smoke test'),
       ).toBeVisible();
+      await page.getByRole('button', { name: 'Monitoring' }).click();
       await page.getByRole('link', { name: 'Invariant monitor' }).click();
       await page.getByRole('button', { name: 'Verify now' }).click();
       await expect(
@@ -160,6 +164,7 @@ test('an operator follows a live payment, checks the books, and resolves a settl
           .getByRole('region', { name: 'Selected tenant results' })
           .getByText('books_sum_to_zero: 0'),
       ).toBeVisible();
+      await page.getByRole('button', { name: 'Monitoring' }).click();
       await page.getByRole('link', { name: 'Resilience' }).click();
       await expect(
         page.getByText('psp-submit', { exact: false }).first(),
