@@ -17,6 +17,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -213,6 +214,34 @@ class ApiSecurityTest {
                 .bearer();
 
         assertRefused(get(token, TENANT.toString()), 403, "forbidden");
+    }
+
+    @Test
+    void theDashboardNeedsARole() throws Exception {
+        assertRefused(atTheDashboard("GET"), 403, "forbidden");
+        assertRefused(atTheDashboard("GET", "offline_access"), 403, "forbidden");
+        assertThat(atTheDashboard("GET", "dashboard-operator").statusCode()).isEqualTo(200);
+        assertThat(atTheDashboard("POST", "dashboard-operator").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void aViewerAtTheDashboardMayOnlyLook() throws Exception {
+        assertThat(atTheDashboard("GET", "dashboard-viewer").statusCode()).isEqualTo(200);
+        assertRefused(atTheDashboard("POST", "dashboard-viewer"), 403, "forbidden");
+        assertThat(atTheDashboard("POST", "dashboard-viewer", "dashboard-operator")
+                        .statusCode())
+                .as("with both roles")
+                .isEqualTo(200);
+    }
+
+    /** With all scopes, like every token that Keycloak gives the dashboard. */
+    private HttpResponse<String> atTheDashboard(String method, String... roles) throws Exception {
+        String token = issuer.token(SERVICE)
+                .scopes("things:read", "things:write", Caller.ANY_TENANT)
+                .claim("azp", "ops-dashboard")
+                .claim("ledgerline_roles", List.of(roles))
+                .bearer();
+        return send(method, "/things", token, TENANT.toString());
     }
 
     @Test

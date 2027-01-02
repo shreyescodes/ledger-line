@@ -444,12 +444,13 @@ export interface components {
       | 'ERROR_BEFORE'
       | 'ERROR_AFTER'
       | 'DROP_AFTER';
+    /** @enum {string} */
+    WebhookDelivery:
+      'DELIVERED' | 'LOST' | 'DUPLICATED' | 'OUT_OF_ORDER' | 'CONTRADICTORY';
     Behaviour: {
       fault?: components['schemas']['Fault'];
       statusFault?: components['schemas']['Fault'];
-      /** @enum {string} */
-      webhooks?:
-        'DELIVERED' | 'LOST' | 'DUPLICATED' | 'OUT_OF_ORDER' | 'CONTRADICTORY';
+      webhooks?: components['schemas']['WebhookDelivery'];
       latencyMillis?: number;
       faultPercent?: number;
       faultTimes?: number | null;
@@ -514,6 +515,7 @@ export interface operations {
   recentPayments: {
     parameters: {
       query?: {
+        status?: components['schemas']['PaymentState'];
         before?: string;
         limit?: number;
       };

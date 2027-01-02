@@ -48,3 +48,5 @@ New ADRs start from [template.md](template.md).
 | [0041](0041-recent-payments-for-operators.md) | Recent payments use tenant-scoped cursor pages | Accepted | 9 |
 | [0042](0042-dashboard-sessions-and-live-updates.md) | Browser operator login and payment snapshots | Accepted | 9 |
 | [0043](0043-operator-telemetry-and-demo-controls.md) | Operator telemetry and demo controls use server-side allowlists | Accepted | 9 |
+| [0045](0045-a-dashboard-role-that-only-looks.md) | A dashboard role that may only look | Accepted | 9 |
+| [0046](0046-real-answers-checked-against-the-dashboards-contract.md) | The services' real answers are checked against the dashboard's contract | Accepted | 9 |

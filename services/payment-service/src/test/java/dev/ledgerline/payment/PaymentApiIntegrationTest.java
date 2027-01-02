@@ -103,6 +103,27 @@ class PaymentApiIntegrationTest {
     }
 
     @Test
+    void recentPaymentsCanBeOfOneStatus() {
+        UUID completed = id(shop.pay("P2P", shop.alice, shop.bob, 100));
+        UUID tooMuch = id(shop.pay("P2P", shop.alice, shop.bob, Shop.START));
+        UUID alsoTooMuch = id(shop.pay("P2P", shop.alice, shop.bob, Shop.START));
+
+        assertThat(recent("status=COMPLETED")).containsExactly(completed.toString());
+        assertThat(recent("status=FAILED")).containsExactly(alsoTooMuch.toString(), tooMuch.toString());
+        assertThat(recent("status=FAILED&before=" + alsoTooMuch)).containsExactly(tooMuch.toString());
+        assertThat(recent("status=PENDING_PSP")).isEmpty();
+        assertThat(shop.get("/v1/payments/recent?status=LOST").statusCode()).isEqualTo(400);
+    }
+
+    private List<String> recent(String query) {
+        List<String> ids = new ArrayList<>();
+        json(shop.get("/v1/payments/recent?" + query))
+                .get("items")
+                .forEach(payment -> ids.add(payment.get("id").asString()));
+        return ids;
+    }
+
+    @Test
     void recentPaymentsRequireTheReadScope() throws Exception {
         String token = TokenIssuer.shared()
                 .token("payment-service")

@@ -17,6 +17,10 @@ final class FakePsp implements AutoCloseable {
 
     static final Reply NOT_FOUND = Reply.of(404, "{\"code\":\"PAYMENT_NOT_FOUND\"}");
     static final Reply ERROR = Reply.of(500, "{}");
+    /** What mock-psp says about itself when nothing is wrong. Its own test checks that. */
+    static final String NORMAL = """
+            {"fault":"NONE","faultPercent":100,"faultTimes":null,"statusFault":"NONE","latencyMillis":0,\
+            "webhooks":"DELIVERED"}""";
 
     /** The status of each payment the PSP has, by payment id. */
     final Map<String, String> payments = new ConcurrentHashMap<>();
@@ -98,6 +102,9 @@ final class FakePsp implements AutoCloseable {
     }
 
     private Reply answer(Request request) {
+        if (request.path().equals("/control/behaviour")) {
+            return Reply.of(200, NORMAL);
+        }
         if (request.method().equals("POST")) {
             return onSubmit.apply(JsonMapper.shared().readTree(request.body()));
         }

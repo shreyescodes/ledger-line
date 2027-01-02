@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { request, type Schema } from './api';
 import { InvariantReport } from './InvariantReport';
+import { money, parseAmount } from './money';
 import {
   field,
   formData,
@@ -13,6 +14,8 @@ import {
   UUID_PATTERN,
 } from './ui';
 
+/** What payment-service accepts, in minor units. */
+const MAX_PAYMENT = 1_000_000_000_000;
 const ConsumerChart = lazy(() => import('./ConsumerChart'));
 
 export function useFeatures(tenant: string) {
@@ -286,19 +289,19 @@ export function Idempotency({ tenant }: { tenant: string }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     const data = formData(event);
-    const amount = Number(field(data, 'amount'));
     const count = Number(field(data, 'count'));
-    if (
-      !Number.isSafeInteger(amount) ||
-      amount < 1 ||
-      amount > 1_000_000_000_000 ||
-      !Number.isInteger(count) ||
-      count < 2 ||
-      count > 50
-    ) {
-      setInputError(
-        new Error('Enter a valid amount and between 2 and 50 requests.'),
-      );
+    const currency = field(data, 'currency');
+    let amount: number;
+    try {
+      amount = parseAmount(field(data, 'amount'), currency);
+      if (amount > MAX_PAYMENT)
+        throw new Error(
+          'The largest payment is ' + money(MAX_PAYMENT, currency) + '.',
+        );
+      if (!Number.isInteger(count) || count < 2 || count > 50)
+        throw new Error('Send between 2 and 50 requests.');
+    } catch (error) {
+      setInputError(error);
       return;
     }
     setInputError(undefined);
@@ -310,7 +313,7 @@ export function Idempotency({ tenant }: { tenant: string }) {
         payerAccountId: field(data, 'payer'),
         payeeAccountId: field(data, 'payee'),
         amount,
-        currency: field(data, 'currency'),
+        currency,
       },
     });
   }
@@ -333,14 +336,11 @@ export function Idempotency({ tenant }: { tenant: string }) {
             <input name="payee" pattern={UUID_PATTERN} required />
           </label>
           <label>
-            Amount in minor units
+            Amount
             <input
               name="amount"
-              type="number"
-              min="1"
-              max="1000000000000"
-              step="1"
-              defaultValue="100"
+              inputMode="decimal"
+              defaultValue="1.00"
               required
             />
           </label>

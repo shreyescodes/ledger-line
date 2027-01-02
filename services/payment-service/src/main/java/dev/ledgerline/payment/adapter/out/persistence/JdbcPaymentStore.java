@@ -121,12 +121,15 @@ class JdbcPaymentStore implements PaymentStore {
     }
 
     @Override
-    public List<Payment> recent(TenantId tenant, PaymentId before, int limit) {
+    public List<Payment> recent(TenantId tenant, PaymentState status, PaymentId before, int limit) {
+        // Written into the statement, not bound: the index for failed payments covers only some states,
+        // and Postgres can't use it in a plan that has to work for any state.
+        String onlyStatus = status == null ? "" : "AND state = '" + status.name() + "'";
         return jdbc.sql("""
                         SELECT * FROM payment
-                        WHERE tenant_id = :tenant AND (:before::uuid IS NULL OR id < :before)
+                        WHERE tenant_id = :tenant AND (:before::uuid IS NULL OR id < :before) %s
                         ORDER BY id DESC LIMIT :limit
-                        """)
+                        """.formatted(onlyStatus))
                 .param("tenant", tenant.value())
                 .param("before", before == null ? null : before.value())
                 .param("limit", limit)

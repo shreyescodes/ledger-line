@@ -28,6 +28,11 @@ paths:
     get:
       operationId: recentPayments
       parameters:
+        - {
+            in: query,
+            name: status,
+            schema: { $ref: '#/components/schemas/PaymentState' },
+          }
         - { in: query, name: before, schema: { type: string, format: uuid } }
         - {
             in: query,
@@ -49,6 +54,7 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+              x-event-data: { $ref: '#/components/schemas/RecentPayments' }
   /api/payment/v1/payments/{paymentId}:
     parameters:
       - {
@@ -291,7 +297,7 @@ components:
             type: { type: string, enum: [TOP_UP, P2P, PAYMENT, PAYOUT] }
             payerAccountId: { type: string, format: uuid }
             payeeAccountId: { type: string, format: uuid }
-            reference: { type: string }
+            reference: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
     Payment:
       allOf:
         - { $ref: '#/components/schemas/Amount' }
@@ -506,16 +512,15 @@ components:
             DROP_AFTER,
           ],
       }
+    WebhookDelivery:
+      type: string
+      enum: [DELIVERED, LOST, DUPLICATED, OUT_OF_ORDER, CONTRADICTORY]
     Behaviour:
       type: object
       properties:
         fault: { $ref: '#/components/schemas/Fault' }
         statusFault: { $ref: '#/components/schemas/Fault' }
-        webhooks:
-          {
-            type: string,
-            enum: [DELIVERED, LOST, DUPLICATED, OUT_OF_ORDER, CONTRADICTORY],
-          }
+        webhooks: { $ref: '#/components/schemas/WebhookDelivery' }
         latencyMillis: { type: integer, minimum: 0, maximum: 30000 }
         faultPercent: { type: integer, minimum: 1, maximum: 100 }
         faultTimes: { type: [integer, 'null'], minimum: 1 }
