@@ -422,7 +422,8 @@ it is not a production capacity figure. Acceptance evidence so far:
   [local run](docs/results/stage-8-local-run.md) with the fault drill
 - Stage 9: [CI run](docs/results/stage-9-ci.md) and
   [local run](docs/results/stage-9-local-run.md)
-- Stage 10: [local runs](docs/results/stage-10-local-run.md)
+- Stage 10: [CI run](docs/results/stage-10-ci.md) and
+  [local runs](docs/results/stage-10-local-run.md)
 
 ## Repository layout
 
