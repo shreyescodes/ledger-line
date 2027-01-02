@@ -6,14 +6,12 @@ import dev.ledgerline.ledger.application.PostingStrategy;
 import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
-import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.Hold;
 import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.PostingPlan;
 import dev.ledgerline.ledger.domain.PostingRules;
 import dev.ledgerline.ledger.domain.TransactionDraft;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
@@ -70,19 +68,28 @@ abstract class JdbcPostingStrategy implements PostingStrategy {
 
     @Override
     public final PostedTransaction post(TransactionDraft draft) {
-        return post(draft, null, PostingRules::plan);
+        return post(draft, sql.newIdentity(draft), null, PostingRules::plan);
+    }
+
+    @Override
+    public final PostedTransaction postToNamedAccounts(TransactionDraft draft) {
+        return post(draft, sql.newIdentity(draft).onNamedAccounts(), null, PostingRules::plan);
     }
 
     @Override
     public final PostedTransaction postCapture(Hold hold, TransactionDraft draft) {
-        return post(draft, hold.accountId(), (actual, balances) -> PostingRules.planCapture(hold, actual, balances));
+        return post(
+                draft,
+                sql.newIdentity(draft),
+                hold.accountId(),
+                (actual, balances) -> PostingRules.planCapture(hold, actual, balances));
     }
 
     private PostedTransaction post(
             TransactionDraft draft,
+            PostingSql.Identity identity,
             AccountId held,
             BiFunction<TransactionDraft, Map<AccountId, AccountBalance>, PostingPlan> rules) {
-        PostingSql.Identity identity = sql.newIdentity(draft);
         return inTransaction(() -> {
             PostingSql.Touched touched = sql.balances(draft, identity, held, lockBalances);
             Map<AccountId, AccountBalance> read = touched.balances();
@@ -92,15 +99,9 @@ abstract class JdbcPostingStrategy implements PostingStrategy {
             PostedTransaction posted = sql.insert(touched.draft(), plan, identity);
             // Here, so that no posting can forget it, and after the balances are locked or written, so
             // that an account's events are in the order of its entries.
-            events.transactionPosted(posted, types(read));
+            events.transactionPosted(posted, touched.accounts());
             return posted;
         });
-    }
-
-    private static Map<AccountId, AccountType> types(Map<AccountId, AccountBalance> balances) {
-        Map<AccountId, AccountType> types = new HashMap<>();
-        balances.forEach((account, balance) -> types.put(account, balance.type()));
-        return types;
     }
 
     @Override

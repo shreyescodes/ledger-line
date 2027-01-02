@@ -32,11 +32,11 @@ public enum AccountType {
     }
 
     /**
-     * Whether the account can have parts that share the work (ADR-0047). Only where nobody waits for
-     * the balance: it has no lower limit and doesn't have to come back to zero.
+     * Whether the account can have parts that share the work (ADR-0047, ADR-0048). Only where a posting
+     * doesn't depend on the balance: it has no lower limit and doesn't have to come back to zero.
      */
     public boolean canHaveParts() {
-        return this == FEE_REVENUE;
+        return this == FEE_REVENUE || this == MERCHANT;
     }
 
     public int normalSign() {

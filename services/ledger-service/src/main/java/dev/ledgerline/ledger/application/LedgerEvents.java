@@ -17,13 +17,23 @@ public interface LedgerEvents {
 
     void accountOpened(Account account);
 
+    /** An account got a further part, which shares its postings (ADR-0047). */
+    void partOpened(Account part, AccountId whole);
+
     /**
      * A transaction was posted.
      *
-     * @param types the type of every account the transaction touches
+     * @param accounts every account the transaction has an entry on
      */
-    void transactionPosted(PostedTransaction transaction, Map<AccountId, AccountType> types);
+    void transactionPosted(PostedTransaction transaction, Map<AccountId, EntryAccount> accounts);
 
     /** A hold was authorized, captured, voided or expired. */
     void holdChanged(Hold hold);
+
+    /**
+     * What an event says about the account of an entry.
+     *
+     * @param partOf the account it is a part of; null for nearly all
+     */
+    record EntryAccount(AccountType type, AccountId partOf) {}
 }

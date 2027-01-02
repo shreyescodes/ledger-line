@@ -8,6 +8,7 @@ import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.EntryDraft;
+import dev.ledgerline.ledger.domain.InvalidPartsException;
 import dev.ledgerline.ledger.domain.InvalidTransactionException;
 import dev.ledgerline.ledger.domain.PostedTransaction;
 import dev.ledgerline.ledger.domain.Side;
@@ -62,7 +63,9 @@ public final class LedgerService {
         return posting.inTransaction(() -> {
             accounts.create(account);
             events.accountOpened(account);
-            openMissingParts(account, 1);
+            if (type == AccountType.FEE_REVENUE && feeParts > 1) {
+                share(account, feeParts);
+            }
             return account;
         });
     }
@@ -71,15 +74,36 @@ public final class LedgerService {
         return new Account(new AccountId(ids.next()), tenant, type, currency, holderRef, Instant.now(clock));
     }
 
-    /** @param next the number of the first part that may be missing */
-    private void openMissingParts(Account first, int next) {
-        if (!first.type().canHaveParts()) {
-            return;
+    /**
+     * Shares a merchant's new postings among {@code number} parts, and opens those that are missing
+     * (ADR-0048). With 1, the account does the work alone again. Repeating it changes nothing.
+     *
+     * @throws InvalidPartsException if the account can't be shared this way
+     */
+    public AccountView shareAmongParts(TenantId tenant, AccountId id, int number) {
+        if (number < 1 || number > PostingOptions.MAX_PARTS) {
+            throw new InvalidPartsException("an account can have 1 to " + PostingOptions.MAX_PARTS + " parts");
         }
-        for (int number = next; number < feeParts; number++) {
-            Account part = newAccount(first.tenantId(), first.type(), first.currency(), null);
-            if (accounts.createPart(part, first.id(), number)) {
-                events.accountOpened(part);
+        Account account = accounts.find(tenant, id).orElseThrow(() -> new UnknownAccountException(id));
+        if (account.type() != AccountType.MERCHANT) {
+            throw new InvalidPartsException("only merchants get parts on request, not " + account.type()
+                    + "; for the account for fees there is a setting");
+        }
+        return posting.inTransaction(() -> {
+            share(account, number);
+            return account(tenant, id);
+        });
+    }
+
+    private void share(Account whole, int number) {
+        // First: this locks the row, so two callers can't mix their numbers, and refuses a part of a part.
+        if (!accounts.shareAmong(whole.tenantId(), whole.id(), number)) {
+            throw new InvalidPartsException(whole.id() + " is itself a part of an account");
+        }
+        for (int next = 1; next < number; next++) {
+            Account part = newAccount(whole.tenantId(), whole.type(), whole.currency(), whole.holderRef());
+            if (accounts.createPart(part, whole.id(), next)) {
+                events.partOpened(part, whole.id());
             }
         }
     }
@@ -87,7 +111,7 @@ public final class LedgerService {
     /**
      * The tenant's system account of this type, opened now if it isn't there yet. Any number of
      * callers can ask at the same moment: the database lets one create it, and the others find it.
-     * An account for fees that has fewer parts than configured gets the others now.
+     * The account for fees gets as many parts as configured now, if it has another number.
      */
     public Account systemAccount(TenantId tenant, AccountType type, CurrencyCode currency) {
         if (!type.system()) {
@@ -100,14 +124,12 @@ public final class LedgerService {
                 return accounts.findSystem(tenant, type, currency).orElseThrow(() -> e);
             }
         });
-        if (type.canHaveParts() && feeParts > 1) {
-            int there = accounts.balances(tenant, account.id()).size();
-            if (there < feeParts) {
-                posting.inTransaction(() -> {
-                    openMissingParts(account, there);
-                    return null;
-                });
-            }
+        if (type == AccountType.FEE_REVENUE
+                && accounts.parts(tenant, account.id()).orElse(1) != feeParts) {
+            posting.inTransaction(() -> {
+                share(account, feeParts);
+                return null;
+            });
         }
         return account;
     }

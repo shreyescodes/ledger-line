@@ -3,8 +3,8 @@ package dev.ledgerline.ledger.application;
 /**
  * Tuning shared by the posting strategies.
  *
- * @param feeParts among how many parts a tenant's account for fees shares its postings (ADR-0047). It
- *     can go up and down at any time: the parts stay, and only new postings go elsewhere
+ * @param feeParts among how many parts a tenant's account for fees shares its postings (ADR-0047). A
+ *     change takes effect when somebody next asks for the account
  */
 public record PostingOptions(int maxAttempts, int feeParts) {
 

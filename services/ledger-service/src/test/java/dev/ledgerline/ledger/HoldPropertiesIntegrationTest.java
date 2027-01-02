@@ -81,7 +81,7 @@ class HoldPropertiesIntegrationTest {
                     HoldService service = new HoldService(holdStore, accountStore, strategy, events, ids, clock);
                     Books books = new Books(ledger);
                     List<Account> accounts = scenario.accounts().stream()
-                            .map(type -> books.open(type, "INR"))
+                            .map(type -> opened(books, type))
                             .toList();
                     Model model = new Model(scenario.accounts());
                     List<Hold> holds = new ArrayList<>();
@@ -135,6 +135,11 @@ class HoldPropertiesIntegrationTest {
                             .as("invariants: %s", report.violations())
                             .isTrue();
                 }));
+    }
+
+    /** Opens an account of a scenario. */
+    Account opened(Books books, AccountType type) {
+        return books.open(type, "INR");
     }
 
     private static Outcome outcome(Runnable work) {

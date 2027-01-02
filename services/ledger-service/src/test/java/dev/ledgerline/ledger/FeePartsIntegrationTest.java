@@ -171,7 +171,7 @@ class FeePartsIntegrationTest {
 
         assertThatThrownBy(() -> insertPart("PSP_CLEARING", "INR", fees, 9))
                 .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("only_fees_have_parts");
+                .hasMessageContaining("only_fees_and_merchants_have_parts");
         assertThatThrownBy(() -> insertPart("FEE_REVENUE", "INR", fees, 16))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("parts_are_numbered");

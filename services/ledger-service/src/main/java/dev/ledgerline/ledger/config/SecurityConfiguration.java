@@ -21,7 +21,7 @@ class SecurityConfiguration {
                 .access(hasScope("ledger:read"))
                 .requestMatchers(HttpMethod.POST, "/v1/**")
                 .access(hasScope("ledger:write"))
-                .requestMatchers(HttpMethod.PUT, "/v1/system-accounts/**")
+                .requestMatchers(HttpMethod.PUT, "/v1/system-accounts/**", "/v1/accounts/*/parts")
                 .access(hasScope("ledger:write"));
     }
 }

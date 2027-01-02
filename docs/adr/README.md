@@ -50,3 +50,4 @@ New ADRs start from [template.md](template.md).
 | [0043](0043-operator-telemetry-and-demo-controls.md) | Operator telemetry and demo controls use server-side allowlists | Accepted | 9 |
 | [0044](0044-queue-contending-credits-before-the-database.md) | No queue for credits in front of the database | Rejected | 10 |
 | [0047](0047-the-account-for-fees-has-several-balances.md) | The account for fees can have several balances | Proposed | 10 |
+| [0048](0048-a-busy-merchant-can-have-several-balances.md) | A busy merchant can have several balances | Proposed | 10 |

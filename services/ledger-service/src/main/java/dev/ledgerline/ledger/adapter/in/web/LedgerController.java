@@ -5,6 +5,7 @@ import dev.ledgerline.common.money.Money;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.AccountResponse;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.InvariantReportResponse;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.OpenAccountRequest;
+import dev.ledgerline.ledger.adapter.in.web.ApiTypes.PartsRequest;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.PostTransactionRequest;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.StatementResponse;
 import dev.ledgerline.ledger.adapter.in.web.ApiTypes.TransactionResponse;
@@ -66,6 +67,24 @@ class LedgerController {
     @GetMapping("/accounts/{accountId}")
     AccountResponse account(@CurrentTenant UUID tenant, @PathVariable UUID accountId) {
         return AccountResponse.of(ledger.account(new TenantId(tenant), new AccountId(accountId)));
+    }
+
+    /** Shares a busy merchant's postings among several balances, so payments don't all wait for one (ADR-0048). */
+    @PutMapping("/accounts/{accountId}/parts")
+    ResponseEntity<byte[]> shareAmongParts(
+            @CurrentTenant UUID tenant,
+            @PathVariable UUID accountId,
+            @Valid @RequestBody PartsRequest request,
+            HttpServletRequest http) {
+        TenantId tenantId = new TenantId(tenant);
+        return idempotent.handle(
+                http,
+                tenantId,
+                request,
+                () -> Result.ok(
+                        "account " + accountId,
+                        AccountResponse.of(
+                                ledger.shareAmongParts(tenantId, new AccountId(accountId), request.parts()))));
     }
 
     /**

@@ -11,6 +11,7 @@ public abstract sealed class LedgerException extends RuntimeException
                 HoldNotActiveException,
                 InsufficientFundsException,
                 InvalidHoldException,
+                InvalidPartsException,
                 InvalidTransactionException,
                 SystemAccountExistsException,
                 UnknownAccountException,

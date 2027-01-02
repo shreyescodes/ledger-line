@@ -105,6 +105,52 @@ class LedgerApiIntegrationTest {
         assertThat(seen).containsExactly(1L, 2L, 3L, 4L, 5L, 6L, 7L);
     }
 
+    /** A busy merchant shares its payments among balances, and to everybody else it stays one account (ADR-0048). */
+    @Test
+    void aMerchantGetsPartsOnRequest() {
+        String clearing = open("PSP_CLEARING");
+        String chai = open("MERCHANT");
+        String alice = open("CUSTOMER_WALLET");
+
+        ResponseEntity<JsonNode> shared = put("/v1/accounts/" + chai + "/parts", Map.of("parts", 4));
+        for (int i = 0; i < 20; i++) {
+            fund(clearing, chai, 100);
+        }
+
+        assertThat(shared.getStatusCode().value()).isEqualTo(200);
+        assertThat(shared.getBody().get("parts")).hasSize(4);
+        assertThat(balance(chai)).isEqualTo(2_000);
+        for (ResponseEntity<JsonNode> refused : List.of(
+                put("/v1/accounts/" + alice + "/parts", Map.of("parts", 4)),
+                post(
+                        tenant,
+                        "/v1/transactions",
+                        Map.of(
+                                "type",
+                                "CONSOLIDATION",
+                                "entries",
+                                List.of(
+                                        Map.of("accountId", chai, "side", "DEBIT", "amount", 1, "currency", "INR"),
+                                        Map.of(
+                                                "accountId",
+                                                shared.getBody()
+                                                        .get("parts")
+                                                        .get(1)
+                                                        .asString(),
+                                                "side",
+                                                "CREDIT",
+                                                "amount",
+                                                1,
+                                                "currency",
+                                                "INR")))))) {
+            assertThat(refused.getStatusCode().value()).isEqualTo(422);
+        }
+        assertThat(put("/v1/accounts/" + chai + "/parts", Map.of("parts", 17))
+                        .getStatusCode()
+                        .value())
+                .isEqualTo(400);
+    }
+
     @Test
     void anOverdraftIsRefusedAndChangesNothing() {
         String clearing = open("PSP_CLEARING");
@@ -324,6 +370,17 @@ class LedgerApiIntegrationTest {
                 .getBody()
                 .get("ledgerBalance")
                 .asLong();
+    }
+
+    private ResponseEntity<JsonNode> put(String path, Object body) {
+        return http.put()
+                .uri(path)
+                .header("Authorization", LedgerTokens.of(tenant))
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .toEntity(JsonNode.class);
     }
 
     private ResponseEntity<JsonNode> post(UUID tenantId, String path, Object body) {

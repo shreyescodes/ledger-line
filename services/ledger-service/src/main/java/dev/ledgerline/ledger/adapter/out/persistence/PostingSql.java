@@ -2,7 +2,7 @@ package dev.ledgerline.ledger.adapter.out.persistence;
 
 import dev.ledgerline.common.id.IdGenerator;
 import dev.ledgerline.common.money.Money;
-import dev.ledgerline.ledger.application.PostingOptions;
+import dev.ledgerline.ledger.application.LedgerEvents;
 import dev.ledgerline.ledger.domain.AccountBalance;
 import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.EntryDraft;
@@ -30,53 +30,56 @@ import org.springframework.stereotype.Component;
 @Component
 class PostingSql {
 
-    private static final String IN_ORDER = " ORDER BY b.account_id";
     private static final String LOCKED = " FOR UPDATE OF b";
-    private static final String SELECT_BALANCES = BalanceRows.SELECT + "AND b.account_id IN (:ids)" + IN_ORDER;
 
-    /** Reads the chosen part in place of an account that has parts. An account that lacks it stays itself. */
-    private static final String SELECT_BALANCES_OF_PARTS = """
+    /**
+     * Reads one part in place of an account that has several: the draw's remainder is its number. Number
+     * 0 is the account itself, so without parts, or while a hold on it is captured, it stays itself.
+     */
+    private static final String SELECT_BALANCES = """
             SELECT b.account_id, b.tenant_id, a.type, b.currency, b.raw_balance, b.held, b.version,
-                   a.part_of, a.part
+                   a.part_of, a.part = :draw % whole.parts AS drawn
             FROM account_balance b
             JOIN account a ON a.id = b.account_id
+            LEFT JOIN account whole ON whole.id = a.part_of
             WHERE b.tenant_id = :tenant
               AND b.account_id = ANY (ARRAY(
                     SELECT coalesce(p.id, named.id)
-                    FROM unnest(ARRAY[:ids]::uuid[]) AS named (id)
+                    FROM account named
                     LEFT JOIN account p
-                           ON p.part_of = named.id AND p.part = :part AND named.id IS DISTINCT FROM :held::uuid))
-            """ + IN_ORDER;
+                           ON p.part_of = named.id AND p.part = :draw % named.parts
+                              AND named.id IS DISTINCT FROM :held::uuid
+                    WHERE named.id IN (:ids)))
+            ORDER BY b.account_id
+            """;
 
     private final JdbcClient jdbc;
     private final JdbcTemplate template;
     private final IdGenerator ids;
     private final Clock clock;
-    private final int feeParts;
 
-    PostingSql(JdbcClient jdbc, JdbcTemplate template, IdGenerator ids, Clock clock, PostingOptions options) {
+    PostingSql(JdbcClient jdbc, JdbcTemplate template, IdGenerator ids, Clock clock) {
         this.jdbc = jdbc;
         this.template = template;
         this.ids = ids;
         this.clock = clock;
-        this.feeParts = options.feeParts();
     }
 
-    /** Ids, timestamp and part for one posting, made once so a retried attempt writes the same values. */
+    /** Ids, timestamp and draw for one posting, made once so a retried attempt writes the same values. */
     Identity newIdentity(TransactionDraft draft) {
         List<EntryId> entryIds = new ArrayList<>();
         for (int i = 0; i < draft.entries().size(); i++) {
             entryIds.add(new EntryId(ids.next()));
         }
-        int part = feeParts == 1 ? 0 : ThreadLocalRandom.current().nextInt(feeParts);
-        return new Identity(new TransactionId(ids.next()), entryIds, Instant.now(clock), part);
+        int draw = ThreadLocalRandom.current().nextInt(Integer.MAX_VALUE);
+        return new Identity(new TransactionId(ids.next()), entryIds, Instant.now(clock), draw);
     }
 
     /**
      * Reads the balances a draft touches, in account-id order. With {@code lock}, each row is
      * locked as it is read; because the order is always the same, two postings can't deadlock.
      *
-     * <p>An account that has parts is replaced by the one this posting drew (ADR-0047).
+     * <p>An account that has parts is replaced by the one this posting drew (ADR-0047, ADR-0048).
      *
      * @param held the account whose hold is captured, which must stay itself; or null
      */
@@ -84,33 +87,38 @@ class PostingSql {
         List<UUID> accountIds = new ArrayList<>(new TreeSet<>(
                 draft.entries().stream().map(e -> e.account().value()).toList()));
         Map<AccountId, AccountBalance> balances = new HashMap<>();
-        Map<AccountId, AccountId> parts = new HashMap<>();
-        boolean first = identity.part() == 0;
-        JdbcClient.StatementSpec sql = jdbc.sql(
-                        (first ? SELECT_BALANCES : SELECT_BALANCES_OF_PARTS) + (lock ? LOCKED : ""))
+        Map<AccountId, AccountId> drawn = new HashMap<>();
+        Map<AccountId, LedgerEvents.EntryAccount> accounts = new HashMap<>();
+        jdbc.sql(SELECT_BALANCES + (lock ? LOCKED : ""))
                 .param("tenant", draft.tenantId().value())
-                .param("ids", accountIds);
-        if (!first) {
-            sql = sql.param("part", identity.part()).param("held", held == null ? null : held.value());
-        }
-        sql.query(rs -> {
-            AccountBalance balance = BalanceRows.map(rs, 0);
-            balances.put(balance.accountId(), balance);
-            // A posting may also name a part itself. Only the one we drew stands in for the whole account.
-            if (!first && rs.getInt("part") == identity.part()) {
-                parts.put(new AccountId(rs.getObject("part_of", UUID.class)), balance.accountId());
-            }
-        });
-        parts.remove(held);
-        return new Touched(draft.onParts(parts), balances);
+                .param("ids", accountIds)
+                .param("draw", identity.draw())
+                .param("held", held == null ? null : held.value())
+                .query(rs -> {
+                    AccountBalance balance = BalanceRows.map(rs, 0);
+                    balances.put(balance.accountId(), balance);
+                    UUID partOf = rs.getObject("part_of", UUID.class);
+                    AccountId whole = partOf == null ? null : new AccountId(partOf);
+                    accounts.put(balance.accountId(), new LedgerEvents.EntryAccount(balance.type(), whole));
+                    // A posting may also name a part itself. Only the one we drew stands in for the whole account.
+                    if (rs.getBoolean("drawn")) {
+                        drawn.put(whole, balance.accountId());
+                    }
+                });
+        drawn.remove(held);
+        return new Touched(draft.onParts(drawn), balances, accounts);
     }
 
     /**
      * What a posting works on.
      *
      * @param draft names the accounts whose balances were read
+     * @param accounts what events say about these accounts
      */
-    record Touched(TransactionDraft draft, Map<AccountId, AccountBalance> balances) {}
+    record Touched(
+            TransactionDraft draft,
+            Map<AccountId, AccountBalance> balances,
+            Map<AccountId, LedgerEvents.EntryAccount> accounts) {}
 
     /** Inserts the transaction row and its entries. */
     PostedTransaction insert(TransactionDraft draft, PostingPlan plan, Identity identity) {
@@ -193,6 +201,11 @@ class PostingSql {
         return updated == 1;
     }
 
-    /** @param part the number of the part that takes the entries of an account with parts */
-    record Identity(TransactionId transactionId, List<EntryId> entryIds, Instant recordedAt, int part) {}
+    /** @param draw a random number that picks the part of each account with parts; 0 picks the account itself */
+    record Identity(TransactionId transactionId, List<EntryId> entryIds, Instant recordedAt, int draw) {
+
+        Identity onNamedAccounts() {
+            return new Identity(transactionId, entryIds, recordedAt, 0);
+        }
+    }
 }

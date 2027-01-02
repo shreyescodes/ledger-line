@@ -51,12 +51,13 @@ the part, changing their number while payments are under way would make such pay
 - Whoever adds up fees must add up all accounts of the type. Our own code already does.
 - A tenant gets its parts when somebody asks for its account for fees, which payment-service does once after
   each start. Until then the first part does the work alone, which is slower but correct.
-- The number can go up and down at any time. Parts that are no longer drawn keep their balance.
+- The number can go up and down at any time, and a change takes effect with that request. Parts that are no
+  longer drawn keep their balance.
 - `V13` replaces the unique index that the previous version names when it opens an account. While both versions
   run side by side, the previous one can't open accounts. We deploy nowhere yet; from Stage 11 on, such a
   change needs two releases.
-- One busy merchant is still one row. Merchants can go below zero only by force, and are paid out from
-  their balance, so parts would need a rule for that.
+- One busy merchant is still one row. Merchants spend their balance, so parts need a rule for that:
+  [ADR-0048](0048-a-busy-merchant-can-have-several-balances.md).
 
 Tests: `FeePartsIntegrationTest`, and the suites for random postings and for retries, which run with one part
 and with four.

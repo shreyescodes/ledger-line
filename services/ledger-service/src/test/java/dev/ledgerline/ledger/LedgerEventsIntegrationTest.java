@@ -16,6 +16,7 @@ import dev.ledgerline.ledger.application.PostingStrategy;
 import dev.ledgerline.ledger.application.PostingStrategyName;
 import dev.ledgerline.ledger.application.StoredResponse;
 import dev.ledgerline.ledger.domain.Account;
+import dev.ledgerline.ledger.domain.AccountId;
 import dev.ledgerline.ledger.domain.AccountType;
 import dev.ledgerline.ledger.domain.EntryDraft;
 import dev.ledgerline.ledger.domain.Hold;
@@ -139,6 +140,37 @@ class LedgerEventsIntegrationTest {
                 .containsExactly("ledger.account.opened CUSTOMER_WALLET", "ledger.entry.posted 1 CREDIT 3000 PAYMENT");
         assertThat(of(alice, messages).get(4).data().get("transactionId").asString())
                 .isEqualTo(capture.id().toString());
+    }
+
+    /** Somebody who adds up a merchant's entries must be able to tell that they belong together (ADR-0048). */
+    @Test
+    void anEventOnAPartNamesTheWholeAccount() {
+        Account merchant = books.open(AccountType.MERCHANT, "INR");
+        List<AccountId> parts =
+                ledger.shareAmongParts(books.tenant, merchant.id(), 3).parts();
+        books.fund(alice, 30_000);
+        for (int i = 0; i < 30; i++) {
+            ledger.post(books.transfer(alice, merchant, 1_000));
+        }
+
+        List<String> messages = messages();
+
+        assertThat(messages).allSatisfy(EventSchemas::assertPublishable);
+        List<EventEnvelope<JsonNode>> ofParts = messages.stream()
+                .map(codec::read)
+                .filter(event -> event.data().has("partOf"))
+                .toList();
+        assertThat(ofParts)
+                .filteredOn(event -> event.type().equals("ledger.account.opened"))
+                .hasSize(2);
+        assertThat(ofParts)
+                .filteredOn(event -> event.type().equals("ledger.entry.posted"))
+                .isNotEmpty();
+        assertThat(ofParts).allSatisfy(event -> {
+            assertThat(event.data().get("partOf").asString())
+                    .isEqualTo(merchant.id().toString());
+            assertThat(parts.subList(1, 3).toString()).contains(event.key());
+        });
     }
 
     /** One event per committed entry, in each account's order, whichever strategy posts it. */

@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -44,8 +45,8 @@ class JdbcAccountStore implements AccountStore {
 
     @Override
     @Transactional
-    public boolean createPart(Account part, AccountId first, int number) {
-        return insert(part, first.value(), number, "(part_of, part) WHERE part_of IS NOT NULL");
+    public boolean createPart(Account part, AccountId whole, int number) {
+        return insert(part, whole.value(), number, "(part_of, part) WHERE part_of IS NOT NULL");
     }
 
     /** @param conflict the unique index that says whether the account is there already */
@@ -81,6 +82,42 @@ class JdbcAccountStore implements AccountStore {
                 .param("updatedAt", createdAt)
                 .update();
         return true;
+    }
+
+    @Override
+    public OptionalInt parts(TenantId tenant, AccountId account) {
+        return jdbc.sql("SELECT parts FROM account WHERE tenant_id = :tenant AND id = :id")
+                .param("tenant", tenant.value())
+                .param("id", account.value())
+                .query(Integer.class)
+                .optional()
+                .map(OptionalInt::of)
+                .orElseGet(OptionalInt::empty);
+    }
+
+    @Override
+    public boolean shareAmong(TenantId tenant, AccountId account, int number) {
+        return jdbc.sql("UPDATE account SET parts = :parts WHERE tenant_id = :tenant AND id = :id AND part_of IS NULL")
+                        .param("parts", number)
+                        .param("tenant", tenant.value())
+                        .param("id", account.value())
+                        .update()
+                == 1;
+    }
+
+    @Override
+    public List<AccountBalance> lockBalances(TenantId tenant, AccountId account) {
+        // Not "a.id = :id OR a.part_of = :id": for the many accounts without parts, this is two index lookups.
+        return jdbc.sql(BalanceRows.SELECT + """
+                        AND b.account_id = ANY (ARRAY(
+                              SELECT :id::uuid UNION ALL SELECT p.id FROM account p WHERE p.part_of = :id))
+                        ORDER BY b.account_id
+                        FOR UPDATE OF b
+                        """)
+                .param("tenant", tenant.value())
+                .param("id", account.value())
+                .query(BalanceRows::map)
+                .list();
     }
 
     @Override

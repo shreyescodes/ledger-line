@@ -11,5 +11,7 @@ public enum TransactionType {
     DISPUTE_FEE,
     SETTLEMENT,
     ADJUSTMENT,
-    REVERSAL
+    REVERSAL,
+    /** Between the parts of one account (ADR-0048). Only the ledger itself posts these. */
+    CONSOLIDATION
 }
