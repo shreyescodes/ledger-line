@@ -11,6 +11,7 @@ def report(profile, accepted=100.0, p95=50.0, bystanders=None, ok=True, load=Non
         "latency_ms": {"p(95)": p95}, "bystander_latency_ms": bystanders and {"p(95)": bystanders},
         "dropped_iterations": 0, "write_error_rate": 0, "power": power,
         "accepted_writes_match_ledger": ok, "ledger_invariants": {"ok": True},
+        "load_average_before": 5.0, "mean_wait_for_a_connection_ms": {"ledger": 1.0, "payment": 1.0},
     }
 
 
@@ -47,7 +48,7 @@ class CompareTest(unittest.TestCase):
         self.assertIn("| `ledger-hot` | bystanders p95 ms | 42 (40 to 43) | 42 (41 to 44) | not clear |", table)
 
     def test_a_fixed_rate_is_judged_by_latency_only(self):
-        self.assertEqual(list(compare.measures(report("steady"))), ["p95 ms"])
+        self.assertEqual(list(compare.measures(report("steady"))), ["p95 ms", "wait for a connection ms"])
 
     def test_the_summary_works_after_the_first_turn_and_counts_wrong_books(self):
         table = compare.summary(["off", "on"], [("off", report("hot-account", ok=False))])
@@ -58,6 +59,12 @@ class CompareTest(unittest.TestCase):
         self.assertIn("The power changed", compare.summary(["off", "on"], runs))
         self.assertIn("Power: mains.", compare.summary(["off", "on"], runs[:1]))
 
+    def test_the_summary_names_what_started_meanwhile(self):
+        runs = [("off", report("hot-account"))]
+        self.assertIn("so the runs were disturbed: other-db.", compare.summary(["off", "on"], runs, {"other-db"}))
+        self.assertNotIn("disturbed", compare.summary(["off", "on"], runs))
+        self.assertIn("before the runs: off 5 (5 to 5).", compare.summary(["off", "on"], runs))
+
     def test_variants_need_settings_like_key_value(self):
         self.assertEqual(compare.variant(["on", "A=1", "B=x=y"]), ("on", {"A": "1", "B": "x=y"}))
         with self.assertRaises(ValueError):
@@ -65,6 +72,14 @@ class CompareTest(unittest.TestCase):
 
     def test_every_profile_exists(self):
         self.assertLessEqual({*compare.PROFILES, *(name for name, _ in compare.WARMUP)}, set(run.PROFILES))
+
+
+class PoolTest(unittest.TestCase):
+
+    def test_the_wait_for_a_connection_is_a_mean_of_this_run_only(self):
+        before, after = {"ledger": [100, 50.0]}, {"ledger": [300, 51.0]}
+        self.assertEqual(run.mean_waits(before, after), {"ledger": 5.0})
+        self.assertEqual(run.mean_waits(after, after), {"ledger": 0.0})
 
 
 class BooksTest(unittest.TestCase):

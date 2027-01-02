@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Compare versions of ledger-service in turns, so that a warm or busy laptop hits them all alike.
 
-Example: an account for fees with one balance and with eight.
+Example: busy accounts with one balance and with eight.
 
   load-tests/compare.py --out /tmp/parts \\
-      --variant one LEDGERLINE_PERF_FEE_PARTS=1 --variant eight LEDGERLINE_PERF_FEE_PARTS=8
+      --variant one LEDGERLINE_PERF_FEE_PARTS=1 LEDGERLINE_PERF_MERCHANT_PARTS=1 \\
+      --variant eight LEDGERLINE_PERF_FEE_PARTS=8 LEDGERLINE_PERF_MERCHANT_PARTS=8
 
 Every turn starts ledger-service afresh, warms it up and runs every profile once. summary.md is
 rewritten after each turn, so a run that is stopped early leaves what it has.
@@ -20,7 +21,7 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-PROFILES = ["hot-account", "ledger-distributed", "ledger-hot", "ledger-fees"]
+PROFILES = ["many-accounts", "hot-account", "ledger-distributed", "ledger-hot", "ledger-fees"]
 WARMUP = [("steady", 10), ("ledger-distributed", 15)]
 # Seconds. The old runs needed 3 beside their window. The start of ledger-service is a guess.
 RUN_OVERHEAD, START = 5, 30
@@ -46,6 +47,7 @@ def measures(report):
         found = {"accepted/s": (report["accepted_originals_per_second"], True), **found}
     if report["bystander_latency_ms"]:
         found["bystanders p95 ms"] = (report["bystander_latency_ms"]["p(95)"], False)
+    found["wait for a connection ms"] = (report["mean_wait_for_a_connection_ms"]["ledger"], False)
     return found
 
 
@@ -64,8 +66,11 @@ def clean(report):
     return report["accepted_writes_match_ledger"] and report["ledger_invariants"]["ok"]
 
 
-def summary(names, reports):
-    """A Markdown table. The first name is the version that the others are compared with."""
+def summary(names, reports, newcomers=()):
+    """A Markdown table. The first name is the version that the others are compared with.
+
+    newcomers: containers that started after the comparison did
+    """
     lines = ["| Profile | Measure | " + " | ".join(names) + " | Better |", "|---|---|" + "---:|" * len(names) + "---|"]
     for profile in dict.fromkeys(report["profile"] for _, report in reports):
         runs = {name: [measures(r) for n, r in reports if n == name and r["profile"] == profile] for name in names}
@@ -90,6 +95,11 @@ def summary(names, reports):
     power = sorted({r["power"] for _, r in reports})
     lines.append(f"Power: {power[0]}." if len(power) == 1 else
                  f"**The power changed on the way ({'; '.join(power)}), so the runs can't be compared.**")
+    load = {name: [r["load_average_before"] for n, r in reports if n == name] for name in names}
+    lines.append("Load of the computer before the runs: " +
+                 ", ".join(f"{name} {median(v):.0f} ({min(v):.0f} to {max(v):.0f})" for name, v in load.items() if v) + ".")
+    if newcomers:
+        lines.append(f"**Started meanwhile, so the runs were disturbed: {', '.join(sorted(newcomers))}.**")
     return "\n".join(lines) + "\n"
 
 
@@ -112,16 +122,17 @@ def compare(args, order):
         "variants": args.variants, "order": order, "profiles": args.profiles, "seconds": args.seconds,
         "rest": args.rest, "other_containers": [name for _, name in others]}, indent=2) + "\n")
 
-    def run(profile, seconds, out):
+    def run(name, profile, seconds, out):
         with out.with_suffix(".log").open("w") as log:
             code = subprocess.run([ROOT / "load-tests/run.py", "--k6", args.k6, "--profile", profile,
-                                   "--seconds", str(seconds), "--out", out], stdout=log, stderr=log).returncode
+                                   "--seconds", str(seconds), "--out", out], stdout=log, stderr=log,
+                                  env={**os.environ, **args.variants[name]}).returncode
         if not (out / "report.json").exists():
             sys.exit(f"{profile} stopped with exit code {code}, see {out.with_suffix('.log')}")
         return json.loads((out / "report.json").read_text())
 
     subprocess.run([ROOT / "load-tests/stack.sh", "up"], check=True)
-    reports = []
+    reports, newcomers = [], set()
     for number, name in enumerate(order, 1):
         if number > 1:
             time.sleep(args.rest)
@@ -130,10 +141,14 @@ def compare(args, order):
         turn = args.out / f"{number:02}-{name}"
         turn.mkdir()
         for profile, seconds in WARMUP:
-            run(profile, seconds, turn / f"warmup-{profile}")
+            run(name, profile, seconds, turn / f"warmup-{profile}")
         for profile in args.profiles:
-            reports.append((name, run(profile, args.seconds, turn / profile)))
-        (args.out / "summary.md").write_text(summary(names, reports))
+            reports.append((name, run(name, profile, args.seconds, turn / profile)))
+        appeared = {other for _, other in other_containers()} - {other for _, other in others}
+        if appeared - newcomers:
+            print("Started meanwhile, and disturbing: " + ", ".join(sorted(appeared - newcomers)), flush=True)
+        newcomers |= appeared
+        (args.out / "summary.md").write_text(summary(names, reports, newcomers))
     print((args.out / "summary.md").read_text())
     return int(not all(clean(report) for _, report in reports))
 

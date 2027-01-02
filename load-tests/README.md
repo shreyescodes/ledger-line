@@ -15,8 +15,8 @@ make env down   # the normal stack has to be off; its database stays
 ./gradlew bootJar
 docker compose -f infra/compose/compose.yaml build ledger-service payment-service mock-psp
 caffeinate -i load-tests/compare.py --out /tmp/parts \
-    --variant one LEDGERLINE_PERF_FEE_PARTS=1 \
-    --variant eight LEDGERLINE_PERF_FEE_PARTS=8
+    --variant one LEDGERLINE_PERF_FEE_PARTS=1 LEDGERLINE_PERF_MERCHANT_PARTS=1 \
+    --variant eight LEDGERLINE_PERF_FEE_PARTS=8 LEDGERLINE_PERF_MERCHANT_PARTS=8
 load-tests/stack.sh down
 ```
 
@@ -29,12 +29,17 @@ load-tests/stack.sh down
 - **A version counts as better** only if all its runs beat all runs of the other, with at least four
   each. If there were no difference, that would happen by chance in 2 of 70 comparisons. With many
   rows in the table, expect one such fluke now and then.
-- **It refuses to start** while the normal stack runs, and names other containers that might disturb.
+- **It refuses to start** while the normal stack runs, and names other containers that might disturb. If more
+  of them start meanwhile, `summary.md` says so.
 - **`summary.md`** is rewritten after each turn, so you can stop early and keep what is there.
 
-A version is a name with settings for [compose.yaml](compose.yaml). `LEDGERLINE_PERF_FEE_PARTS` sets how many
-balances the account for fees has ([ADR-0047](../docs/adr/0047-the-account-for-fees-has-several-balances.md)),
-`LEDGERLINE_PERF_IMAGE` names another image of ledger-service.
+A version is a name with settings for [compose.yaml](compose.yaml) and [run.py](run.py):
+
+- `LEDGERLINE_PERF_FEE_PARTS`: how many balances the account for fees has
+  ([ADR-0047](../docs/adr/0047-the-account-for-fees-has-several-balances.md)).
+- `LEDGERLINE_PERF_MERCHANT_PARTS`: how many the busy merchant has
+  ([ADR-0048](../docs/adr/0048-a-busy-merchant-can-have-several-balances.md)).
+- `LEDGERLINE_PERF_IMAGE`: another image of ledger-service.
 
 ## Profiles
 
@@ -43,7 +48,8 @@ balances the account for fees has ([ADR-0047](../docs/adr/0047-the-account-for-f
 | `steady` | 12 payments a second, 64 merchants | how long does a payment take? |
 | `duplicates` | 10 payments a second, 10% of the requests are duplicates | do retries cost anything, and does each payment happen once? |
 | `slow-psp` | 10 payments a second, the PSP takes 200 ms longer | who else gets slow? |
-| `hot-account` | 16 clients, all pay one merchant | how many payments can one merchant take? |
+| `many-accounts` | 16 clients, 64 merchants | how many payments get through if no merchant is busy? |
+| `hot-account` | the same, all pay one merchant | how many payments can one merchant take? |
 | `ledger-distributed` | 32 clients post straight to the ledger, 64 merchants, no fee | the best case: hardly anybody shares an account |
 | `ledger-hot` | the same, all to one merchant | what does a busy merchant cost? |
 | `ledger-fees` | the same, 64 merchants, every posting pays into the one account for fees | what does the account for fees cost? |
@@ -62,7 +68,8 @@ load-tests/stack.sh up
 load-tests/run.py --profile ledger-fees --out /tmp/fees
 ```
 
-Each run leaves `report.json` (results, environment and the check of the books), `k6.json` (k6's own
+Each run leaves `report.json` (results, environment, the check of the books, and how long requests waited for a
+database connection), `k6.json` (k6's own
 summary) and `waits.jsonl` (what Postgres was waiting for, sampled about once a second). Tokens aren't
 saved.
 

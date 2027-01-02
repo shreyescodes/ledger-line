@@ -31,6 +31,7 @@ PROFILES = {
     "steady": {"rate": 12},
     "duplicates": {"rate": 10},
     "slow-psp": {"rate": 10},
+    "many-accounts": {"clients": 16},
     "hot-account": {"clients": 16},
     "ledger-distributed": {"clients": 32, "bystanders": 20},
     "ledger-hot": {"clients": 32, "bystanders": 20},
@@ -41,6 +42,8 @@ AMOUNT = 2_500
 FEE = 50
 FUNDS = 1_000_000_000  # per wallet, more than a run can spend
 POLL_INTERVAL = 0.75
+# Among how many balances the busy merchant shares its payments (ADR-0048).
+MERCHANT_PARTS = int(os.environ.get("LEDGERLINE_PERF_MERCHANT_PARTS", "1"))
 
 
 def shell(args, **kwargs):
@@ -103,6 +106,12 @@ def setup():
 
         busy, bystanders = group(64), group(16)
     clearing, fees = system_account("PSP_CLEARING"), system_account("FEE_REVENUE")
+    if MERCHANT_PARTS > 1:
+        # The profiles for one busy merchant all pay this one.
+        url = f"{LEDGER}/accounts/{busy['merchants'][0]}/parts"
+        shared = api(url, ops, tenant, {"parts": MERCHANT_PARTS}, "PUT")["parts"]
+        if len(shared) != MERCHANT_PARTS:
+            raise RuntimeError(f"the busy merchant has {len(shared)} parts, not {MERCHANT_PARTS}")
     payers = busy["wallets"] + bystanders["wallets"]
     for start in range(0, len(payers), 40):
         funded = payers[start:start + 40]
@@ -132,6 +141,24 @@ def cpu_usage():
         COMPOSE + ["exec", "-T", "postgres", "cat", "/sys/fs/cgroup/cpu.stat"], timeout=10,
     ).splitlines())
     return int(values["usage_usec"])
+
+
+def pool_totals():
+    """Per service: how often a request got a database connection so far, and how long that took together."""
+    totals = {}
+    for service, url in (("ledger", LEDGER), ("payment", APP)):
+        with urlopen(url.split("/v1")[0] + "/actuator/prometheus", timeout=10) as response:
+            lines = response.read().decode().splitlines()
+        totals[service] = [sum(float(line.rsplit(" ", 1)[1]) for line in lines
+                               if line.startswith(f"hikaricp_connections_acquire_seconds_{what}{{"))
+                           for what in ("count", "sum")]
+    return totals
+
+
+def mean_waits(before, after):
+    """Mean time in ms that a request waited for a connection from the pool, per service."""
+    return {service: 1000 * (after[service][1] - before[service][1]) / max(1, after[service][0] - before[service][0])
+            for service in after}
 
 
 def sample_locks(stop, out):
@@ -223,6 +250,7 @@ def run(args):
                        LEDGERLINE_SUMMARY=str(out / "k6.json"))
             busy = os.getloadavg()[0]
             before = cpu_usage()
+            pools = pool_totals()
             start = time.monotonic()
             sampler.start()
             try:
@@ -234,6 +262,7 @@ def run(args):
                     )
             finally:
                 cpu_after = cpu_usage()
+                pool_waits = mean_waits(pools, pool_totals())
                 duration = time.monotonic() - start
                 sampler_stop.set()
                 sampler.join()
@@ -257,6 +286,7 @@ def run(args):
     ).splitlines() if "=" in line)
     info = {
         "ledger_settings": {name: value for name, value in ledger_environment.items() if name.startswith("LEDGER_POSTING_")},
+        "merchant_parts": MERCHANT_PARTS,
         "profile": args.profile,
         "load": PROFILES[args.profile],
         "amount": AMOUNT,
@@ -269,6 +299,7 @@ def run(args):
         "mean_postgres_cpu_percent_of_one_core": (cpu_after - before) / duration / 10_000,
         "wait_snapshot_count": len(lines),
         "wait_samples": dict(waits),
+        "mean_wait_for_a_connection_ms": pool_waits,
         "host": platform.platform(),
         "host_logical_cpu": os.cpu_count(),
         "docker_vm_cpus": int(shell(["docker", "info", "--format", "{{.NCPU}}"])),
