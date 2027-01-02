@@ -12,6 +12,9 @@ def report(profile, accepted=100.0, p95=50.0, bystanders=None, ok=True, load=Non
         "dropped_iterations": 0, "write_error_rate": 0, "power": power,
         "accepted_writes_match_ledger": ok, "ledger_invariants": {"ok": True},
         "load_average_before": 5.0, "mean_wait_for_a_connection_ms": {"ledger": 1.0, "payment": 1.0},
+        "wait_snapshot_count": 4, "wait_samples": {
+            "ledger/Lock/transactionid": 5, "ledger/Lock/tuple": 1, "ledger/Lock/extend": 9,
+            "ledger/LWLock/WALWrite": 9, "payment/Lock/transactionid": 9},
     }
 
 
@@ -48,7 +51,12 @@ class CompareTest(unittest.TestCase):
         self.assertIn("| `ledger-hot` | bystanders p95 ms | 42 (40 to 43) | 42 (41 to 44) | not clear |", table)
 
     def test_a_fixed_rate_is_judged_by_latency_only(self):
-        self.assertEqual(list(compare.measures(report("steady"))), ["p95 ms", "wait for a connection ms"])
+        self.assertEqual(list(compare.measures(report("steady"))), ["p95 ms", "wait for a connection ms", "connections waiting for a row"])
+
+    def test_only_waits_of_the_ledger_for_a_row_count(self):
+        self.assertEqual(compare.waiting_for_a_row(report("ledger-hot")), 1.5)
+        table = compare.summary(["off", "on"], [("off", report("ledger-hot"))])
+        self.assertIn("| connections waiting for a row | 1.5 (1.5 to 1.5) |", table)
 
     def test_the_summary_works_after_the_first_turn_and_counts_wrong_books(self):
         table = compare.summary(["off", "on"], [("off", report("hot-account", ok=False))])

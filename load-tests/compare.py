@@ -48,7 +48,18 @@ def measures(report):
     if report["bystander_latency_ms"]:
         found["bystanders p95 ms"] = (report["bystander_latency_ms"]["p(95)"], False)
     found["wait for a connection ms"] = (report["mean_wait_for_a_connection_ms"]["ledger"], False)
+    found["connections waiting for a row"] = (waiting_for_a_row(report), False)
     return found
+
+
+def waiting_for_a_row(report):
+    """How many of the ledger's database connections waited for a locked row, on average per look."""
+    waits = sum(report["wait_samples"].get(f"ledger/Lock/{kind}", 0) for kind in ("transactionid", "tuple"))
+    return waits / max(1, report["wait_snapshot_count"])
+
+
+def shown(number):
+    return f"{number:.1f}" if number < 10 else f"{number:,.0f}"
 
 
 def verdict(first, second, more_is_better):
@@ -77,7 +88,7 @@ def summary(names, reports, newcomers=()):
         for measure in next(run[0] for run in runs.values() if run):
             values = {name: [run[measure][0] for run in runs[name]] for name in names}
             more_is_better = next(run[0] for run in runs.values() if run)[measure][1]
-            cells = [f"{median(v):,.0f} ({min(v):,.0f} to {max(v):,.0f})" if v else "" for v in values.values()]
+            cells = [f"{shown(median(v))} ({shown(min(v))} to {shown(max(v))})" if v else "" for v in values.values()]
             better = []
             for name in names[1:]:
                 winner = verdict(values[names[0]], values[name], more_is_better)
