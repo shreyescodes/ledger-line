@@ -1,3 +1,4 @@
+import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
@@ -127,7 +128,10 @@ export function Breaks({ tenant }: { tenant: string }) {
             </table>
           </div>
         ) : (
-          <p className="empty">No breaks match these filters.</p>
+          <p className="empty">
+            <ClipboardCheck />
+            No breaks match these filters.
+          </p>
         ))}
       <div className="actions">
         {after && (
@@ -321,7 +325,7 @@ export function BreakDetails({ tenant }: { tenant: string }) {
   return (
     <>
       <Link className="back" to="/reconciliation">
-        ‹ Reconciliation breaks
+        <ArrowLeft /> Reconciliation breaks
       </Link>
       <PageTitle title={item?.reason ?? 'Break detail'}>
         {item && <Status value={item.status} />}

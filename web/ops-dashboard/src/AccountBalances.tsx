@@ -10,13 +10,19 @@ export function AccountBalances({ account }: { account: AccountBalance }) {
   return (
     <section aria-labelledby="balances-title">
       <h2 id="balances-title">Account balances</h2>
-      <dl>
-        <dt>Ledger balance</dt>
-        <dd>{money(account.ledgerBalance, account.currency)}</dd>
-        <dt>Held balance</dt>
-        <dd>{money(account.heldBalance, account.currency)}</dd>
-        <dt>Available balance</dt>
-        <dd>{money(account.availableBalance, account.currency)}</dd>
+      <dl className="balance-list">
+        <div>
+          <dt>Ledger balance</dt>
+          <dd>{money(account.ledgerBalance, account.currency)}</dd>
+        </div>
+        <div>
+          <dt>Held balance</dt>
+          <dd>{money(account.heldBalance, account.currency)}</dd>
+        </div>
+        <div>
+          <dt>Available balance</dt>
+          <dd>{money(account.availableBalance, account.currency)}</dd>
+        </div>
       </dl>
     </section>
   );

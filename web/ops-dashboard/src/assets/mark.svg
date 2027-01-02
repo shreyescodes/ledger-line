@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="fold" x1="6" y1="35" x2="36" y2="20" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1abdab"/>
+      <stop offset="1" stop-color="#9bfff0"/>
+    </linearGradient>
+  </defs>
+  <path d="M4 9 12 4v24l-8 5V9Z" fill="#76f7dd"/>
+  <path d="M4 33 12 28h24l-8 8H7a3 3 0 0 1-3-3Z" fill="url(#fold)"/>
+  <path d="M17 6 25 1v15h13l-8 8H17V6Z" fill="url(#fold)"/>
+</svg>

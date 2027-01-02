@@ -67,6 +67,35 @@ const link = (name: string) => screen.queryByRole('link', { name });
 beforeEach(() => sessionStorage.setItem('ledgerline.selected-tenant', TENANT));
 
 describe('access', () => {
+  it('restores light mode before the session check finishes', async () => {
+    session.user = null;
+    document.documentElement.dataset.theme = 'dark';
+    localStorage.setItem('ledgerline.theme', 'light');
+    open();
+    expect(screen.getByText('Checking your session…')).toBeInTheDocument();
+    expect(document.documentElement.dataset.theme).toBe('light');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Switch to dark mode' }),
+    );
+  });
+
+  it('keeps the chosen theme when moving from sign-in to the console', async () => {
+    session.user = null;
+    open();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Switch to light mode' }),
+    );
+    expect(document.documentElement.dataset.theme).toBe('light');
+    signIn('dashboard-operator');
+    act(() => session.load(session.user));
+    await screen.findByText('₹392.00');
+    expect(document.documentElement.dataset.theme).toBe('light');
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Switch to dark mode' }),
+    );
+    expect(document.documentElement.dataset.theme).toBe('dark');
+  });
+
   it('asks a visitor to sign in and requests nothing', async () => {
     session.user = null;
     const calls = open();

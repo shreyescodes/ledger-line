@@ -9,7 +9,7 @@ server {
     set $ledger ${DASHBOARD_LEDGER_URL};
     set $reconciliation ${DASHBOARD_RECONCILIATION_URL};
 
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ${DASHBOARD_OIDC_ORIGIN}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' ${DASHBOARD_OIDC_ORIGIN}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy no-referrer always;
     add_header_inherit merge;

@@ -9,12 +9,12 @@ export function PaymentTimeline({
   history: readonly PaymentTransition[];
 }) {
   return (
-    <section aria-labelledby="payment-timeline-title">
+    <section className="panel" aria-labelledby="payment-timeline-title">
       <h2 id="payment-timeline-title">Saga timeline</h2>
       {history.length === 0 ? (
         <p>No transitions recorded.</p>
       ) : (
-        <ol>
+        <ol className="timeline">
           {history.map((transition, index) => (
             <li key={`${index}-${transition.at}`}>
               <strong>{transition.to}</strong>

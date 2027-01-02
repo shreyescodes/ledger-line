@@ -25,6 +25,32 @@ const recent = (calls: { path: string; query: object }[]) =>
 const status = () => screen.getByRole('combobox', { name: 'Status' });
 
 describe('payment list', () => {
+  it('counts only the displayed payments and updates the summary when filters change', async () => {
+    const items = [
+      payment(),
+      payment({ id: id(2), status: 'COMPENSATING' }),
+      payment({ id: id(3), status: 'COMPENSATED' }),
+      payment({ id: id(4), status: 'FAILED' }),
+    ];
+    fakeApi({
+      [RECENT]: ({ query }: { query: Record<string, string> }) => ({
+        items: query.status
+          ? items.filter((item) => item.status === query.status)
+          : items,
+        nextCursor: id(5),
+      }),
+    });
+    show(<Payments tenant={TENANT} />);
+    await screen.findByRole('link', { name: id(4) });
+    const counts = () =>
+      within(screen.getByLabelText('Payments on this page'))
+        .getAllByRole('definition')
+        .map((node) => node.textContent);
+    expect(counts()).toEqual(['4', '1', '1', '2']);
+    fireEvent.change(status(), { target: { value: 'FAILED' } });
+    await waitFor(() => expect(counts()).toEqual(['1', '0', '0', '1']));
+  });
+
   it('shows amounts as money and links to the payment', async () => {
     fakeApi({ [RECENT]: { items: [payment()], nextCursor: null } });
     show(<Payments tenant={TENANT} />);

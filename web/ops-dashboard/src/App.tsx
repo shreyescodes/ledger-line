@@ -1,12 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  BrowserRouter,
-  NavLink,
-  Route,
-  Routes,
-  useNavigate,
-} from 'react-router';
+import { BrowserRouter, Route, Routes, useNavigate } from 'react-router';
 import type { User } from 'oidc-client-ts';
 import { type Access, AccessContext, accessOf } from './access';
 import { auth, initialUser } from './auth';
@@ -20,22 +14,10 @@ import {
   Resilience,
   useFeatures,
 } from './Operations';
-import { field, formData, Problem, ReadOnly, UUID_PATTERN } from './ui';
+import { ReadOnly } from './ui';
+import { restoreTheme, SignIn, Workspace } from './Workspace';
 
 const TENANT_KEY = 'ledgerline.selected-tenant';
-
-function Brand() {
-  return (
-    <div className="brand">
-      <span className="brand-mark" aria-hidden="true">
-        LL
-      </span>
-      <span>
-        Ledgerline<small>Operations console</small>
-      </span>
-    </div>
-  );
-}
 
 function Session({ user, access }: { user: User; access: Access }) {
   const operator = access === 'operator';
@@ -46,131 +28,67 @@ function Session({ user, access }: { user: User; access: Access }) {
   );
   const [error, setError] = useState<unknown>();
   const features = useFeatures(tenant);
-  const links = [
-    ['/', 'Payments'],
-    ['/ledger', 'Ledger explorer'],
-    ['/reconciliation', 'Reconciliation'],
-    ['/resilience', 'Resilience'],
-    ['/invariants', 'Invariant monitor'],
-    ...(operator ? [['/tools/idempotency', 'Idempotency tester']] : []),
-  ];
+
+  function openTenant(next: string) {
+    if (next === tenant) return;
+    void client.cancelQueries();
+    client.clear();
+    sessionStorage.setItem(TENANT_KEY, next);
+    setTenant(next);
+    navigate('/');
+  }
   return (
-    <div className="layout">
-      <aside className="sidebar">
-        <Brand />
-        <nav aria-label="Operations">
-          {links.map(([href, label]) => (
-            <NavLink end={href === '/'} key={href} to={href}>
-              {label}
-            </NavLink>
-          ))}
-          {operator && tenant && features.data?.chaosEnabled && (
-            <NavLink to="/tools/chaos">PSP chaos controls</NavLink>
-          )}
-        </nav>
-        <div className="identity">
-          <span>
-            {user.profile.preferred_username ?? user.profile.sub}
-            {!operator && ' · read-only'}
-          </span>
-          <button
-            onClick={() => {
-              void auth.signoutRedirect().catch(setError);
-            }}
-          >
-            Sign out
-          </button>
-        </div>
-      </aside>
-      <main>
-        <header className="workspace">
-          <form
-            className="inline-form"
-            onSubmit={(event) => {
-              const next = field(formData(event), 'tenant').toLowerCase();
-              if (next === tenant) return;
-              void client.cancelQueries();
-              client.clear();
-              sessionStorage.setItem(TENANT_KEY, next);
-              setTenant(next);
-              navigate('/');
-            }}
-          >
-            <label htmlFor="tenant">Tenant ID</label>
-            <input
-              id="tenant"
-              name="tenant"
-              placeholder="Tenant UUID"
-              defaultValue={tenant}
-              pattern={UUID_PATTERN}
-              required
-            />
-            <button type="submit">
-              {tenant ? 'Switch tenant' : 'Open tenant'}
-            </button>
-          </form>
-        </header>
-        <div className="content">
-          <Problem error={error} />
-          {tenant ? (
-            <Routes key={tenant}>
-              <Route index element={<Payments tenant={tenant} />} />
-              <Route
-                path="/payments/:id"
-                element={<PaymentDetails tenant={tenant} />}
-              />
-              <Route path="/ledger/:id?" element={<Ledger tenant={tenant} />} />
-              <Route
-                path="/reconciliation"
-                element={<Breaks tenant={tenant} />}
-              />
-              <Route
-                path="/reconciliation/:id"
-                element={<BreakDetails tenant={tenant} />}
-              />
-              <Route
-                path="/resilience"
-                element={<Resilience tenant={tenant} />}
-              />
-              <Route
-                path="/invariants"
-                element={<Invariants tenant={tenant} />}
-              />
-              <Route
-                path="/tools/idempotency"
-                element={
-                  operator ? (
-                    <Idempotency tenant={tenant} />
-                  ) : (
-                    <ReadOnly what="Sending test payments" />
-                  )
-                }
-              />
-              <Route
-                path="/tools/chaos"
-                element={
-                  operator ? (
-                    <Chaos tenant={tenant} />
-                  ) : (
-                    <ReadOnly what="Changing the simulator" />
-                  )
-                }
-              />
-              <Route path="*" element={<h1>Page not found</h1>} />
-            </Routes>
-          ) : (
-            <section className="panel">
-              <h1>Open a tenant</h1>
-              <p>Enter the tenant UUID to see its payments and ledger.</p>
-            </section>
-          )}
-        </div>
-      </main>
-    </div>
+    <Workspace
+      user={user}
+      access={access}
+      tenant={tenant}
+      chaos={features.data?.chaosEnabled === true}
+      error={error}
+      onOpen={openTenant}
+      onSignOut={() => void auth.signoutRedirect().catch(setError)}
+    >
+      <Routes key={tenant}>
+        <Route index element={<Payments tenant={tenant} />} />
+        <Route
+          path="/payments/:id"
+          element={<PaymentDetails tenant={tenant} />}
+        />
+        <Route path="/ledger/:id?" element={<Ledger tenant={tenant} />} />
+        <Route path="/reconciliation" element={<Breaks tenant={tenant} />} />
+        <Route
+          path="/reconciliation/:id"
+          element={<BreakDetails tenant={tenant} />}
+        />
+        <Route path="/resilience" element={<Resilience tenant={tenant} />} />
+        <Route path="/invariants" element={<Invariants tenant={tenant} />} />
+        <Route
+          path="/tools/idempotency"
+          element={
+            operator ? (
+              <Idempotency tenant={tenant} />
+            ) : (
+              <ReadOnly what="Sending test payments" />
+            )
+          }
+        />
+        <Route
+          path="/tools/chaos"
+          element={
+            operator ? (
+              <Chaos tenant={tenant} />
+            ) : (
+              <ReadOnly what="Changing the simulator" />
+            )
+          }
+        />
+        <Route path="*" element={<h1>Page not found</h1>} />
+      </Routes>
+    </Workspace>
   );
 }
 
 export function App() {
+  useLayoutEffect(restoreTheme, []);
   const client = useQueryClient();
   const [user, setUser] = useState<User | null>();
   const [error, setError] = useState<unknown>();
@@ -202,49 +120,28 @@ export function App() {
   }, [client]);
   if (user === undefined)
     return (
-      <main className="signin">
-        <p role="status">Checking your session…</p>
+      <main className="entrance">
+        <p className="session-check glass" role="status">
+          Checking your session…
+        </p>
       </main>
     );
-  if (!user)
+  const access = user && accessOf(user.profile.ledgerline_roles);
+  if (!user || !access) {
     return (
-      <main className="signin">
-        <div className="signin-card">
-          <Brand />
-          <h1>Operations sign-in</h1>
-          <p>Sign in with your Ledgerline operator or viewer account.</p>
-          <Problem error={error} />
-          <button
-            className="primary"
-            onClick={() => {
-              void auth.signinRedirect().catch(setError);
-            }}
-          >
-            Sign in with Keycloak
-          </button>
-        </div>
-      </main>
-    );
-  const access = accessOf(user.profile.ledgerline_roles);
-  if (!access) {
-    return (
-      <main className="signin">
-        <div className="signin-card">
-          <Brand />
-          <h1>No access to this dashboard</h1>
-          <p>
-            Your account needs the role dashboard-operator or dashboard-viewer.
-          </p>
-          <Problem error={error} />
-          <button
-            onClick={() => {
-              void auth.signoutRedirect().catch(setError);
-            }}
-          >
-            Sign out
-          </button>
-        </div>
-      </main>
+      <SignIn
+        denied={!!user}
+        error={error}
+        onContinue={async () => {
+          setError(undefined);
+          try {
+            if (user) await auth.signoutRedirect();
+            else await auth.signinRedirect();
+          } catch (problem) {
+            setError(problem);
+          }
+        }}
+      />
     );
   }
   return (

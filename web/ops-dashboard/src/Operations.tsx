@@ -1,3 +1,4 @@
+import { Play, ShieldCheck } from 'lucide-react';
 import { lazy, Suspense, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
@@ -105,9 +106,11 @@ export function Resilience({ tenant }: { tenant: string }) {
         <h2>Consumer lag</h2>
         {chart.length ? (
           <>
-            <Suspense fallback={null}>
-              <ConsumerChart data={chart} />
-            </Suspense>
+            {chart.some(({ lag }) => lag > 0) && (
+              <Suspense fallback={<p className="muted">Loading chart…</p>}>
+                <ConsumerChart data={chart} />
+              </Suspense>
+            )}
             <ul className="metric-list">
               {chart.map(({ name, lag }) => (
                 <li key={name}>
@@ -176,7 +179,7 @@ export function Invariants({ tenant }: { tenant: string }) {
           disabled={check.isPending}
           onClick={() => check.mutate()}
         >
-          {check.isPending ? 'Verifying…' : 'Verify now'}
+          <ShieldCheck /> {check.isPending ? 'Verifying…' : 'Verify now'}
         </button>
         <Problem error={check.error} />
         {check.data && (
@@ -329,11 +332,21 @@ export function Idempotency({ tenant }: { tenant: string }) {
         <form className="form-grid" onSubmit={submit}>
           <label>
             Payer account ID
-            <input name="payer" pattern={UUID_PATTERN} required />
+            <input
+              placeholder="Account UUID"
+              name="payer"
+              pattern={UUID_PATTERN}
+              required
+            />
           </label>
           <label>
             Payee account ID
-            <input name="payee" pattern={UUID_PATTERN} required />
+            <input
+              placeholder="Account UUID"
+              name="payee"
+              pattern={UUID_PATTERN}
+              required
+            />
           </label>
           <label>
             Amount
@@ -371,7 +384,7 @@ export function Idempotency({ tenant }: { tenant: string }) {
           </label>
           <div>
             <button className="primary" disabled={tester.isPending}>
-              Run duplicate requests
+              <Play /> Run duplicate requests
             </button>
           </div>
         </form>
