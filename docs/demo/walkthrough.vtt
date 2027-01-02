@@ -1,0 +1,153 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.000
+Ledgerline operations console. Five
+requests. One transfer.
+
+00:00:03.000 --> 00:00:07.000
+Sign in with Keycloak using an operator
+account.
+
+00:00:07.000 --> 00:00:11.000
+Enter the demo tenant’s ID to open its
+workspace.
+
+00:00:11.000 --> 00:00:15.000
+The live feed groups payments by status.
+One has failed.
+
+00:00:15.000 --> 00:00:19.000
+A new ₹75 top-up arrives. The feed now
+shows five payments.
+
+00:00:19.000 --> 00:00:22.500
+Filter by Failed to isolate the ₹900
+transfer.
+
+00:00:22.500 --> 00:00:27.500
+The wallet had insufficient funds, so the
+₹900 transfer never posted.
+
+00:00:27.500 --> 00:00:32.000
+Back in Payments, paste a payment ID to
+look up a ₹500 top-up.
+
+00:00:32.000 --> 00:00:37.000
+The timeline shows when the provider
+confirmed the top-up.
+
+00:00:37.000 --> 00:00:42.000
+The ledger debits the clearing account and
+credits the wallet ₹500.
+
+00:00:42.000 --> 00:00:46.500
+Open the wallet to compare the ledger,
+held and available balances.
+
+00:00:46.500 --> 00:00:51.000
+The ₹500 top-up and a ₹25 transfer add up
+to ₹525.
+
+00:00:51.000 --> 00:00:56.000
+Simulate one error after the provider
+processes a payment.
+
+00:00:56.000 --> 00:01:00.000
+Choose LOST to suppress the webhook, then
+apply the settings.
+
+00:01:00.000 --> 00:01:05.000
+Enter both wallet IDs and set the transfer
+amount to ₹125.
+
+00:01:05.000 --> 00:01:09.500
+Send five requests at once with the same
+idempotency key.
+
+00:01:09.500 --> 00:01:14.500
+One original and four replays produced a
+single ledger transaction.
+
+00:01:14.500 --> 00:01:19.000
+Open the shared payment ID to follow the
+transfer from hold to posting.
+
+00:01:19.000 --> 00:01:23.000
+The payer’s ₹125 debit matches the
+recipient’s ₹125 credit.
+
+00:01:23.000 --> 00:01:27.000
+Reset the simulator to restore normal
+webhook delivery.
+
+00:01:27.000 --> 00:01:31.500
+Filter open reconciliation breaks by
+amount mismatch.
+
+00:01:31.500 --> 00:01:36.500
+The provider settled ₹501. The books show
+₹500 for the same top-up.
+
+00:01:36.500 --> 00:01:42.000
+Select the wallet for the ₹1 difference
+and record the reason.
+
+00:01:42.000 --> 00:01:47.000
+The audit history records the operator,
+the note and the adjustment ID.
+
+00:01:47.000 --> 00:01:53.000
+The wallet now holds ₹401 after the ₹125
+debit and ₹1 adjustment.
+
+00:01:53.000 --> 00:01:57.000
+The invariant monitor shows scheduled
+checks across all tenants.
+
+00:01:57.000 --> 00:02:02.000
+Run a fresh check for this tenant. All
+seven checks pass.
+
+00:02:02.000 --> 00:02:06.500
+Both circuit breakers are closed. The
+retry queue is empty.
+
+00:02:06.500 --> 00:02:10.000
+Both notification consumers are caught up.
+
+00:02:10.000 --> 00:02:14.000
+Switch to light mode while keeping the
+same payments in view.
+
+00:02:14.000 --> 00:02:18.000
+Open the tenant selector to switch
+workspaces.
+
+00:02:18.000 --> 00:02:21.500
+On a phone, each payment appears as a
+compact row.
+
+00:02:21.500 --> 00:02:25.000
+Tap the ₹125 transfer to open its details.
+
+00:02:25.000 --> 00:02:28.000
+Open the menu to reach the other tools.
+
+00:02:28.000 --> 00:02:32.000
+A viewer can inspect payments. The
+operator tools are hidden.
+
+00:02:32.000 --> 00:02:36.000
+Filter by Resolved to find the same
+settlement break.
+
+00:02:36.000 --> 00:02:40.000
+The viewer can read the audit history and
+the resolution note.
+
+00:02:40.000 --> 00:02:43.000
+Use the sign-out button at the bottom of
+the sidebar.
+
+00:02:43.000 --> 00:02:45.000
+The console returns to the sign-in screen.
