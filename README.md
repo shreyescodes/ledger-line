@@ -4,7 +4,9 @@ A double-entry payments ledger and payment-orchestration platform, built to be
 provably correct under concurrency, retries and failures. Money, banks and the
 PSP are simulated; this is not real UPI/NPCI.
 
-**Status:** Stage 10, performance. The ledger posts double-entry transactions with
+**Status:** Stages 0 to 10 are done. Next is Stage 11, the deployment to AWS.
+
+The ledger posts double-entry transactions with
 database-enforced invariants, reserves money with holds, makes every write safe
 to retry, and announces every change through Kafka. payment-service runs
 payments, refunds and chargebacks against a simulated PSP that can be told to
@@ -15,7 +17,9 @@ lets people resolve it. notification-service tells merchants about their payment
 through signed webhooks, and keeps trying until they arrive. Every call needs an
 access token, and Postgres itself keeps the tenants apart, even if a query
 forgets to. Dashboards, alerts and a runbook for each alert say what is wrong when
-something is.
+something is. Operators follow payments and check the books in a web dashboard. Load
+tests show what a busy merchant costs, and such a merchant can have several balances,
+so that the ledger takes more postings to it at once.
 
 ## Start here
 
@@ -361,7 +365,7 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
 | 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | done (`v0.8`) |
 | 9 | Ops dashboard (React + TypeScript) | done (`v0.9`) |
-| 10 | Performance (k6, hot-account fix) | [Local runs](docs/results/stage-10-local-run.md) |
+| 10 | Performance (k6, hot-account fix) | done (`v0.10`) |
 | 11 | AWS deployment (Terraform, ECS, RDS) | |
 | 12 | Chaos experiments and postmortems | |
 | 13 | Packaging: README, ADRs, runbooks, demo | |
