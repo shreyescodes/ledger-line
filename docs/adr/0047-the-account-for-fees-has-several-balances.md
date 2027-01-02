@@ -49,11 +49,14 @@ the part, changing their number while payments are under way would make such pay
 
 ## What we measured
 
-[One balance against eight](../results/stage-10-local-run.md#one-balance-or-eight-for-busy-accounts), four turns
-each. With eight, about 3 of the ledger's 10 database connections waited for a locked row instead of 7 or 8, in
-every run. That is what the parts are for. The median throughput went from 233 to 431 postings a second, but the
-runs overlap and the laptop's power changed on the way, so that gain isn't proven. Before we turn this on, the
-comparison has to be repeated under steady conditions.
+We compared [one balance against eight](../results/stage-10-local-run.md#the-second-time-on-battery-throughout)
+twice, in four turns each. With eight, about 3 of the ledger's 10 database connections waited for a locked row
+instead of 7 or 8, in every run. That is what the parts are for.
+
+The median throughput rose from 220 to 641 postings a second in the second comparison. But one run with eight was
+slower than the best run with one, so by our rule the gain isn't clear. Payments through payment-service, which
+all have a fee, got no faster that we can see. So the default stays at 1, and a tenant with many fees is a
+reason to try more.
 
 ## Consequences
 

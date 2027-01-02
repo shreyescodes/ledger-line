@@ -361,7 +361,7 @@ IPv6), add `systemProp.java.net.preferIPv4Stack=true` and
 | 7 | Security and multi-tenancy: OAuth2 tokens, row-level security, audit log, rate limits | done (`v0.7`) |
 | 8 | Observability and SLOs: JSON logs, traces, metrics, dashboards, burn-rate alerts, runbooks | done (`v0.8`) |
 | 9 | Ops dashboard (React + TypeScript) | done (`v0.9`) |
-| 10 | Performance (k6, hot-account fix) | in progress |
+| 10 | Performance (k6, hot-account fix) | [Local runs](docs/results/stage-10-local-run.md) |
 | 11 | AWS deployment (Terraform, ECS, RDS) | |
 | 12 | Chaos experiments and postmortems | |
 | 13 | Packaging: README, ADRs, runbooks, demo | |
@@ -389,7 +389,8 @@ it ran on.
 | notification-service killed 4 times with `SIGKILL` while merchants' servers fail | 240 payments, every one reached its merchant; 11 webhooks came twice, with the same id and body | [local run](docs/results/stage-5b-local-run.md) |
 | 13 faults injected at random, one at a time, and one round without any; diagnosed from the dashboards alone | 14 of 14 right, 13 of them blind; 1 min 17 s to 1 min 52 s after the fault, 7 min to be sure that there was none | [local run](docs/results/stage-8-local-run.md) |
 | Queue for credits in ledger-service, tried and removed; 32 runs of 20 s in turns | no more payments get through, and those to a busy merchant take longer (p95 419 ms instead of 304 ms). Requests that have nothing to do with the busy account get much faster (p95 about 25 ms instead of 240 to 352 ms) | [k6 runs](docs/results/stage-10-local-run.md#the-queue-for-credits-compared-in-turns) |
-| Busy accounts with one balance or eight; 40 runs of 20 s in turns | straight to the ledger, about 3 of its 10 database connections wait for the busy row instead of 7, in every run. Whether more payments get through isn't settled: the runs overlap, and the laptop went from mains to battery on the way. So it is off by default | [k6 runs](docs/results/stage-10-local-run.md#one-balance-or-eight-for-busy-accounts) |
+| A busy merchant with one balance or eight; 48 runs of 20 s in turns | straight to the ledger, 722 postings a second instead of 288 (medians), better in every run. Payments through payment-service get no faster that we can see, so it is off until asked for | [k6 runs](docs/results/stage-10-local-run.md#the-second-time-on-battery-throughout) |
+| The same runs with one balance, at a fixed rate of 10 to 12 payments a second | p95 565 ms under steady load (48 to 6,803), 430 ms with 10% duplicate requests, 456 ms when the PSP takes 200 ms longer; no errors, none of the 92 duplicates was booked twice, and 57 requests were left out in the slowest run | [k6 runs](docs/results/stage-10-local-run.md#the-second-time-on-battery-throughout) |
 | Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 | Posting throughput after adding tenant isolation | probably 15 to 20% lower; a first hint from a series cut short, on a warm laptop | [benchmark](docs/results/stage-7-isolation-cost.md) |
 
@@ -417,6 +418,7 @@ it is not a production capacity figure. Acceptance evidence so far:
   [local run](docs/results/stage-8-local-run.md) with the fault drill
 - Stage 9: [CI run](docs/results/stage-9-ci.md) and
   [local run](docs/results/stage-9-local-run.md)
+- Stage 10: [local runs](docs/results/stage-10-local-run.md)
 
 ## Repository layout
 

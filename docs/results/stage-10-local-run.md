@@ -1,7 +1,8 @@
 # Stage 10 local performance run
 
 Two comparisons in turns are the ones to rely on: [the queue for credits](#the-queue-for-credits-compared-in-turns)
-and [one balance or eight](#one-balance-or-eight-for-busy-accounts). The runs above them came first and were too
+and [one balance or eight, the second time](#the-second-time-on-battery-throughout). That one also has the figures
+for steady load, duplicate requests and a slow PSP. The runs above them came first and were too
 few and too short to decide anything.
 
 ## Method
@@ -184,6 +185,11 @@ differed by up to a factor of 2.7 between its turns, which is why most rows stay
 
 ## One balance or eight for busy accounts
 
+We compared them twice on the same day. The power changed during the first comparison, so the
+[second](#the-second-time-on-battery-throughout) is the one to rely on.
+
+### The first time
+
 2 January 2027, commit `8c2a806`, [scripts and profiles](../../load-tests/README.md). The tenant's account for
 fees and the busy merchant had one balance each, or eight
 ([ADR-0047](../adr/0047-the-account-for-fees-has-several-balances.md),
@@ -231,12 +237,68 @@ What this says:
 How far to trust it: not far, except for the waiting. The same version differed by up to a factor of 6 between
 its turns. The laptop was in low power mode, and busy before the runs (load 11 to 29 on 10 cores). Containers of
 other projects were running ([list](stage-10/parts/setup.json)). The count of waiting connections was
-sampled in every run, but it joined the summary only after we had seen the results. Settling the rest takes a
-repeat with the same power throughout.
+sampled in every run, but it joined the summary only after we had seen the results. So we ran it again.
+
+### The second time, on battery throughout
+
+Commit `d9a666d`, the same order and length, 48 runs on battery in low power mode. This time with the other
+scenarios of the plan, and without the two profiles that have no busy account. No request failed, and each time
+the books showed every accepted request exactly once.
+
+| Profile | Measure | One balance | Eight | Clearly better |
+|---|---|---:|---:|---|
+| `ledger-hot`: straight to the ledger, one merchant | accepted/s | 288 (70 to 372) | 722 (489 to 976) | **eight** |
+| | p95 | 320 ms (224 to 1,164) | 106 ms (65 to 231) | not clear |
+| | bystanders p95 | 392 ms (224 to 996) | 117 ms (60 to 428) | not clear |
+| | connections waiting for a row | 7.7 (7.2 to 7.9) | 2.9 (2.6 to 3.1) | **eight** |
+| `ledger-fees`: one account for fees, 64 merchants | accepted/s | 220 (114 to 401) | 641 (307 to 1,004) | not clear |
+| | p95 | 488 ms (175 to 652) | 123 ms (61 to 283) | not clear |
+| | bystanders p95 | 982 ms (109 to 1,869) | 241 ms (79 to 350) | not clear |
+| | connections waiting for a row | 7.8 (7.7 to 8.1) | 3.0 (2.8 to 3.5) | **eight** |
+| `hot-account`: payments to one merchant | accepted/s | 78 (44 to 109) | 80 (42 to 129) | not clear |
+| | p95 | 466 ms (361 to 780) | 442 ms (240 to 761) | not clear |
+| | connections waiting for a row | 3.4 (2.7 to 4.5) | 0.2 (0.1 to 0.5) | **eight** |
+
+The scenarios at a fixed rate, where only the time per payment counts. None of these differences is clear:
+
+| Scenario | Balances | p50 ms | p95 ms | p99 ms | Payments/s | Errors | Postgres CPU |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `steady`: 12 payments a second | one | 80 (28 to 2,344) | 565 (48 to 6,803) | 852 (83 to 8,511) | 12.0 | 0 | 44% |
+| | eight | 33 (31 to 95) | 93 (51 to 423) | 262 (114 to 767) | 12.0 | 0 | 24% |
+| `duplicates`: 10 a second, 10% of the requests sent twice | one | 45 (35 to 195) | 430 (236 to 2,166) | 637 (364 to 2,713) | 10.0 | 0 | 86% |
+| | eight | 55 (31 to 100) | 198 (61 to 413) | 274 (91 to 629) | 10.1 | 0 | 58% |
+| `slow-psp`: 10 a second, the PSP takes 200 ms longer | one | 261 (241 to 293) | 456 (398 to 1,539) | 571 (517 to 1,935) | 10.1 | 0 | 43% |
+| | eight | 239 (229 to 343) | 298 (245 to 1,459) | 339 (274 to 1,791) | 10.0 | 0 | 21% |
+
+Every report is in [stage-10/final/](stage-10/final/), with all measures in [summary.md](stage-10/final/summary.md).
+Percentiles are medians of four runs, with the lowest and highest. Postgres CPU is a median too, and 100% means
+one core.
+
+What this says:
+
+- **A busy merchant with eight balances takes more postings.** Straight to the ledger it was 2.5 times as many at
+  the median, and every run with eight beat every run with one.
+- **For the account for fees the same is likely, but not clear.** The median is almost three times as high, but
+  one run with eight was slower than the best with one.
+- **Payments through payment-service gain nothing that we can see,** although hardly anything waits for the
+  merchant's row any more. Something else limits them on this laptop, and we don't know what.
+- **Duplicates do no harm.** All 184 repeated requests got the answer of the original, and each payment was
+  booked once.
+
+How far to trust it:
+
+- **Another project's tests started on the way.** Its database ran from the first turn on. A check of it overlapped
+  the last three turns: two with eight balances, one with one. That slowed down eight more often than one, so it
+  doesn't explain why eight won.
+- **The first `steady` run was very slow** (p95 6.8 s), and k6 left out 57 requests because too many were still
+  waiting. That was right after the start, and it has the fixed rate's only missing requests.
+- **The same version still differed by up to a factor of 5** between its turns.
+- **Clear results can be luck.** Without any difference, one in 35 comparisons would still look clear, and the
+  summary has 23 rows.
 
 ### Waiting for a connection
 
-How long a request waited on average until ledger-service got a database connection from its pool of 10:
+Measured in the first comparison. How long a request waited on average until ledger-service got a database connection from its pool of 10:
 
 | Profile | One balance | Eight |
 |---|---:|---:|

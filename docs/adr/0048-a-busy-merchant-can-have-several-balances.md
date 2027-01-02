@@ -47,11 +47,13 @@ remainder picks the part, so one query serves accounts with any number of parts.
 
 ## What we measured
 
-[One balance against eight](../results/stage-10-local-run.md#one-balance-or-eight-for-busy-accounts), four turns
-each. Straight to the ledger, about 3 of its 10 database connections waited for a locked row instead of 7, in
-every run. The median throughput went from 185 to 415 postings a second, but the runs overlap and the laptop's
-power changed on the way, so that gain isn't proven. Through payment-service there was none to see: on this
-laptop, one busy merchant got as many payments through as 64 merchants, with one balance or with eight.
+We compared [one balance against eight](../results/stage-10-local-run.md#the-second-time-on-battery-throughout)
+twice, in four turns each. Straight to the ledger, a merchant with eight took 722 postings a second instead of
+288 at the median of the second comparison, and every run with eight beat every run with one. In the first one
+the runs overlapped. In both, about 3 of the ledger's 10 database connections waited for a locked row, not 7.
+
+Payments through payment-service gained nothing that we can see. On our laptop something else limits them before
+the merchant's row does.
 
 So nobody should turn this on just in case. It is for a merchant whose payments are seen waiting for its row.
 
