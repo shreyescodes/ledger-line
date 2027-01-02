@@ -14,27 +14,27 @@ a ₹1 settlement mismatch through reconciliation and verify the updated ledger.
 [![Play the 2 minute 45 second captioned Ledgerline walkthrough](docs/demo/preview.png)][walkthrough]
 
 **[Watch the silent, captioned video][walkthrough]** ·
-[Download MP4](https://github.com/shreyescodes/ledger-line/raw/5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4) ·
+[Download MP4](https://github.com/shreyescodes/ledger-line/raw/cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4) ·
 [Read the transcript](docs/demo/README.md) ·
-[View the recorded dashboard](https://github.com/shreyescodes/ledger-line/tree/7b0b7887993584b16b85f292938fa25d0a8c1ce6/web/ops-dashboard)
+[View the recorded dashboard](https://github.com/shreyescodes/ledger-line/tree/84b8eb30ef28e5cd96d1bf182232be9ce59aa77a/web/ops-dashboard)
 
 <details>
 <summary>Jump to a chapter</summary>
 
 | Start | Workflow |
 | --- | --- |
-| [0:03](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=3) | Sign in and select a demo tenant |
-| [0:11](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=11) | Follow the live feed and investigate a failed payment |
-| [0:37](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=37) | Trace a top-up to the wallet statement |
-| [0:51](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=51) | Simulate a provider error and test duplicate requests |
-| [1:27](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=87) | Resolve a settlement mismatch and review the audit trail |
-| [1:53](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=113) | Verify ledger invariants and check service health |
-| [2:10](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=130) | Explore light mode and the mobile layout |
-| [2:28](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4#t=148) | Inspect the same records as a read-only viewer |
+| [0:03](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4#t=3) | Sign in and select a demo tenant |
+| [0:11](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4#t=11) | Follow the live feed and investigate a failed payment |
+| [0:37](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4#t=37) | Trace a top-up to the wallet statement |
+| [0:51](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4#t=51) | Simulate a provider error and test duplicate requests |
+| [1:27](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4#t=87) | Resolve a settlement mismatch and review the audit trail |
+| [1:53](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4#t=113) | Verify ledger invariants and check service health |
+| [2:10](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4#t=130) | Switch themes and explore the mobile layout |
+| [2:28](https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4#t=148) | Inspect the same records as a read-only viewer |
 
 </details>
 
-[walkthrough]: https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@5154318f610a7f43e9aba10176ff525560ec78a8/docs/demo/walkthrough.mp4
+[walkthrough]: https://cdn.jsdelivr.net/gh/shreyescodes/ledger-line@cf086009db00c6da6a7ae4b4e09ac08ac5103590/docs/demo/walkthrough.mp4
 
 ## How it works
 
