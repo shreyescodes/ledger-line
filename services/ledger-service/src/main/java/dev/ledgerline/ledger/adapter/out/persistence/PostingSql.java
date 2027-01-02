@@ -35,6 +35,8 @@ class PostingSql {
     /**
      * Reads one part in place of an account that has several: the draw's remainder is its number. Number
      * 0 is the account itself, so without parts, or while a hold on it is captured, it stays itself.
+     *
+     * <p>A subquery and not a join: Postgres would rather read the parts of all accounts for a join.
      */
     private static final String SELECT_BALANCES = """
             SELECT b.account_id, b.tenant_id, a.type, b.currency, b.raw_balance, b.held, b.version,
@@ -44,11 +46,11 @@ class PostingSql {
             LEFT JOIN account whole ON whole.id = a.part_of
             WHERE b.tenant_id = :tenant
               AND b.account_id = ANY (ARRAY(
-                    SELECT coalesce(p.id, named.id)
+                    SELECT CASE WHEN named.parts = 1 OR named.id = :held::uuid THEN named.id
+                                ELSE coalesce((SELECT p.id FROM account p
+                                               WHERE p.part_of = named.id AND p.part = :draw % named.parts), named.id)
+                           END
                     FROM account named
-                    LEFT JOIN account p
-                           ON p.part_of = named.id AND p.part = :draw % named.parts
-                              AND named.id IS DISTINCT FROM :held::uuid
                     WHERE named.id IN (:ids)))
             ORDER BY b.account_id
             """;
