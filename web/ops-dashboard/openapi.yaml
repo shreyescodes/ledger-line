@@ -365,7 +365,15 @@ components:
     Account:
       type: object
       required:
-        [id, type, currency, ledgerBalance, heldBalance, availableBalance]
+        [
+          id,
+          type,
+          currency,
+          ledgerBalance,
+          heldBalance,
+          availableBalance,
+          parts,
+        ]
       properties:
         id: { type: string, format: uuid }
         type: { type: string }
@@ -373,6 +381,12 @@ components:
         ledgerBalance: { type: integer, format: int64 }
         heldBalance: { type: integer, format: int64 }
         availableBalance: { type: integer, format: int64 }
+        parts:
+          description: >-
+            The accounts that share the postings of a busy account, itself first. Empty for all others. The
+            balances are those of all parts together, but each part has a statement of its own (ADR-0048).
+          type: array
+          items: { type: string, format: uuid }
     Entry:
       allOf:
         - { $ref: '#/components/schemas/Amount' }

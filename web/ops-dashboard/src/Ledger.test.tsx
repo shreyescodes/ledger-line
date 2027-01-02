@@ -18,6 +18,7 @@ const account: Schema['Account'] = {
   ledgerBalance: 50000,
   heldBalance: 10000,
   availableBalance: 40000,
+  parts: [],
 };
 const line = (seq: number): Schema['StatementLine'] => ({
   entryId: id(seq),
@@ -52,6 +53,20 @@ describe('ledger explorer', () => {
     ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'First page' }));
     expect(await screen.findByText('₹500.01')).toBeInTheDocument();
+  });
+
+  it('says that the statement of a split account covers one part', async () => {
+    fakeApi({
+      [ACCOUNT]: { ...account, parts: [PAYER, id(7), id(8)] },
+      [ACCOUNT + '/entries']: { items: [line(1)], nextCursor: null },
+    });
+    open('/ledger/' + PAYER);
+    expect(
+      await screen.findByRole('heading', { name: /split into 3 parts/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('link').map((link) => link.getAttribute('href')),
+    ).toEqual(['/ledger/' + id(7), '/ledger/' + id(8)]);
   });
 
   it('does not follow a cursor it cannot represent exactly', async () => {

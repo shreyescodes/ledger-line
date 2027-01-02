@@ -52,6 +52,12 @@ class DashboardContractIntegrationTest {
         assertThat(get(books, "/v1/transactions?reference=nothing").get("items"))
                 .isEmpty();
         get(books, "/v1/invariants");
+
+        Account merchant = books.open(AccountType.MERCHANT, "INR");
+        ledger.shareAmongParts(books.tenant, merchant.id(), 3);
+        assertThat(get(books, "/v1/accounts/" + merchant.id().value()).get("parts"))
+                .as("the parts of a busy merchant")
+                .hasSize(3);
         contract.assertEverythingChecked();
     }
 

@@ -1,10 +1,34 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { request } from './api';
 import { AccountBalances } from './AccountBalances';
 import { money } from './money';
 import { field, formData, PageTitle, Problem, Time, UUID_PATTERN } from './ui';
+
+/** A busy account has several balances, and each of them has a statement of its own. */
+function Parts({ id, parts }: { id: string; parts: string[] }) {
+  if (!parts.length) return null;
+  return (
+    <section aria-labelledby="parts-title">
+      <h2 id="parts-title">This account is split into {parts.length} parts</h2>
+      <p>
+        The balances above are the total. The statement below lists only the
+        entries of part 1. Open another part to see its entries:
+      </p>
+      <div className="actions">
+        {parts.map(
+          (part, index) =>
+            part !== id && (
+              <Link key={part} to={'/ledger/' + part}>
+                Part {index + 1}
+              </Link>
+            ),
+        )}
+      </div>
+    </section>
+  );
+}
 
 function Entries({ tenant, id }: { tenant: string; id: string }) {
   const [after, setAfter] = useState<number>();
@@ -118,6 +142,7 @@ export function Ledger({ tenant }: { tenant: string }) {
             {account.data.type} · {account.data.currency}
           </p>
           <AccountBalances account={account.data} />
+          <Parts id={id} parts={account.data.parts} />
           <Entries key={id} tenant={tenant} id={id} />
         </>
       )}
