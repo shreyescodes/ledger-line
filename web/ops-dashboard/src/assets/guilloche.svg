@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 480 300" fill="none">
+  <defs>
+    <linearGradient id="silver" x1="0" y1="0" x2="480" y2="200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".02"/>
+      <stop offset=".56" stop-color="#fff" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".96"/>
+    </linearGradient>
+    <path id="line" d="M-100 162C76 228 244 335 349 145S567-68 625 5"/>
+    <g id="band">
+      <use xlink:href="#line"/>
+      <use xlink:href="#line" transform="rotate(1 272 210)"/>
+      <use xlink:href="#line" transform="rotate(2 272 210)"/>
+      <use xlink:href="#line" transform="rotate(3 272 210)"/>
+      <use xlink:href="#line" transform="rotate(4 272 210)"/>
+      <use xlink:href="#line" transform="rotate(5 272 210)"/>
+    </g>
+    <g id="fan">
+      <use xlink:href="#band"/>
+      <use xlink:href="#band" transform="rotate(6 272 210)"/>
+      <use xlink:href="#band" transform="rotate(12 272 210)"/>
+      <use xlink:href="#band" transform="rotate(18 272 210)"/>
+    </g>
+  </defs>
+  <g stroke="url(#silver)" stroke-width=".85">
+    <use xlink:href="#fan"/>
+    <use xlink:href="#fan" transform="rotate(24 272 210)"/>
+    <use xlink:href="#band" transform="rotate(-6 272 210)"/>
+    <use xlink:href="#band" transform="rotate(-12 272 210)"/>
+  </g>
+</svg>

@@ -64,7 +64,10 @@ function open(path = '/') {
   return calls;
 }
 const link = (name: string) => screen.queryByRole('link', { name });
-beforeEach(() => sessionStorage.setItem('ledgerline.selected-tenant', TENANT));
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.setItem('ledgerline.selected-tenant', TENANT);
+});
 
 describe('access', () => {
   it('restores light mode before the session check finishes', async () => {
@@ -81,6 +84,7 @@ describe('access', () => {
 
   it('keeps the chosen theme when moving from sign-in to the console', async () => {
     session.user = null;
+    localStorage.setItem('ledgerline.theme', 'dark');
     open();
     fireEvent.click(
       await screen.findByRole('button', { name: 'Switch to light mode' }),
@@ -88,7 +92,7 @@ describe('access', () => {
     expect(document.documentElement.dataset.theme).toBe('light');
     signIn('dashboard-operator');
     act(() => session.load(session.user));
-    await screen.findByText('₹392.00');
+    await screen.findByRole('cell', { name: '₹392.00' });
     expect(document.documentElement.dataset.theme).toBe('light');
     fireEvent.click(
       screen.getByRole('button', { name: 'Switch to dark mode' }),
@@ -102,6 +106,7 @@ describe('access', () => {
     expect(
       await screen.findByRole('button', { name: 'Sign in with Keycloak' }),
     ).toBeInTheDocument();
+    expect(document.documentElement.dataset.theme).toBe('light');
     expect(calls).toHaveLength(0);
   });
 
@@ -117,18 +122,31 @@ describe('access', () => {
   it('gives an operator every tool', async () => {
     signIn('dashboard-operator');
     open();
-    expect(await screen.findByText('₹392.00')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('cell', { name: '₹392.00' }),
+    ).toBeInTheDocument();
+    const tools = screen.getByRole('button', { name: 'Tools' });
+    fireEvent.click(tools);
     expect(link('Idempotency tester')).toBeInTheDocument();
     expect(link('PSP chaos controls')).toBeInTheDocument();
     expect(screen.queryByText(/read-only/)).not.toBeInTheDocument();
+    fireEvent.keyDown(link('PSP chaos controls')!, { key: 'Escape' });
+    expect(tools).toHaveFocus();
+    expect(tools).toHaveAttribute('aria-expanded', 'false');
+    expect(link('PSP chaos controls')).not.toBeInTheDocument();
   });
 
   it('shows a viewer the payments without the tools', async () => {
     signIn('dashboard-viewer');
     open();
-    expect(await screen.findByText('₹392.00')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('cell', { name: '₹392.00' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('sam · read-only')).toBeInTheDocument();
     expect(link('Reconciliation')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Tools' }),
+    ).not.toBeInTheDocument();
     expect(link('Idempotency tester')).not.toBeInTheDocument();
     expect(link('PSP chaos controls')).not.toBeInTheDocument();
   });
@@ -146,7 +164,7 @@ describe('access', () => {
   it('returns to the sign-in page when the session expires', async () => {
     signIn('dashboard-operator');
     open();
-    await screen.findByText('₹392.00');
+    await screen.findByRole('cell', { name: '₹392.00' });
     act(() => session.expire());
     expect(
       screen.getByRole('button', { name: 'Sign in with Keycloak' }),
@@ -158,7 +176,7 @@ describe('access', () => {
 it('shows the next person nothing of what the last one had loaded', async () => {
   signIn('dashboard-operator');
   open();
-  await screen.findByText('₹392.00');
+  await screen.findByRole('cell', { name: '₹392.00' });
   act(() => session.expire());
   fakeApi({
     'GET /api/payment/v1/payments/recent': () => new Promise(() => {}),
@@ -179,7 +197,9 @@ describe('tenant', () => {
     });
     expect(calls).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Open tenant' }));
-    expect(await screen.findByText('₹392.00')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('cell', { name: '₹392.00' }),
+    ).toBeInTheDocument();
     expect(calls[0].headers.get('X-Tenant-Id')).toBe(TENANT);
     expect(sessionStorage.getItem('ledgerline.selected-tenant')).toBe(TENANT);
   });

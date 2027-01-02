@@ -51,6 +51,49 @@ describe('payment list', () => {
     await waitFor(() => expect(counts()).toEqual(['1', '0', '0', '1']));
   });
 
+  it('sums completed volume per currency for the current view only', async () => {
+    const items = [
+      payment(),
+      payment({ id: id(2), amount: 101 }),
+      payment({ id: id(3), amount: 2500, currency: 'USD' }),
+      payment({ id: id(4), status: 'FAILED' }),
+      payment({ id: id(5), status: 'PENDING_PSP' }),
+    ];
+    fakeApi({
+      [RECENT]: ({ query }: { query: Record<string, string> }) => ({
+        items: query.status ? [items[3]] : items,
+        nextCursor: null,
+      }),
+    });
+    show(<Payments tenant={TENANT} />);
+    await screen.findByRole('link', { name: id(5) });
+    const volume = screen.getByRole('region', {
+      name: 'Completed volume on this page',
+    });
+    expect(volume).toHaveTextContent('₹393.01 INR');
+    expect(volume).toHaveTextContent('$25.00 USD');
+    fireEvent.change(status(), { target: { value: 'FAILED' } });
+    await waitFor(() => expect(volume).toHaveTextContent('—'));
+    expect(volume).not.toHaveTextContent('₹393.01');
+  });
+
+  it('withholds unsafe volume totals', async () => {
+    fakeApi({
+      [RECENT]: {
+        items: [
+          payment(),
+          payment({ id: id(2), amount: Number.MAX_SAFE_INTEGER }),
+        ],
+        nextCursor: null,
+      },
+    });
+    show(<Payments tenant={TENANT} />);
+    await screen.findByRole('link', { name: id(2) });
+    expect(
+      screen.getByRole('region', { name: 'Completed volume on this page' }),
+    ).toHaveTextContent('Unavailable INR');
+  });
+
   it('shows amounts as money and links to the payment', async () => {
     fakeApi({ [RECENT]: { items: [payment()], nextCursor: null } });
     show(<Payments tenant={TENANT} />);

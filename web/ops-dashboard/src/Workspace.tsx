@@ -7,10 +7,10 @@ import {
   BookOpen,
   Building2,
   Check,
-  ChevronsUpDown,
+  ChevronDown,
   ClipboardCheck,
   Copy,
-  Fingerprint,
+  LockKeyhole,
   FlaskConical,
   LogOut,
   Menu,
@@ -38,7 +38,7 @@ const THEME_KEY = 'ledgerline.theme';
 
 export function restoreTheme() {
   document.documentElement.dataset.theme =
-    localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+    localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
 }
 
 function ThemeButton() {
@@ -84,7 +84,18 @@ function Entrance({
           <ThemeButton />
         </div>
       </header>
-      <div className="access-card glass">{children}</div>
+      <div className="access-card glass">
+        <div className="card-art" aria-hidden="true">
+          <div className="bank-card">
+            <Brand />
+            <span className="chip" />
+          </div>
+          <div className="clear-card">
+            <img src={mark} alt="" />
+          </div>
+        </div>
+        <div className="access-form">{children}</div>
+      </div>
     </main>
   );
 }
@@ -101,12 +112,14 @@ export function SignIn({
   const [pending, setPending] = useState(false);
   return (
     <Entrance>
-      <div className="lens">{denied ? <ShieldCheck /> : <Fingerprint />}</div>
-      <h1>{denied ? 'No access to this dashboard' : 'Operations console'}</h1>
+      <div className="access-label">
+        {denied ? <ShieldCheck /> : <LockKeyhole />} Ledgerline Operations
+      </div>
+      <h1>{denied ? 'No access to this dashboard' : 'Sign in'}</h1>
       <p>
         {denied
           ? 'Your account needs the role dashboard-operator or dashboard-viewer.'
-          : 'Sign in with your Ledgerline operator or viewer account.'}
+          : 'Use your operator or viewer account to access the payments console.'}
       </p>
       <Problem error={error} />
       <button
@@ -146,8 +159,8 @@ function TenantForm({
         onOpen(field(formData(event), 'tenant').toLowerCase())
       }
     >
-      <div className="lens">
-        <Building2 />
+      <div className="access-label">
+        <Building2 /> Ledgerline Operations
       </div>
       <h1 id="tenant-title">{tenant ? 'Switch tenant' : 'Open a tenant'}</h1>
       <p>Enter the tenant UUID to see its payments and ledger.</p>
@@ -199,7 +212,7 @@ function TenantPicker({
         <span className="sr-only">Switch tenant. </span>
         <span className="tenant-label">Tenant </span>
         <code title={tenant}>{tenant}</code>
-        <ChevronsUpDown />
+        <ChevronDown />
       </button>
       <button
         className="icon-button copy-id"
@@ -246,7 +259,7 @@ function TenantPicker({
   );
 }
 
-function SideNavigation({
+function Navigation({
   operator,
   chaos,
   onNavigate,
@@ -256,19 +269,22 @@ function SideNavigation({
   onNavigate: () => void;
 }) {
   const { pathname } = useLocation();
+  const [open, setOpen] = useState('');
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event: PointerEvent) {
+      if (!nav.current?.contains(event.target as Node)) setOpen('');
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [open]);
+  const primary = [
+    { to: '/', label: 'Payments', icon: ArrowLeftRight },
+    { to: '/ledger', label: 'Ledger explorer', icon: BookOpen },
+    { to: '/reconciliation', label: 'Reconciliation', icon: ClipboardCheck },
+  ];
   const groups = [
-    {
-      title: 'Workspace',
-      links: [
-        { to: '/', label: 'Payments', icon: ArrowLeftRight },
-        { to: '/ledger', label: 'Ledger explorer', icon: BookOpen },
-        {
-          to: '/reconciliation',
-          label: 'Reconciliation',
-          icon: ClipboardCheck,
-        },
-      ],
-    },
     {
       title: 'Monitoring',
       links: [
@@ -292,29 +308,67 @@ function SideNavigation({
         : [],
     },
   ];
+  function item({ to, label, icon: Icon }: (typeof primary)[number]) {
+    return (
+      <NavLink
+        key={to}
+        to={to}
+        end={to === '/'}
+        onClick={() => {
+          setOpen('');
+          onNavigate();
+        }}
+        className={({ isActive }) =>
+          isActive || (to === '/' && pathname.startsWith('/payments/'))
+            ? 'active'
+            : undefined
+        }
+      >
+        <Icon />
+        {label}
+      </NavLink>
+    );
+  }
   return (
-    <nav aria-label="Operations">
+    <nav
+      ref={nav}
+      aria-label="Operations"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen('');
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          event.stopPropagation();
+          nav.current
+            ?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')
+            ?.focus();
+          setOpen('');
+        }
+      }}
+    >
+      {primary.map(item)}
       {groups
         .filter((group) => group.links.length)
-        .map((group) => (
-          <div key={group.title} className="nav-group">
-            <h2>{group.title}</h2>
-            {group.links.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === '/'}
-                onClick={onNavigate}
-                className={({ isActive }) =>
-                  isActive || (to === '/' && pathname.startsWith('/payments/'))
-                    ? 'active'
-                    : undefined
-                }
-              >
-                <Icon />
-                {label}
-              </NavLink>
-            ))}
+        .map(({ title, links }) => (
+          <div className="nav-group" key={title}>
+            <button
+              className={
+                links.some(({ to }) => pathname === to) ? 'active' : undefined
+              }
+              type="button"
+              aria-expanded={open === title}
+              aria-controls={'nav-' + title}
+              onClick={() => setOpen(open === title ? '' : title)}
+            >
+              {title} <ChevronDown />
+            </button>
+            <div
+              hidden={open !== title}
+              className="nav-links glass"
+              id={'nav-' + title}
+            >
+              {links.map(item)}
+            </div>
           </div>
         ))}
     </nav>
@@ -353,8 +407,8 @@ export function Workspace({
     );
   return (
     <div className="layout">
-      <aside
-        className="sidebar glass"
+      <header
+        className="masthead"
         onKeyDown={(e) => {
           if (e.key === 'Escape' && expanded) {
             setExpanded(false);
@@ -362,52 +416,50 @@ export function Workspace({
           }
         }}
       >
-        <div className="sidebar-top">
+        <div className="masthead-inner">
           <Brand />
+          <ThemeButton />
           <button
             className="icon-button menu-toggle"
             ref={menuButton}
             aria-expanded={expanded}
-            aria-controls="sidebar-menu"
+            aria-controls="workspace-menu"
             aria-label="Toggle navigation"
             onClick={() => setExpanded(!expanded)}
           >
             {expanded ? <X /> : <Menu />}
           </button>
-        </div>
-        <div id="sidebar-menu" className={expanded ? 'expanded' : ''}>
-          <SideNavigation
-            operator={operator}
-            chaos={chaos}
-            onNavigate={() => setExpanded(false)}
-          />
-          <div className="identity">
-            <span className="avatar" aria-hidden="true">
-              {username.charAt(0).toUpperCase()}
-            </span>
-            <div>
-              <strong>
-                {username}
-                {!operator && ' · read-only'}
-              </strong>
-              <small>{operator ? 'Operator access' : 'Viewer access'}</small>
+          <div id="workspace-menu" className={expanded ? 'expanded' : ''}>
+            <Navigation
+              operator={operator}
+              chaos={chaos}
+              onNavigate={() => setExpanded(false)}
+            />
+            <div className="identity">
+              <span className="avatar" aria-hidden="true">
+                {username.charAt(0).toUpperCase()}
+              </span>
+              <div className="account-name">
+                <strong>
+                  {username}
+                  {!operator && ' · read-only'}
+                </strong>
+                <small>{operator ? 'Operator access' : 'Viewer access'}</small>
+              </div>
+              <button
+                className="icon-button"
+                title="Sign out"
+                aria-label="Sign out"
+                onClick={onSignOut}
+              >
+                <LogOut />
+              </button>
             </div>
-            <button
-              className="icon-button"
-              title="Sign out"
-              aria-label="Sign out"
-              onClick={onSignOut}
-            >
-              <LogOut />
-            </button>
           </div>
         </div>
-      </aside>
+      </header>
       <main>
-        <header className="workspace-bar">
-          <TenantPicker key={tenant} tenant={tenant} onOpen={onOpen} />
-          <ThemeButton />
-        </header>
+        <TenantPicker key={tenant} tenant={tenant} onOpen={onOpen} />
         <div className="content">
           <Problem error={error} />
           {children}

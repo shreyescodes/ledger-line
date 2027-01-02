@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
+  ChevronRight,
   CreditCard,
   FlaskConical,
   ListFilter,
@@ -108,26 +109,30 @@ function PaymentRow({ payment }: { payment: Schema['Payment'] }) {
   return (
     <tr>
       <td className="payment-id">
-        <Link
-          className="mono"
-          to={'/payments/' + payment.id}
-          title={payment.id}
-        >
-          {payment.id}
-        </Link>
+        <div className="payment-type">
+          <span className="type-icon">
+            <Icon />
+          </span>
+          <div>
+            <strong>{label}</strong>
+            <Link
+              className="mono"
+              to={'/payments/' + payment.id}
+              title={payment.id}
+            >
+              {payment.id}
+            </Link>
+          </div>
+        </div>
       </td>
-      <td>
-        <span className="payment-type">
-          <Icon />
-          {label}
-        </span>
-      </td>
-      <td>
-        <Status value={payment.status} />
-      </td>
-      <td className="amount">{money(payment.amount, payment.currency)}</td>
       <td className="updated">
         <Time at={payment.updatedAt} />
+      </td>
+      <td className="payment-status">
+        <Status value={payment.status} />
+      </td>
+      <td className="amount">
+        {money(payment.amount, payment.currency)} <ChevronRight />
       </td>
     </tr>
   );
@@ -162,115 +167,119 @@ export function Payments({ tenant }: { tenant: string }) {
           <span className={connection === 'Live' ? 'dot live' : 'dot'} />
           {connection}
         </p>
-        {mayChange && (
-          <Link
-            className="button primary test-link"
-            to="/tools/idempotency"
-            title="Test idempotency"
-            aria-label="Test idempotency"
-          >
-            <FlaskConical /> <span>Test idempotency</span>
-          </Link>
-        )}
       </PageTitle>
-      <PaymentOverview items={payments.data?.items} />
-      <section className="data-panel" aria-label="Payment activity">
-        <div className="toolbar">
-          <h2>Payment activity</h2>
-          <div className="status-filter">
-            <ListFilter />
-            <select
-              aria-label="Status"
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value as typeof status);
-                setBefore(undefined);
-              }}
+      <div className="payments-layout">
+        <PaymentOverview items={payments.data?.items}>
+          {mayChange && (
+            <Link
+              className="button primary test-link"
+              to="/tools/idempotency"
+              title="Test idempotency"
+              aria-label="Test idempotency"
             >
-              <option value="">All statuses</option>
-              {states.map((state) => (
-                <option key={state} value={state}>
-                  {state.replaceAll('_', ' ')}
-                </option>
-              ))}
-            </select>
+              <FlaskConical /> <span>Test idempotency</span>
+            </Link>
+          )}
+        </PaymentOverview>
+        <section className="data-panel glass" aria-label="Payment activity">
+          <div className="toolbar">
+            <h2>Activity</h2>
+            <div className="status-filter">
+              <ListFilter />
+              <select
+                aria-label="Status"
+                value={status}
+                onChange={(event) => {
+                  setStatus(event.target.value as typeof status);
+                  setBefore(undefined);
+                }}
+              >
+                <option value="">All statuses</option>
+                {states.map((state) => (
+                  <option key={state} value={state}>
+                    {state.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <form
+              className="lookup"
+              onSubmit={(event) =>
+                navigate('/payments/' + field(formData(event), 'payment'))
+              }
+            >
+              <Search />
+              <input
+                aria-label="Payment ID"
+                name="payment"
+                placeholder="Look up payment ID"
+                pattern={UUID_PATTERN}
+                required
+              />
+              <button type="submit" aria-label="Look up" title="Look up">
+                <ArrowRight />
+              </button>
+            </form>
           </div>
-          <form
-            className="lookup"
-            onSubmit={(event) =>
-              navigate('/payments/' + field(formData(event), 'payment'))
-            }
-          >
-            <Search />
-            <input
-              aria-label="Payment ID"
-              name="payment"
-              placeholder="Look up payment ID"
-              pattern={UUID_PATTERN}
-              required
-            />
-            <button type="submit" aria-label="Look up" title="Look up">
-              <ArrowRight />
-            </button>
-          </form>
-        </div>
-        <Problem error={payments.error} />
-        {payments.isPending && <p className="empty">Loading payments…</p>}
-        {payments.data &&
-          (payments.data.items.length ? (
-            <div className="table-wrap">
-              <table className="payment-table">
-                <thead>
-                  <tr>
-                    <th>Payment ID</th>
-                    <th>Type</th>
-                    <th>Status</th>
-                    <th className="amount">Amount</th>
-                    <th>Updated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.data.items.map((payment) => (
-                    <PaymentRow key={payment.id} payment={payment} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="empty">
-              <ReceiptText />
-              <p>
-                {status
-                  ? 'No payments with this status.'
-                  : 'No payments in this view.'}
-              </p>
-              {status && (
-                <button
-                  onClick={() => {
-                    setStatus('');
-                    setBefore(undefined);
-                  }}
-                >
-                  Clear filter
-                </button>
-              )}
-            </div>
-          ))}
-        <div className="actions">
-          {before && (
-            <button onClick={() => setBefore(undefined)}>
-              <ArrowLeft /> {status ? 'Newest payments' : 'Back to live'}
-            </button>
-          )}
-          {payments.data?.nextCursor && (
-            <button
-              onClick={() => setBefore(payments.data?.nextCursor ?? undefined)}
-            >
-              Older payments <ArrowRight />
-            </button>
-          )}
-        </div>
-      </section>
+          <Problem error={payments.error} />
+          {payments.isPending && <p className="empty">Loading payments…</p>}
+          {payments.data &&
+            (payments.data.items.length ? (
+              <div className="table-wrap">
+                <table className="payment-table">
+                  <thead>
+                    <tr>
+                      <th>Payment</th>
+                      <th>Updated</th>
+                      <th>Status</th>
+                      <th className="amount">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payments.data.items.map((payment) => (
+                      <PaymentRow key={payment.id} payment={payment} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="empty">
+                <ReceiptText />
+                <p>
+                  {status
+                    ? 'No payments with this status.'
+                    : 'No payments in this view.'}
+                </p>
+                {status && (
+                  <button
+                    onClick={() => {
+                      setStatus('');
+                      setBefore(undefined);
+                    }}
+                  >
+                    Clear filter
+                  </button>
+                )}
+              </div>
+            ))}
+          <div className="actions">
+            {before && (
+              <button onClick={() => setBefore(undefined)}>
+                <ArrowLeft /> {status ? 'Newest payments' : 'Back to live'}
+              </button>
+            )}
+            {payments.data?.nextCursor && (
+              <button
+                onClick={() =>
+                  setBefore(payments.data?.nextCursor ?? undefined)
+                }
+              >
+                Older payments <ArrowRight />
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
     </>
   );
 }

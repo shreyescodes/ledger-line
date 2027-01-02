@@ -10,75 +10,63 @@
 }
 
 :root {
-  color-scheme: dark;
+  scroll-padding-top: 6rem;
+  color-scheme: light;
   font-family: Inter, system-ui, sans-serif;
   font-synthesis: none;
   font-size: 100%;
   -webkit-font-smoothing: antialiased;
-  --base: #090f19;
-  --backdrop: #17273b;
-  --ink: #f2f8ff;
-  --muted: #b2c4d4;
-  --accent: #75f4da;
-  --good: #6bf0c0;
-  --waiting: #ffd083;
-  --bad: #ffa0aa;
-  --primary: linear-gradient(125deg, #96ffe1, #68e6d8 80%);
-  --on-primary: #042a2f;
-  --line: rgb(210 237 255 / 12%);
-  --edge: rgb(215 241 255 / 19%);
-  --shine: rgb(255 255 255 / 14%);
-  --surface: rgb(15 30 45 / 60%);
-  --glass-fill:
-    linear-gradient(125deg, var(--tint), transparent 56%), var(--surface);
-  --glass-depth:
-    inset 0 1px 0 var(--shine), inset 0 -1px 0 var(--tint), var(--shadow);
-  --solid: #132436;
-  --tint: rgb(182 222 255 / 6%);
-  --hover: rgb(176 221 255 / 12%);
-  --input: rgb(1 11 23 / 38%);
-  --shadow: 0 12px 32px -16px rgb(0 4 14 / 40%);
-  --radius: 1.35rem;
-  --gutter: clamp(1rem, 2vw, 1.6rem);
+  --base: #f4f4f1;
+  --backdrop: #dedfda;
+  --ink: #171715;
+  --muted: #5e605b;
+  --accent: #232421;
+  --good: #08643e;
+  --waiting: #86530b;
+  --bad: #ac3330;
+  --primary: #171716;
+  --on-primary: #fff;
+  --line: rgb(38 38 31 / 10%);
+  --edge: rgb(38 38 31 / 22%);
+  --shine: #fff;
+  --surface: rgb(255 255 254 / 56%);
+  --glass-rim: rgb(255 255 255 / 86%);
+  --reflection: rgb(255 255 255 / 62%);
+  --solid: #fdfdfb;
+  --tint: rgb(39 40 32 / 4.5%);
+  --hover: rgb(39 40 32 / 8%);
+  --input: rgb(255 255 255 / 55%);
+  --shadow: 0 1px 3px #18180d0d, 0 12px 36px -14px #2523161c;
+  --radius: 1.6rem;
+  --gutter: clamp(1rem, 2vw, 1.8rem);
   --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
   color: var(--ink);
   background-color: var(--base);
 }
 
-:root[data-theme='light'] {
-  color-scheme: light;
-  --base: #e3ecf3;
-  --backdrop: #c6d7e6;
-  --ink: #0c2538;
-  --muted: #354f65;
-  --accent: #005c55;
-  --good: #006249;
-  --waiting: #7b4907;
-  --bad: #a52743;
-  --primary: linear-gradient(165deg, #108170, #00695f 46%, #005750);
-  --on-primary: #fff;
-  --line: rgb(19 61 80 / 13%);
-  --edge: rgb(28 69 87 / 22%);
-  --shine: rgb(255 255 255 / 94%);
-  --surface: rgb(249 253 255 / 28%);
-  --glass-rim: rgb(255 255 255 / 65%);
-  --glass-fill:
-    linear-gradient(
-      125deg,
-      #ffffff85,
-      #ffffff18 37%,
-      transparent 60%,
-      #ffffff48
-    ),
-    var(--surface);
-  --glass-depth:
-    inset 1px 1px 1px #fff, inset -1px -1px 2px #ffffffb3,
-    inset 0 -4px 12px #55789612, 0 1px 2px #1e43571a, var(--shadow);
-  --solid: #f5fafc;
-  --tint: rgb(27 88 117 / 5%);
-  --hover: rgb(27 88 117 / 9%);
-  --input: rgb(255 255 255 / 46%);
-  --shadow: 0 14px 30px -15px rgb(25 55 82 / 34%);
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --base: #141413;
+  --backdrop: #33332f;
+  --ink: #f8f8f5;
+  --muted: #c0c0b9;
+  --accent: #f4f4ef;
+  --good: #89dfb2;
+  --waiting: #f4ca80;
+  --bad: #ffaaa1;
+  --primary: #f8f8f5;
+  --on-primary: #171715;
+  --line: rgb(255 255 245 / 11%);
+  --edge: rgb(255 255 245 / 23%);
+  --shine: rgb(255 255 252 / 14%);
+  --surface: rgb(36 36 34 / 64%);
+  --glass-rim: rgb(255 255 242 / 12%);
+  --reflection: rgb(255 255 245 / 7%);
+  --solid: #292928;
+  --tint: rgb(255 255 240 / 6%);
+  --hover: rgb(255 255 240 / 11%);
+  --input: rgb(8 8 7 / 30%);
+  --shadow: 0 18px 36px -18px #0006;
 }
 
 * {
@@ -87,7 +75,7 @@
 body {
   margin: 0;
   min-width: 320px;
-  font-size: 0.9rem;
+  font-size: 0.94rem;
   line-height: 1.5;
   letter-spacing: -0.012em;
 }
@@ -105,13 +93,13 @@ h2 {
   line-height: 1.2;
 }
 h1 {
-  font-size: clamp(1.8rem, 2.6vw, 2.25rem);
+  font-size: clamp(1.85rem, 3.2vw, 2.6rem);
   font-weight: 620;
   letter-spacing: -0.05em;
   margin: 0;
 }
 h2 {
-  font-size: 1.08rem;
+  font-size: 1.18rem;
   font-weight: 620;
   letter-spacing: -0.027em;
 }
@@ -175,7 +163,8 @@ button,
   background: var(--tint);
   color: var(--ink);
   font-size: 0.845rem;
-  font-weight: 590;
+  font-weight: 575;
+  border-radius: 99rem;
   line-height: 1.3;
   cursor: pointer;
   box-shadow: inset 0 1px 0 var(--line);
@@ -202,18 +191,17 @@ button.primary,
 a.primary {
   background: var(--primary);
   color: var(--on-primary);
-  padding-inline: 1.05rem;
+  padding-inline: 1.4rem;
+  min-height: 3rem;
   border-color: transparent;
   font-weight: 640;
   box-shadow:
-    0 4px 18px -6px rgb(27 203 178 / 35%),
-    inset 0 1px 1px rgb(255 255 255 / 45%);
+    inset 0 1px 0 #ffffff28,
+    0 2px 4px #0001;
 }
 .primary:hover {
-  filter: brightness(1.07);
-  box-shadow:
-    0 6px 24px -6px rgb(27 203 178 / 55%),
-    inset 0 1px 0 rgb(255 255 255 / 50%);
+  background: color-mix(in srgb, var(--primary) 84%, var(--on-primary));
+  box-shadow: 0 5px 14px #0002;
 }
 .icon-button {
   padding: 0;
@@ -234,7 +222,7 @@ textarea {
   width: 100%;
   font-weight: 450;
   background: var(--input);
-  box-shadow: inset 0 1px 3px #0013240a;
+  box-shadow: inset 0 1px 3px #13130e0a;
   transition:
     border-color 0.18s,
     box-shadow 0.18s;
@@ -313,13 +301,22 @@ dd,
   .content > .table-wrap,
   .content > .empty
 ) {
-  border: 1px solid var(--glass-rim, var(--line));
-  border-top-color: var(--glass-rim, var(--edge));
+  border: 1px solid var(--glass-rim);
   border-radius: var(--radius);
-  background: var(--glass-fill);
-  box-shadow: var(--glass-depth);
-  -webkit-backdrop-filter: blur(22px) saturate(130%);
-  backdrop-filter: blur(22px) saturate(130%);
+  background:
+    linear-gradient(
+      130deg,
+      var(--reflection),
+      transparent 42% 72%,
+      var(--tint)
+    ),
+    var(--surface);
+  box-shadow:
+    inset 0 1px 1px var(--shine),
+    inset 0 -1px 2px var(--reflection),
+    var(--shadow);
+  -webkit-backdrop-filter: blur(26px) saturate(115%);
+  backdrop-filter: blur(26px) saturate(115%);
 }
 @media (pointer: coarse) {
   input,
@@ -334,7 +331,7 @@ dd,
   textarea:focus {
     outline: 2px solid Highlight;
   }
-  .nav-group a.active {
+  nav .active {
     border-color: Highlight;
   }
 }
@@ -342,7 +339,7 @@ dd,
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
   :root,
-  :root[data-theme='light'] {
+  :root[data-theme='dark'] {
     --surface: var(--solid);
   }
   .glass.access-card {
