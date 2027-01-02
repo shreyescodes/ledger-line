@@ -100,6 +100,7 @@ Amounts are integers in minor units, so `100000` is ₹1,000.00.
 |---|---|
 | `POST /v1/accounts` | open an account: `{"type": "CUSTOMER_WALLET", "currency": "INR"}` |
 | `GET /v1/accounts/{id}` | account with ledger, held and available balance |
+| `PUT /v1/accounts/{id}/parts` | share the postings to a busy merchant among up to 16 balances: `{"parts": 8}`, with an `Idempotency-Key` ([ADR-0048](docs/adr/0048-a-busy-merchant-can-have-several-balances.md)) |
 | `GET /v1/accounts/{id}/entries?after=0&limit=50` | statement, keyset-paginated by `accountSeq` |
 | `POST /v1/transactions` | post a balanced transaction (2 to 50 entries) |
 | `POST /v1/transfers` | move value between two accounts of the same category |
@@ -113,7 +114,7 @@ Amounts are integers in minor units, so `100000` is ₹1,000.00.
 
 Refusals come back as RFC 9457 problem responses (`insufficient-funds`,
 `invalid-transaction`, `invalid-hold`, `hold-not-active`, `currency-mismatch`,
-`unknown-account`, `unknown-hold`).
+`unknown-account`, `unknown-hold`, `invalid-parts`).
 
 **Retrying.** Use a new key, such as a UUID, for each new request, and the same
 key for its retries ([ADR-0015](docs/adr/0015-idempotency-in-the-same-transaction-as-the-work.md)):
@@ -388,6 +389,7 @@ it ran on.
 | notification-service killed 4 times with `SIGKILL` while merchants' servers fail | 240 payments, every one reached its merchant; 11 webhooks came twice, with the same id and body | [local run](docs/results/stage-5b-local-run.md) |
 | 13 faults injected at random, one at a time, and one round without any; diagnosed from the dashboards alone | 14 of 14 right, 13 of them blind; 1 min 17 s to 1 min 52 s after the fault, 7 min to be sure that there was none | [local run](docs/results/stage-8-local-run.md) |
 | Queue for credits in ledger-service, tried and removed; 32 runs of 20 s in turns | no more payments get through, and those to a busy merchant take longer (p95 419 ms instead of 304 ms). Requests that have nothing to do with the busy account get much faster (p95 about 25 ms instead of 240 to 352 ms) | [k6 runs](docs/results/stage-10-local-run.md#the-queue-for-credits-compared-in-turns) |
+| Busy accounts with one balance or eight; 40 runs of 20 s in turns | straight to the ledger, about 3 of its 10 database connections wait for the busy row instead of 7, in every run. Whether more payments get through isn't settled: the runs overlap, and the laptop went from mains to battery on the way. So it is off by default | [k6 runs](docs/results/stage-10-local-run.md#one-balance-or-eight-for-busy-accounts) |
 | Posting throughput after adding the outbox | roughly 10 to 15% lower; noisy laptop, relay not running | [benchmark](docs/results/stage-4-outbox-cost.md) |
 | Posting throughput after adding tenant isolation | probably 15 to 20% lower; a first hint from a series cut short, on a warm laptop | [benchmark](docs/results/stage-7-isolation-cost.md) |
 
